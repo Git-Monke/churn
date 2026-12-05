@@ -74,6 +74,7 @@ function activeTorrent(overrides: Record<string, unknown> = {}) {
 
 function installFetch(options: {
   torrents?: () => unknown[];
+  movies?: () => unknown[];
   qbittorrentError?: boolean;
 } = {}): string[] {
   const calls: string[] = [];
@@ -86,7 +87,11 @@ function installFetch(options: {
         return jsonResponse([{ id: 42, title: "Example Show", tvdbId: 1234 }]);
       }
       if (url.includes("radarr.test") && url.endsWith("/api/v3/movie")) {
-        return jsonResponse([{ id: 7, title: "Example Movie", year: 2022, tmdbId: 9876 }]);
+        return jsonResponse(
+          options.movies?.() ?? [
+            { id: 7, title: "Example Movie", year: 2022, tmdbId: 9876 },
+          ],
+        );
       }
       if (url === "http://qbittorrent.test:8080/api/v2/torrents/info") {
         expect(init?.headers).toMatchObject({ authorization: "Bearer qbt_test-key" });
@@ -164,6 +169,51 @@ describe("qBittorrent activity feed caching", () => {
 
     expect(response.items).toHaveLength(1);
     expect(response.items[0]).toMatchObject({ key: "series:1234", queueCount: 1 });
+  });
+
+  it("keeps a finished movie torrent visible until Radarr imports it", async () => {
+    installFetch({
+      torrents: () => [
+        activeTorrent({
+          name: "Example.Movie.2022.1080p",
+          category: "movies",
+          progress: 1,
+          amount_left: 0,
+          state: "stalledUP",
+        }),
+      ],
+    });
+    const feed = createActivityFeed(makeConfig(), { now: () => 0 });
+    const response = await feed.get();
+
+    expect(response.items).toHaveLength(1);
+    expect(response.items[0]).toMatchObject({
+      key: "movie:9876",
+      kind: "movie",
+      status: "importing",
+      progress: 100,
+    });
+  });
+
+  it("hides a finished movie torrent once Radarr has the file", async () => {
+    installFetch({
+      movies: () => [
+        { id: 7, title: "Example Movie", year: 2022, tmdbId: 9876, hasFile: true },
+      ],
+      torrents: () => [
+        activeTorrent({
+          name: "Example.Movie.2022.1080p",
+          category: "movies",
+          progress: 1,
+          amount_left: 0,
+          state: "stalledUP",
+        }),
+      ],
+    });
+    const feed = createActivityFeed(makeConfig(), { now: () => 0 });
+    const response = await feed.get();
+
+    expect(response.items).toEqual([]);
   });
 
   it("reports qBittorrent failures without affecting the rest of the response", async () => {

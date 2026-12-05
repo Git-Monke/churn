@@ -2,6 +2,7 @@ import type { AppConfig } from "./config.js";
 import {
   buildQbittorrentActivity,
   isActiveTorrent,
+  movieTorrentActivity,
   type ActivityCatalog,
 } from "./qbittorrent-activity.js";
 import type { ActivityResponse, ActivityServiceState } from "./types.js";
@@ -69,6 +70,22 @@ export function createActivityFeed(
       loadQbittorrent(config),
     ]);
     const items = buildQbittorrentActivity(qbittorrent.torrents, catalog);
+
+    // A finished torrent whose Radarr movie still has no file is mid-import.
+    // Leaving it out makes the library fall back to "Pick a version" even
+    // though a release is already downloaded and being imported.
+    for (const movie of catalog.movies) {
+      if (movie.hasFile) {
+        continue;
+      }
+      const importing = movieTorrentActivity(qbittorrent.torrents, movie, {
+        now,
+        indexed: false,
+      });
+      if (importing?.status === "importing") {
+        items.push(importing);
+      }
+    }
 
     return {
       checkedAt: new Date(now()).toISOString(),
