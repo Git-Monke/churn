@@ -1892,7 +1892,10 @@ describe("service links and unknown routes", () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toBe("image/svg+xml");
     expect(response.headers["x-content-type-options"]).toBe("nosniff");
-    expect(response.headers["content-security-policy"]).toContain("sandbox");
+    // The route's own policy, not the site-wide one, which would let an SVG run.
+    expect(response.headers["content-security-policy"]).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    );
     expect(response.body).toBe(svg);
     await app.close();
   });
