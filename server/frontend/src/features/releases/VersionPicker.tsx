@@ -61,7 +61,10 @@ export interface VersionPickerProps {
   /** Renders the "Close" button; used when the picker was opened on demand. */
   onClose?: () => void;
   onGrabbed?: () => void;
+  /** Live download state; while set, the picker folds into a progress strip. */
   downloadStatus?: Extract<TitleAction, { kind: "downloading" }>;
+  /** Opens the cancel confirmation for the in-flight download. */
+  onCancelDownload?: () => void;
 }
 
 /**
@@ -111,8 +114,11 @@ function VersionPickerCard({
   onClose,
   onGrabbed,
   downloadStatus,
+  onCancelDownload,
 }: VersionPickerProps & { target: ReleaseSearchTarget }) {
-  const search = useReleaseSearch(target, { onGrabbed });
+  // A download already running means the body is folded and inert; do not
+  // spend an indexer search loading options nobody can see.
+  const search = useReleaseSearch(target, { onGrabbed, enabled: downloadStatus === undefined });
   const groups = search.groups;
   const data = search.data;
   const [selectedTier, setSelectedTier] = useState<number | null>(null);
@@ -120,7 +126,6 @@ function VersionPickerCard({
   const [alternativesOpen, setAlternativesOpen] = useState(false);
   const [showAllAlternatives, setShowAllAlternatives] = useState(false);
   const [attemptedReleaseId, setAttemptedReleaseId] = useState<string | null>(null);
-  const attemptedRelease = useRef<ShowRelease | null>(null);
   const clearGrabErrorRef = useRef<(() => void) | undefined>(undefined);
   clearGrabErrorRef.current = search.clearGrabError;
 
@@ -149,12 +154,7 @@ function VersionPickerCard({
 
   const selectedGroup = groups.find((group) => group.tier === selectedTier) ?? groups[0];
   const alternatives = selectedGroup?.releases.slice(1) ?? [];
-  const activeAlternative = downloadStatus && alternativesOpen
-    ? alternatives.find((release) => release.id === attemptedRelease.current?.id)
-    : undefined;
-  const bestRelease = downloadStatus && !activeAlternative
-    ? attemptedRelease.current ?? selectedGroup?.releases[0]
-    : selectedGroup?.releases[0];
+  const bestRelease = selectedGroup?.releases[0];
   const visibleAlternatives = showAllAlternatives
     ? alternatives
     : alternatives.slice(0, ALTERNATIVE_PAGE_SIZE);
@@ -166,240 +166,254 @@ function VersionPickerCard({
   const showSkeleton = (!data || (searching && !hasResults)) && !search.queryError;
 
   const download = (release: ShowRelease) => {
-    attemptedRelease.current = release;
     setAttemptedReleaseId(release.id);
     search.grab(release);
   };
   const grabError = search.grabError;
+  const collapsed = downloadStatus !== undefined;
 
   return (
-    <Card className="min-w-0 gap-5.5 rounded-xl bg-card p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="font-heading text-xl font-semibold">
-            {title ?? "Pick a version"}
-          </h2>
-          <p className="max-w-prose text-sm text-muted-foreground">
-            {subtitle ?? MOVIE_SUBTITLE}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {onClose ? (
-            <Button variant="link" size="sm" onClick={onClose}>
-              Close
-            </Button>
-          ) : null}
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-10 px-3"
-            onClick={search.refresh}
-            disabled={search.refreshing || search.grabbing || !!downloadStatus}
-          >
-            <RefreshCwIcon
-              data-icon="inline-start"
-              className={search.refreshing ? "animate-spin" : undefined}
-            />
-            {search.refreshing ? "Searching…" : "Search again"}
-          </Button>
-        </div>
-      </div>
-
-      {search.queryError ? (
-        <PickerMessage
-          title="Couldn't load the cached releases."
-          detail={search.queryError.message}
-          tone="destructive"
-        />
-      ) : null}
-
-      {downloadStatus && !bestRelease ? <TitlePrimaryAction action={downloadStatus} /> : null}
-      {showSkeleton && !downloadStatus ? <BestMatchSkeleton /> : null}
-
-      {noResults && !downloadStatus ? (
-        <PickerMessage
-          title="No versions found."
-          detail="Sources sometimes miss older or less common titles. Try again later."
-        />
-      ) : null}
-
-      {allFailed && !downloadStatus ? (
-        <PickerMessage
-          title="Couldn't reach any sources."
-          detail="Check that the torrent stack and VPN are running."
-          tone="destructive"
-        />
-      ) : null}
-
-      {hasResults ? (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <span className="text-xs text-muted-foreground">Quality</span>
-            <ToggleGroup
-              type="single"
-              spacing={2}
-              aria-label="Quality"
-              disabled={search.grabbing || !!downloadStatus}
-              value={selectedTier === null ? "" : String(selectedTier)}
-              onValueChange={(value) => {
-                if (!value) {
-                  return;
-                }
-                setSelectedTier(Number(value));
-                setTierPinned(true);
-              }}
-              className="flex-wrap justify-start gap-2"
-            >
-              {groups.map((group) => {
-                const meta = RELEASE_TIER_META.find((entry) => entry.tier === group.tier);
-                const selected = group.tier === selectedTier;
-                return (
-                  <ToggleGroupItem
-                    key={group.tier}
-                    value={String(group.tier)}
-                    className={cn(
-                      "h-14 min-w-30 flex-col items-start justify-center gap-0 rounded-lg border px-4 text-left whitespace-normal",
-                      selected
-                        ? "border-primary bg-secondary text-foreground"
-                        : "border-secondary bg-transparent text-muted-foreground hover:bg-secondary/60",
-                    )}
-                  >
-                    <span className="text-sm font-medium">{meta?.name ?? "Other"}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {meta?.hint ?? "Unknown quality"}
-                    </span>
-                  </ToggleGroupItem>
-                );
-              })}
-            </ToggleGroup>
+    <Card className="min-w-0 gap-0 rounded-xl bg-card p-6">
+      <div
+        className="motion-picker-fold"
+        data-collapsed={collapsed ? "true" : "false"}
+        aria-hidden={collapsed || undefined}
+        inert={collapsed}
+      >
+        <div className="flex min-h-0 flex-col gap-5.5 overflow-hidden">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 className="font-heading text-xl font-semibold">
+                {title ?? "Pick a version"}
+              </h2>
+              <p className="max-w-prose text-sm text-muted-foreground">
+                {subtitle ?? MOVIE_SUBTITLE}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {onClose ? (
+                <Button variant="link" size="sm" onClick={onClose}>
+                  Close
+                </Button>
+              ) : null}
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-10 px-3"
+                onClick={search.refresh}
+                disabled={search.refreshing || search.grabbing}
+              >
+                <RefreshCwIcon
+                  data-icon="inline-start"
+                  className={search.refreshing ? "animate-spin" : undefined}
+                />
+                {search.refreshing ? "Searching…" : "Search again"}
+              </Button>
+            </div>
           </div>
 
-          {bestRelease ? (
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/45 bg-secondary/60 p-4.5 sm:p-5">
-                <div key={selectedGroup?.tier} className="motion-release-match flex min-w-0 flex-[999_1_360px] flex-col gap-2">
-                  <span className="text-xs font-semibold tracking-wide text-primary uppercase">
-                    {downloadStatus && !activeAlternative ? "Selected release" : "Best match"}
-                  </span>
-                  <ReleaseName release={bestRelease} className="text-base font-medium" />
-                  <ReleaseMeta release={bestRelease} />
-                </div>
-                {downloadStatus && !activeAlternative ? (
-                  <div className="w-full sm:w-52">
-                    <TitlePrimaryAction action={downloadStatus} />
-                  </div>
-                ) : <Button
-                  className="h-12 w-full px-5 sm:w-52"
-                  aria-disabled={!!downloadStatus || !bestRelease.canGrab || search.grabbing}
-                  onClick={() => {
-                    if (!downloadStatus && bestRelease.canGrab && !search.grabbing) download(bestRelease);
+          {search.queryError ? (
+            <PickerMessage
+              title="Couldn't load the cached releases."
+              detail={search.queryError.message}
+              tone="destructive"
+            />
+          ) : null}
+
+          {showSkeleton ? <BestMatchSkeleton /> : null}
+
+          {noResults ? (
+            <PickerMessage
+              title="No versions found."
+              detail="Sources sometimes miss older or less common titles. Try again later."
+            />
+          ) : null}
+
+          {allFailed ? (
+            <PickerMessage
+              title="Couldn't reach any sources."
+              detail="Check that the torrent stack and VPN are running."
+              tone="destructive"
+            />
+          ) : null}
+
+          {hasResults ? (
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <span className="text-xs text-muted-foreground">Quality</span>
+                <ToggleGroup
+                  type="single"
+                  spacing={2}
+                  aria-label="Quality"
+                  disabled={search.grabbing}
+                  value={selectedTier === null ? "" : String(selectedTier)}
+                  onValueChange={(value) => {
+                    if (!value) {
+                      return;
+                    }
+                    setSelectedTier(Number(value));
+                    setTierPinned(true);
                   }}
+                  className="flex-wrap justify-start gap-2"
                 >
-                  {search.grabbingId === bestRelease.id ? (
-                    <Loader2Icon data-icon="inline-start" className="animate-spin" />
-                  ) : (
-                    <DownloadIcon data-icon="inline-start" />
-                  )}
-                  {search.grabbingId === bestRelease.id ? "Starting…" : grabError && attemptedReleaseId === bestRelease.id ? "Retry download" : primaryLabel}
-                </Button>}
+                  {groups.map((group) => {
+                    const meta = RELEASE_TIER_META.find((entry) => entry.tier === group.tier);
+                    const selected = group.tier === selectedTier;
+                    return (
+                      <ToggleGroupItem
+                        key={group.tier}
+                        value={String(group.tier)}
+                        className={cn(
+                          "h-14 min-w-30 flex-col items-start justify-center gap-0 rounded-lg border px-4 text-left whitespace-normal",
+                          selected
+                            ? "border-primary bg-secondary text-foreground"
+                            : "border-secondary bg-transparent text-muted-foreground hover:bg-secondary/60",
+                        )}
+                      >
+                        <span className="text-sm font-medium">{meta?.name ?? "Other"}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {meta?.hint ?? "Unknown quality"}
+                        </span>
+                      </ToggleGroupItem>
+                    );
+                  })}
+                </ToggleGroup>
               </div>
-              {grabError && attemptedReleaseId === bestRelease.id ? (
-                <InlineGrabError message={grabError?.message} />
-              ) : null}
-            </div>
-          ) : null}
 
-          {!downloadStatus ? (
-            <div className="flex items-center gap-4">
-              {alternatives.length === 0 ? (
-                <span className="text-sm text-muted-foreground">
-                  No other versions at this quality
-                </span>
-              ) : (
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto px-0 text-sm underline"
-                  aria-expanded={alternativesOpen}
-                  aria-controls={alternativesOpen ? "version-picker-alternatives" : undefined}
-                  onClick={() => setAlternativesOpen((open) => !open)}
-                >
-                  {alternativesOpen
-                    ? "Show fewer"
-                    : `Show ${alternatives.length} more version${alternatives.length === 1 ? "" : "s"}`}
-                </Button>
-              )}
-            </div>
-          ) : null}
-
-          {alternativesOpen && (!downloadStatus || activeAlternative) && alternatives.length > 0 ? (
-            <ul id="version-picker-alternatives" className="motion-alternatives flex flex-col">
-              {visibleAlternatives.map((release) => (
-                <li key={release.id}>
-                  <div className="flex flex-col gap-2 border-t border-border py-3.5 sm:flex-row sm:items-center sm:gap-4">
-                    <div className="flex min-w-0 flex-[999_1_320px] flex-col">
-                      <ReleaseName release={release} className="text-sm font-medium" />
+              {bestRelease ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/45 bg-secondary/60 p-4.5 sm:p-5">
+                    <div key={selectedGroup?.tier} className="motion-release-match flex min-w-0 flex-[999_1_360px] flex-col gap-2">
+                      <span className="text-xs font-semibold tracking-wide text-primary uppercase">
+                        Best match
+                      </span>
+                      <ReleaseName release={bestRelease} className="text-base font-medium" />
+                      <ReleaseMeta release={bestRelease} />
                     </div>
-                    <span className="text-sm text-muted-foreground sm:w-18">
-                      {formatBytes(release.sizeBytes)}
-                    </span>
-                    <AvailabilityLabel
-                      release={release}
-                      className="text-sm sm:w-56"
-                    />
-                    {activeAlternative?.id === release.id && downloadStatus ? (
-                      <div className="w-full sm:ml-auto sm:w-44">
-                        <TitlePrimaryAction action={downloadStatus} />
-                      </div>
-                    ) : <Button
-                      variant="outline"
-                      className="h-10 shrink-0 sm:ml-auto sm:w-44"
-                      aria-disabled={!!downloadStatus || !release.canGrab || search.grabbing}
+                    <Button
+                      className="h-12 w-full px-5 sm:w-52"
+                      aria-disabled={!bestRelease.canGrab || search.grabbing}
                       onClick={() => {
-                    if (!downloadStatus && release.canGrab && !search.grabbing) download(release);
-                  }}
+                        if (bestRelease.canGrab && !search.grabbing) download(bestRelease);
+                      }}
                     >
-                      {search.grabbingId === release.id ? (
+                      {search.grabbingId === bestRelease.id ? (
                         <Loader2Icon data-icon="inline-start" className="animate-spin" />
                       ) : (
                         <DownloadIcon data-icon="inline-start" />
                       )}
-                      {search.grabbingId === release.id ? "Starting…" : grabError && attemptedReleaseId === release.id ? "Retry download" : primaryLabel}
-                    </Button>}
+                      {search.grabbingId === bestRelease.id ? "Starting…" : grabError && attemptedReleaseId === bestRelease.id ? "Retry download" : primaryLabel}
+                    </Button>
                   </div>
-                  {grabError && attemptedReleaseId === release.id ? (
+                  {grabError && attemptedReleaseId === bestRelease.id ? (
                     <InlineGrabError message={grabError?.message} />
                   ) : null}
-                </li>
-              ))}
-              {!showAllAlternatives && alternatives.length > ALTERNATIVE_PAGE_SIZE ? (
-                <li>
+                </div>
+              ) : null}
+
+              <div className="flex items-center gap-4">
+                {alternatives.length === 0 ? (
+                  <span className="text-sm text-muted-foreground">
+                    No other versions at this quality
+                  </span>
+                ) : (
                   <Button
                     variant="link"
                     size="sm"
-                    className="w-fit px-0 underline"
-                    onClick={() => setShowAllAlternatives(true)}
+                    className="h-auto px-0 text-sm underline"
+                    aria-expanded={alternativesOpen}
+                    aria-controls={alternativesOpen ? "version-picker-alternatives" : undefined}
+                    onClick={() => setAlternativesOpen((open) => !open)}
                   >
-                    Show all {alternatives.length}
+                    {alternativesOpen
+                      ? "Show fewer"
+                      : `Show ${alternatives.length} more version${alternatives.length === 1 ? "" : "s"}`}
                   </Button>
-                </li>
+                )}
+              </div>
+
+              {alternativesOpen && alternatives.length > 0 ? (
+                <ul id="version-picker-alternatives" className="motion-alternatives flex flex-col">
+                  {visibleAlternatives.map((release) => (
+                    <li key={release.id}>
+                      <div className="flex flex-col gap-2 border-t border-border py-3.5 sm:flex-row sm:items-center sm:gap-4">
+                        <div className="flex min-w-0 flex-[999_1_320px] flex-col">
+                          <ReleaseName release={release} className="text-sm font-medium" />
+                        </div>
+                        <span className="text-sm text-muted-foreground sm:w-18">
+                          {formatBytes(release.sizeBytes)}
+                        </span>
+                        <AvailabilityLabel
+                          release={release}
+                          className="text-sm sm:w-56"
+                        />
+                        <Button
+                          variant="outline"
+                          className="h-10 shrink-0 sm:ml-auto sm:w-44"
+                          aria-disabled={!release.canGrab || search.grabbing}
+                          onClick={() => {
+                            if (release.canGrab && !search.grabbing) download(release);
+                          }}
+                        >
+                          {search.grabbingId === release.id ? (
+                            <Loader2Icon data-icon="inline-start" className="animate-spin" />
+                          ) : (
+                            <DownloadIcon data-icon="inline-start" />
+                          )}
+                          {search.grabbingId === release.id ? "Starting…" : grabError && attemptedReleaseId === release.id ? "Retry download" : primaryLabel}
+                        </Button>
+                      </div>
+                      {grabError && attemptedReleaseId === release.id ? (
+                        <InlineGrabError message={grabError?.message} />
+                      ) : null}
+                    </li>
+                  ))}
+                  {!showAllAlternatives && alternatives.length > ALTERNATIVE_PAGE_SIZE ? (
+                    <li>
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="w-fit px-0 underline"
+                        onClick={() => setShowAllAlternatives(true)}
+                      >
+                        Show all {alternatives.length}
+                      </Button>
+                    </li>
+                  ) : null}
+                </ul>
               ) : null}
-            </ul>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-4">
+              {footerExtra}
+            </div>
+            <SearchStatus
+              progress={data?.progress}
+              fetchedAt={data?.fetchedAt}
+              searching={searching}
+              loaded={data !== undefined}
+            />
+          </div>
+        </div>
+      </div>
+      {downloadStatus ? (
+        <div className="motion-action-swap flex flex-wrap items-center gap-4">
+          <div className="min-w-0 flex-[999_1_320px]">
+            <TitlePrimaryAction action={downloadStatus} />
+          </div>
+          {onCancelDownload ? (
+            <Button
+              variant="outline"
+              className="h-10 shrink-0 px-4"
+              onClick={onCancelDownload}
+            >
+              Cancel download
+            </Button>
           ) : null}
         </div>
       ) : null}
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-4">
-          {footerExtra}
-        </div>
-        <SearchStatus
-          progress={data?.progress}
-          fetchedAt={data?.fetchedAt}
-          searching={searching}
-          loaded={data !== undefined}
-        />
-      </div>
     </Card>
   );
 }

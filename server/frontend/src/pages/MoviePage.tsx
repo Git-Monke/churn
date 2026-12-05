@@ -40,12 +40,7 @@ export function MoviePage({
   const [deleteOpen, setDeleteOpen] = useState(false);
   /** The picker is open on demand for a title that is already playable. */
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [startedInPicker, setStartedInPicker] = useState(false);
   const [awaitingDownload, setAwaitingDownload] = useState(false);
-  // Briefly disable Cancel after a grab. The release picker is replaced by the
-  // downloading header under the cursor, so a second click (double-click) could
-  // otherwise land on Cancel and open its confirmation dialog by accident.
-  const [cancelReady, setCancelReady] = useState(true);
   const movieQuery = useQuery({
     queryKey: ["movie", source, id],
     queryFn: () => fetchMovie(source, id),
@@ -102,14 +97,6 @@ export function MoviePage({
     return () => clearTimeout(timer);
   }, [awaitingDownload]);
 
-  useEffect(() => {
-    if (cancelReady) {
-      return;
-    }
-    const timer = setTimeout(() => setCancelReady(true), 1_000);
-    return () => clearTimeout(timer);
-  }, [cancelReady]);
-
   const action = movieAction({
     movieId: jellyfinId,
     playback,
@@ -161,7 +148,7 @@ export function MoviePage({
   const showPicker =
     !imported &&
     radarrId !== undefined &&
-    (downloading ? startedInPicker : (playable && pickerOpen) || (!playable && jellyfinId === undefined));
+    (downloading || (playable && pickerOpen) || (!playable && jellyfinId === undefined));
 
   return (
     <div className="flex flex-col gap-6">
@@ -217,11 +204,10 @@ export function MoviePage({
                 scope="movie"
                 movieId={radarrId}
                 downloadStatus={action.kind === "downloading" ? action : undefined}
+                onCancelDownload={download ? () => setCancelOpen(true) : undefined}
                 onClose={playable ? () => setPickerOpen(false) : undefined}
                 onGrabbed={() => {
-                  setStartedInPicker(true);
                   setPickerOpen(false);
-                  setCancelReady(false);
                   setAwaitingDownload(true);
                   void movieQuery.refetch();
                 }}

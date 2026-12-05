@@ -35,6 +35,7 @@ import {
 } from "@/features/title/TitlePrimaryAction";
 import { useTitleAttribution } from "@/features/title/use-title-attribution";
 import { playHash, replaceHash, showHash, type ShowSource } from "@/hooks/use-hash-route";
+import { formatCompletionAbout, formatTimeLeftAbout } from "@/lib/format";
 
 export function ShowPage({
   source,
@@ -153,7 +154,26 @@ export function ShowPage({
   );
   const seasonDownload = activeSeasonDownloads.find((download) => download.seasonPack) ?? activeSeasonDownloads[0];
   const startedThisSeason = startedSeason !== null && startedSeason === selectedSeason;
-  const showStartedSeason = startedThisSeason;
+  // The same shape MoviePage feeds the header and the picker: live progress,
+  // speed and ETA, or "Starting download…" until qBittorrent reports it.
+  const seasonDownloadStatus: Extract<TitleAction, { kind: "downloading" }> | undefined =
+    seasonDownload
+      ? {
+          kind: "downloading",
+          progress: seasonDownload.progress,
+          status: seasonDownload.status,
+          download: seasonDownload,
+          eta:
+            formatTimeLeftAbout(seasonDownload.timeLeft) ??
+            formatCompletionAbout(seasonDownload.estimatedCompletionTime),
+        }
+      : startedThisSeason
+        ? { kind: "downloading", progress: 0, starting: true }
+        : undefined;
+  // Prefer the season pack's row so cancelling targets the pack, not one file.
+  const cancelDownloadEpisode =
+    episodes.find((episode) => episode.download?.seasonPack === true) ??
+    episodes.find((episode) => episode.download !== undefined && episode.download.status !== "warning");
   useEffect(() => {
     if (!startedThisSeason) return;
     if (seasonDownloadActive) {
@@ -168,8 +188,16 @@ export function ShowPage({
     return () => window.clearTimeout(timeout);
   }, [seasonDownloadActive, startedThisSeason]);
 
-  const showSeasonPicker = showStartedSeason || (canPickSeason && (seasonMissing || pickerOpen));
+  // A running download owns this slot for as long as it lasts, so returning to
+  // the page shows the same progress card instead of reopening the options.
+  const showSeasonPicker =
+    seasonDownloadStatus !== undefined || (canPickSeason && (seasonMissing || pickerOpen));
   const showMissingBanner = canPickSeason && !seasonMissing && !pickerOpen;
+  const cancelReleaseEpisode = () => {
+    if (!currentReleaseEpisode) return;
+    setReleaseEpisode(null);
+    setCancelEpisode(currentReleaseEpisode);
+  };
 
   return (
     <div className="flex flex-col gap-8">
@@ -200,7 +228,12 @@ export function ShowPage({
 
       {showQuery.data?.state === "ok" ? (
         <>
-          <ShowHeader data={showQuery.data} source={source} id={id} />
+          <ShowHeader
+            data={showQuery.data}
+            source={source}
+            id={id}
+            hideAction={seasonDownloadStatus !== undefined}
+          />
 
           {showQuery.data.warnings?.map((warning) => (
             <Alert key={warning}>
@@ -245,12 +278,12 @@ export function ShowPage({
                           } will download together.`
                     }
                     primaryLabel="Download season"
-                    downloadStatus={showStartedSeason ? {
-                      kind: "downloading",
-                      progress: seasonDownload?.progress ?? 0,
-                      starting: !seasonDownload,
-                      status: seasonDownload?.status,
-                    } : undefined}
+                    downloadStatus={seasonDownloadStatus}
+                    onCancelDownload={
+                      cancelDownloadEpisode
+                        ? () => setCancelEpisode(cancelDownloadEpisode)
+                        : undefined
+                    }
                     footerExtra={
                       <Button
                         variant="link"
@@ -317,6 +350,9 @@ export function ShowPage({
                 showTitle={showQuery.data.series.title}
                 download={currentReleaseEpisode?.download}
                 ready={currentReleaseEpisode?.availability === "jellyfin"}
+                onCancelDownload={
+                  currentReleaseEpisode?.download ? cancelReleaseEpisode : undefined
+                }
                 onGrabbed={() => void showQuery.refetch()}
               />
 
@@ -336,6 +372,10 @@ export function ShowPage({
                     : "This episode"
                 }
                 seasonPack={cancelEpisode?.download?.seasonPack === true}
+                onCancelled={() => {
+                  observedSeasonDownload.current = false;
+                  setStartedSeason(null);
+                }}
               />
 
               {episodes.length > 0 ? (
@@ -428,10 +468,13 @@ function ShowHeader({
   data,
   source,
   id,
+  hideAction = false,
 }: {
   data: ShowDetailResponse;
   source: ShowSource;
   id: string;
+  /** The page's download card already shows this progress, so drop the header copy. */
+  hideAction?: boolean;
 }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const { series, episodes, seasons, sonarrId } = data;
@@ -486,7 +529,7 @@ function ShowHeader({
         ]}
         synopsis={series.overview}
         dimmed={!playable}
-        action={<TitlePrimaryAction action={action} />}
+        action={hideAction ? undefined : <TitlePrimaryAction action={action} />}
         menu={<TitleMenu items={menuItems} />}
         attribution={
           addedBy ? `${playable ? "Added" : "Requested"} by ${addedBy.name}` : undefined

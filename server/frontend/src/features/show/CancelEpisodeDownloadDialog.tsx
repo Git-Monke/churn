@@ -22,6 +22,8 @@ interface CancelEpisodeDownloadDialogProps {
   episodeNumber: number;
   episodeTitle: string;
   seasonPack: boolean;
+  /** Runs after the server confirms the cancel, before the dialog closes. */
+  onCancelled?: () => void;
 }
 
 export function CancelEpisodeDownloadDialog({
@@ -32,6 +34,7 @@ export function CancelEpisodeDownloadDialog({
   episodeNumber,
   episodeTitle,
   seasonPack,
+  onCancelled,
 }: CancelEpisodeDownloadDialogProps) {
   const queryClient = useQueryClient();
 
@@ -52,6 +55,7 @@ export function CancelEpisodeDownloadDialog({
       void queryClient.invalidateQueries({ queryKey: ["activity"] });
       void queryClient.invalidateQueries({ queryKey: ["requested-library"] });
       void queryClient.invalidateQueries({ queryKey: ["search"] });
+      onCancelled?.();
       onOpenChange(false);
     },
     onError: (error) => {

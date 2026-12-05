@@ -66,6 +66,11 @@ function refreshReleases(target: ReleaseSearchTarget): Promise<CachedReleasesRes
 export interface UseReleaseSearchOptions {
   /** Called after a grab succeeds, so the page can refresh its own state. */
   onGrabbed?: () => void;
+  /**
+   * False while the picker is folded behind an in-flight download, so revisiting
+   * a title mid-download does not kick off a fresh indexer search.
+   */
+  enabled?: boolean;
 }
 
 export interface ReleaseSearch {
@@ -108,6 +113,7 @@ export function useReleaseSearch(
   const releasesQuery = useQuery<CachedReleasesResponse>({
     queryKey,
     queryFn: () => fetchReleases(target),
+    enabled: options.enabled ?? true,
     staleTime: 30_000,
     refetchOnWindowFocus: false,
     refetchInterval: (query) =>

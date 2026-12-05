@@ -293,6 +293,28 @@
   animation: churn-ready 700ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
+/* The picker's options fold shut the moment a release is grabbed and the live
+   download strip takes their place. Animating the grid row collapses the real
+   height without measuring it; the inner box clips the content as it goes. */
+.motion-picker-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 280ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.motion-picker-fold[data-collapsed="true"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-picker-fold {
+    transition: none;
+  }
+}
+
 .motion-alternatives,
 .motion-up-next {
   animation: churn-reveal 160ms cubic-bezier(0.23, 1, 0.32, 1);

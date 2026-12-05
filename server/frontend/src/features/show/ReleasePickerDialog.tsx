@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ShowDownload } from "@/api/types";
 import {
   Dialog,
@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { VersionPicker } from "@/features/releases/VersionPicker";
+import { formatCompletionAbout, formatTimeLeftAbout } from "@/lib/format";
 
 interface ReleasePickerDialogProps {
   open: boolean;
@@ -19,6 +20,7 @@ interface ReleasePickerDialogProps {
   download?: ShowDownload;
   ready?: boolean;
   onGrabbed?: () => void;
+  onCancelDownload?: () => void;
 }
 
 /**
@@ -35,8 +37,16 @@ export function ReleasePickerDialog({
   download,
   ready,
   onGrabbed,
+  onCancelDownload,
 }: ReleasePickerDialogProps) {
   const [requested, setRequested] = useState(false);
+  // A grab or a download already running for this episode collapses the options
+  // into the live progress strip, exactly as on the movie and season pages.
+  const active = requested || download !== undefined;
+  // A reopened dialog starts from the picker, not a stale download strip.
+  useEffect(() => {
+    setRequested(false);
+  }, [open, seasonNumber, episodeNumber]);
   if (seriesId === undefined || seasonNumber === undefined || episodeNumber === undefined) {
     return null;
   }
@@ -49,8 +59,14 @@ export function ReleasePickerDialog({
         <DialogHeader>
           <DialogTitle>Download one episode</DialogTitle>
           <DialogDescription>
-            {showTitle ? `${showTitle} · ` : ""}
-            {episodeLabel} only. Every indexer is searched for this episode.
+            {active ? (
+              "The download is running. Closing this dialog does not stop it."
+            ) : (
+              <>
+                {showTitle ? `${showTitle} · ` : ""}
+                {episodeLabel} only. Every indexer is searched for this episode.
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         <VersionPicker
@@ -59,12 +75,22 @@ export function ReleasePickerDialog({
           seasonNumber={seasonNumber}
           episodeNumber={episodeNumber}
           primaryLabel="Download episode"
-          downloadStatus={requested ? {
+          downloadStatus={active ? {
             kind: "downloading",
             progress: download?.progress ?? 0,
+            starting: download === undefined,
             ready,
             status: download?.status ?? "queued",
+            ...(download
+              ? {
+                  download,
+                  eta:
+                    formatTimeLeftAbout(download.timeLeft) ??
+                    formatCompletionAbout(download.estimatedCompletionTime),
+                }
+              : {}),
           } : undefined}
+          onCancelDownload={onCancelDownload}
           onGrabbed={() => {
             setRequested(true);
             onGrabbed?.();
