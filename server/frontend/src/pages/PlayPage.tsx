@@ -527,7 +527,25 @@ export function PlayPage({
       qualitySwitchRef.current?.quality === item.quality
         ? qualitySwitchRef.current
         : undefined;
-    const targetTicks = activeRecovery?.targetTicks ?? pendingSwitch?.ticks;
+    // Resume (or continue after a rebuilt stream) has to be the first fragment
+    // hls.js asks for: Jellyfin starts a transcode at that position only when a
+    // segment at it is requested. Asking for 0.ts first makes it restart the
+    // transcode from the beginning, so the player then waits for it to reach
+    // the resume point.
+    const resumeSeconds = resumeStartSeconds(item, {
+      restart: startAtBeginningRef.current,
+      durationSec:
+        item.runtimeTicks !== undefined
+          ? item.runtimeTicks / TICKS_PER_SECOND
+          : undefined,
+    });
+    const resumeTicks = resumeAppliedRef.current
+      ? currentTicks()
+      : resumeSeconds > 0
+        ? Math.round(resumeSeconds * TICKS_PER_SECOND)
+        : undefined;
+    const targetTicks =
+      activeRecovery?.targetTicks ?? pendingSwitch?.ticks ?? resumeTicks;
     const targetSeconds =
       targetTicks !== undefined ? targetTicks / TICKS_PER_SECOND : undefined;
     // A paused player stays paused across a quality switch; error recovery
