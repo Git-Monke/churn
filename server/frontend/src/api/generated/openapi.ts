@@ -89,6 +89,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/disk-share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in person's share of the library disk, when shares are on. */
+        get: operations["getDiskShare"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/disk-share/admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every person's disk share and usage, and whether shares are on.
+         * @description Administrators only.
+         */
+        get: operations["getDiskShareAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -631,6 +668,40 @@ export interface components {
             /** @constant */
             source: "jellyfin";
             state: components["schemas"]["LibraryState"];
+        };
+        DiskShareAdminResponse: {
+            detail?: string;
+            enabled: boolean;
+            equalShareBytes?: number;
+            /** @enum {string} */
+            state: "ok" | "unavailable";
+            totalBytes?: number;
+            userCount: number;
+            users: components["schemas"]["DiskShareUserShare"][];
+        };
+        DiskShareSummary: {
+            customLimit: boolean;
+            detail?: string;
+            downloadBytes: number;
+            enabled: boolean;
+            libraryBytes: number;
+            limitBytes: number | null;
+            nearLimit: boolean;
+            remainingBytes: number | null;
+            /** @enum {string} */
+            state: "ok" | "unavailable";
+            usedBytes: number;
+            usedPercent: number | null;
+            userCount: number;
+        };
+        DiskShareUserShare: {
+            customLimit: boolean;
+            jellyfinUserId: string;
+            limitBytes: number | null;
+            name: string;
+            nearLimit: boolean;
+            profileId: string;
+            usedBytes: number;
         };
         ErrorResponse: {
             error: {
@@ -1228,6 +1299,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+            /** @description An error, as `{ error: { code, message } }`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getDiskShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskShareSummary"];
+                };
+            };
+            /** @description An error, as `{ error: { code, message } }`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getDiskShareAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskShareAdminResponse"];
                 };
             };
             /** @description An error, as `{ error: { code, message } }`. */
