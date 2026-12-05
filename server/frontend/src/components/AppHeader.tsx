@@ -1,4 +1,4 @@
-import { ChevronDownIcon, FingerprintIcon, KeyRoundIcon, LogOutIcon, UsersIcon } from "lucide-react";
+import { ChevronDownIcon, FingerprintIcon, KeyRoundIcon, LogOutIcon, TvIcon, UsersIcon } from "lucide-react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -93,6 +93,12 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
                 <DropdownMenuLabel className="truncate">{user.name}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
+                  <DropdownMenuItem asChild>
+                    <a href="#/pair">
+                      <TvIcon />
+                      Pair a TV
+                    </a>
+                  </DropdownMenuItem>
                   {passkeysAvailable ? (
                     <DropdownMenuItem onSelect={onManagePasskeys}>
                       <FingerprintIcon />
