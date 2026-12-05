@@ -74,6 +74,8 @@ export interface PlaybackItem {
   imageUrl?: string;
   /** Same-origin redirect endpoint; never contains the Jellyfin token. */
   streamUrl: string;
+  /** Same-origin download of the original file; never contains the token. */
+  downloadUrl: string;
   playSessionId?: string;
   mediaSourceId?: string;
   directPlay: boolean;
@@ -156,6 +158,19 @@ export function playbackStreamPath(
   }
   const suffix = params.size > 0 ? `?${params.toString()}` : "";
   return `/api/playback/items/${encodeURIComponent(itemId)}/stream${suffix}`;
+}
+
+/** Same-origin URL that saves the original file rather than a transcode. */
+export function playbackDownloadPath(
+  itemId: string,
+  mediaSourceId?: string,
+): string {
+  const params = new URLSearchParams();
+  if (mediaSourceId) {
+    params.set("mediaSourceId", mediaSourceId);
+  }
+  const suffix = params.size > 0 ? `?${params.toString()}` : "";
+  return `/api/playback/items/${encodeURIComponent(itemId)}/download${suffix}`;
 }
 
 /** Same-origin HLS manifest URL used when the source needs transcoding. */
@@ -594,6 +609,7 @@ export function mapPlaybackItem(
     type: item.Type,
     name: item.Name,
     streamUrl,
+    downloadUrl: playbackDownloadPath(itemId, source?.Id),
     directPlay,
     playbackMethod: directPlay ? "direct" : "hls",
     quality,

@@ -24,6 +24,7 @@ import {
   SkipIntroButton,
 } from "@/features/player/PlayerOverlays";
 import { PlaybackSettingsMenu } from "@/features/player/PlaybackSettingsMenu";
+import { PlaybackDownloadButton } from "@/features/player/PlaybackDownloadButton";
 import { PlaybackTitleRow } from "@/features/player/PlaybackTitleRow";
 import { UpNextCard } from "@/features/player/UpNextCard";
 import {
@@ -1214,6 +1215,7 @@ export function PlayPage({
   const showPlaybackPrompt = !mediaIssue && !ended && !waiting && !recovering &&
     !switchingQuality && !seekingRef.current;
   const waitLabel = switchingQuality ? "Changing quality…" : recovering ? "Reconnecting…" : "Buffering…";
+  const download = <PlaybackDownloadButton item={item} />;
   const settings = (
     <PlaybackSettingsMenu
       qualities={item.qualities}
@@ -1280,6 +1282,7 @@ export function PlayPage({
         {canFullscreenFrame ? (
           <div className="absolute top-3 right-3 z-10 flex gap-2">
             {fullscreen ? settings : null}
+            {fullscreen ? download : null}
             <Button
               type="button"
               variant="outline"
@@ -1338,6 +1341,7 @@ export function PlayPage({
         item={item}
         from={from}
         onNext={item.nextEpisode ? () => advanceToNext(false) : undefined}
+        download={fullscreen ? undefined : download}
         settings={fullscreen ? undefined : settings}
       />
     </div>

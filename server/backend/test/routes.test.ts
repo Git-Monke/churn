@@ -5259,6 +5259,7 @@ describe("playback", () => {
       imageUrl: "/api/library/images/item-1?tag=tag-1",
       streamUrl:
         "/api/playback/items/item-1/stream?mediaSourceId=source-1&playSessionId=session-1",
+      downloadUrl: "/api/playback/items/item-1/download?mediaSourceId=source-1",
       mediaSourceId: "source-1",
       playSessionId: "session-1",
       directPlay: true,
@@ -5266,6 +5267,40 @@ describe("playback", () => {
     });
     expect(body.item.segments).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain("test-user-token");
+    await app.close();
+  });
+
+  it("proxies the original file download with its attachment filename", async () => {
+    const fetchMock = installFetch((url) => {
+      if (
+        url ===
+        "http://jellyfin.test:8096/Items/item-1/Download?mediaSourceId=source-1"
+      ) {
+        return new Response("movie-bytes", {
+          headers: {
+            "content-type": "video/mp4",
+            "content-length": "11",
+            "content-disposition": 'attachment; filename="Example.Movie.mp4"',
+          },
+        });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+    const app = await buildAuthedServer(makeConfig());
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/playback/items/item-1/download?mediaSourceId=source-1",
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toContain("video/mp4");
+    expect(response.headers["content-disposition"]).toBe(
+      'attachment; filename="Example.Movie.mp4"',
+    );
+    expect(response.body).toBe("movie-bytes");
+    for (const [url] of fetchMock.mock.calls) {
+      expect(String(url)).not.toContain("test-user-token");
+    }
     await app.close();
   });
 

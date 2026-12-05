@@ -71,6 +71,7 @@ const MEDIA_HEADERS = [
   "accept-ranges",
   "etag",
   "last-modified",
+  "content-disposition",
 ] as const;
 
 export function registerPlaybackRoutes(
@@ -333,6 +334,41 @@ export function registerPlaybackRoutes(
         reply,
         client,
         streamUrl,
+        itemId,
+        config.services.jellyfin.url,
+      );
+    },
+  );
+
+  app.get<{ Params: PlaybackParams; Querystring: StreamQuery }>(
+    "/api/playback/items/:itemId/download",
+    async (request, reply) => {
+      const auth = requireAuth(request);
+      const itemId = parseItemId(request.params.itemId);
+      const mediaSourceId = parseOptionalSessionId(
+        request.query.mediaSourceId,
+        "mediaSourceId",
+      );
+      const client = createJellyfinClient(
+        config.services.jellyfin,
+        config.requestTimeoutMs,
+        auth.accessToken,
+        { deviceId: auth.deviceId },
+      );
+      const params = new URLSearchParams();
+      if (mediaSourceId) {
+        params.set("mediaSourceId", mediaSourceId);
+      }
+      const suffix = params.size > 0 ? `?${params.toString()}` : "";
+      // Jellyfin's Download endpoint serves the original file untouched (no
+      // remuxing, no transcode) with its own attachment filename.
+      const upstreamUrl =
+        `${config.services.jellyfin.url}/Items/${encodeURIComponent(itemId)}/Download${suffix}`;
+      return proxyUpstreamMedia(
+        request,
+        reply,
+        client,
+        upstreamUrl,
         itemId,
         config.services.jellyfin.url,
       );

@@ -14,6 +14,8 @@ export interface PlaybackTitleRowProps {
   from?: ShowReturnContext;
   /** Episodes with a downloaded next episode get the Next button. */
   onNext?: () => void;
+  /** The download control for the original file. */
+  download: ReactNode;
   /** The playback settings menu. */
   settings: ReactNode;
 }
@@ -22,7 +24,7 @@ export interface PlaybackTitleRowProps {
  * Title, metadata line and synopsis on the left; Next and the settings menu on
  * the right. Layout only — the page owns navigation and settings state.
  */
-export function PlaybackTitleRow({ item, from, onNext, settings }: PlaybackTitleRowProps) {
+export function PlaybackTitleRow({ item, from, onNext, download, settings }: PlaybackTitleRowProps) {
   const isEpisode = item.type === "Episode";
   const minutes = playbackMinutes(item.runtimeTicks);
   const tokens: ReactNode[] = [];
@@ -110,6 +112,7 @@ export function PlaybackTitleRow({ item, from, onNext, settings }: PlaybackTitle
             <SkipForwardIcon className="size-4 shrink-0 text-muted-foreground" />
           </Button>
         ) : null}
+        {download}
         {settings}
       </div>
     </div>

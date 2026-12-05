@@ -720,6 +720,8 @@ export interface PlaybackItem {
   imageUrl?: string;
   /** Same-origin proxy endpoint; never contains the Jellyfin token. */
   streamUrl: string;
+  /** Same-origin download of the original file; never contains the token. */
+  downloadUrl: string;
   playSessionId?: string;
   mediaSourceId?: string;
   directPlay: boolean;
