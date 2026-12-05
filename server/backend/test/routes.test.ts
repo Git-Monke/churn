@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConfig } from "../src/config.js";
+import { mediaOwnerTag } from "../src/direct-grab.js";
 import { buildServer } from "../src/server.js";
 import { clearServiceIconCache } from "../src/service-icons.js";
 
@@ -22,8 +23,6 @@ function makeConfig(overrides: Partial<AppConfig["services"]> = {}): AppConfig {
     sessionTtlMs: 12 * 60 * 60 * 1000,
     stateDir: path.join(serverDir, ".churn-state"),
     cookieSecure: "auto",
-    jellyfinPublicUrl: "http://jellyfin.test:8096",
-    jellyfinPublicUrlExplicit: true,
     services: {
       jellyfin: {
         id: "jellyfin",
@@ -199,6 +198,26 @@ async function waitForCachedReleases(
 ): Promise<Record<string, any>> {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     const response = await app.inject({ method: "GET", url });
+    const body = response.json() as Record<string, any>;
+    if (body.state === "ready" || body.state === "error") {
+      return body;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  throw new Error(`release cache did not become ready for ${url}`);
+}
+
+async function waitForCachedReleasesAs(
+  app: Awaited<ReturnType<typeof buildServer>>,
+  cookie: string,
+  url: string,
+): Promise<Record<string, any>> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const response = await app.inject({
+      method: "GET",
+      url,
+      headers: { cookie },
+    });
     const body = response.json() as Record<string, any>;
     if (body.state === "ready" || body.state === "error") {
       return body;
@@ -2578,7 +2597,9 @@ describe("create requests", () => {
     );
     expect(qbittorrentAdd?.get("savepath")).toBe("/data/media/movies/Dune (2021)");
     expect(qbittorrentAdd?.get("category")).toBe("movies");
-    expect(qbittorrentAdd?.get("tags")).toBe("churn-direct,churn-movie-7");
+    const addedTags = qbittorrentAdd?.get("tags")?.split(",") ?? [];
+    expect(addedTags.slice(0, 2)).toEqual(["churn-direct", "churn-movie-7"]);
+    expect(addedTags[2]).toMatch(/^churn-user-[0-9a-f]{16}$/);
     expect(qbittorrentAdd?.get("contentLayout")).toBe("NoSubfolder");
     expect(radarrReleaseSearches).toHaveLength(0);
     expect(radarrGrab).toBeUndefined();
@@ -2810,6 +2831,420 @@ describe("create requests", () => {
   });
 });
 
+
+describe("disk shares", () => {
+  const GIGABYTE = 1024 ** 3;
+  const TERABYTE = 1024 ** 4;
+
+  async function startSessions(
+    app: Awaited<ReturnType<typeof buildServer>>,
+    profileName: string,
+    jellyfinUserId: string,
+  ) {
+    const profile = app.sessionStore.createProfile({
+      name: profileName,
+      jellyfinUserId,
+      initialPin: null,
+    });
+    const admin = app.sessionStore.create(
+      { id: "admin-id", name: "Admin", isAdmin: true },
+      "admin-token",
+      { kind: "admin" },
+    );
+    const person = app.sessionStore.create(
+      { id: jellyfinUserId, name: profileName, isAdmin: false },
+      "profile-token",
+      { kind: "profile", profileId: profile.id },
+    );
+    return {
+      profile,
+      admin: `churn_session=${admin.cookieValue}`,
+      person: `churn_session=${person.cookieValue}`,
+    };
+  }
+
+  it("rejects a grab that exceeds the person's share", async () => {
+    const adds: URLSearchParams[] = [];
+    const duneReleases = [
+      {
+        guid: "dune-big",
+        title: "Dune.2021.1080p.BluRay.x264",
+        size: 11 * GIGABYTE,
+        seeders: 84,
+        leechers: 2,
+        indexerId: 2,
+        indexer: "YTS",
+        protocol: "torrent",
+        infoHash: "dune-big-hash",
+        downloadUrl: "https://prowlarr.test/2/download?link=big",
+      },
+      {
+        guid: "dune-small",
+        title: "Dune.2021.720p.BluRay.x264",
+        size: 8 * GIGABYTE,
+        seeders: 40,
+        leechers: 1,
+        indexerId: 2,
+        indexer: "YTS",
+        protocol: "torrent",
+        infoHash: "dune-small-hash",
+        downloadUrl: "https://prowlarr.test/2/download?link=small",
+      },
+    ];
+    installFetch((url, init) => {
+      if (url === "http://qbittorrent.test:8080/api/v2/torrents/info") {
+        return jsonResponse([]);
+      }
+      if (url === "http://qbittorrent.test:8080/api/v2/torrents/add") {
+        adds.push(new URLSearchParams(String(init?.body)));
+        return new Response("Ok.", { status: 200 });
+      }
+      if (url.includes("sonarr.test") && url.endsWith("/api/v3/series")) {
+        return jsonResponse([]);
+      }
+      if (url.endsWith("/api/v3/movie")) {
+        return jsonResponse([
+          {
+            ...movieLookup,
+            id: 7,
+            statistics: { sizeOnDisk: 40 * GIGABYTE },
+          },
+        ]);
+      }
+      if (url.endsWith("/api/v3/movie/7")) {
+        return jsonResponse({ ...movieLookup, id: 7 });
+      }
+      if (url.includes("/api/v3/diskspace")) {
+        return jsonResponse([
+          { path: "/data", totalSpace: TERABYTE, freeSpace: TERABYTE },
+        ]);
+      }
+      if (url.endsWith("/api/v3/rootfolder")) {
+        return jsonResponse(rootFolders);
+      }
+      if (url.endsWith("/api/v1/indexer")) {
+        return jsonResponse([{ id: 2, name: "YTS", enable: true }]);
+      }
+      if (url.includes("/api/v3/parse")) {
+        return arrParseResponse(url, new URL(url).searchParams.get("title") ?? "");
+      }
+      if (url.includes("/api/v1/search")) {
+        return jsonResponse(duneReleases);
+      }
+      if (url.includes("/qualityprofile")) return jsonResponse(profiles);
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const config = makeConfig();
+    config.qbittorrent.apiKey = "qbt-test-key";
+    mkdirSync(config.stateDir, { recursive: true });
+    writeFileSync(
+      path.join(config.stateDir, "media-attribution.json"),
+      JSON.stringify({
+        version: 1,
+        entries: [
+          {
+            key: "movie:tmdb:438631",
+            addedBy: { id: "user-alex", name: "Alex" },
+            addedAt: "2026-01-01T00:00:00.000Z",
+          },
+        ],
+      }),
+      "utf8",
+    );
+
+    const app = await buildServer(config);
+    const { profile, admin, person } = await startSessions(
+      app,
+      "Alex",
+      "user-alex",
+    );
+    for (const name of ["Blair", "Casey", "Devon"]) {
+      app.sessionStore.createProfile({
+        name,
+        jellyfinUserId: `user-${name.toLowerCase()}`,
+        initialPin: null,
+      });
+    }
+
+    const enabled = await app.inject({
+      method: "PUT",
+      url: "/api/disk-share/settings",
+      headers: { cookie: admin },
+      payload: { enabled: true },
+    });
+    expect(enabled.statusCode).toBe(200);
+
+    const limited = await app.inject({
+      method: "PUT",
+      url: `/api/disk-share/users/${profile.id}`,
+      headers: { cookie: admin },
+      payload: { limitBytes: 50 * GIGABYTE },
+    });
+    expect(limited.statusCode).toBe(200);
+
+    const list = await waitForCachedReleasesAs(
+      app,
+      admin,
+      "/api/library/movies/7/releases",
+    );
+    const releases = flattenCachedReleases(list) as Array<{
+      id: string;
+      title: string;
+    }>;
+    const big = releases.find(
+      (release) => release.title === "Dune.2021.1080p.BluRay.x264",
+    );
+    const small = releases.find(
+      (release) => release.title === "Dune.2021.720p.BluRay.x264",
+    );
+    if (!big || !small) {
+      throw new Error(`missing Dune releases: ${JSON.stringify(releases)}`);
+    }
+
+    const rejected = await app.inject({
+      method: "POST",
+      url: "/api/library/movies/7/releases/grab",
+      headers: { cookie: person },
+      payload: { releaseId: big.id },
+    });
+    expect(rejected.statusCode).toBe(409);
+    expect(rejected.json()).toMatchObject({
+      error: { code: "disk_share_exceeded" },
+    });
+    expect(adds).toHaveLength(0);
+
+    const allowed = await app.inject({
+      method: "POST",
+      url: "/api/library/movies/7/releases/grab",
+      headers: { cookie: person },
+      payload: { releaseId: small.id },
+    });
+    expect(allowed.statusCode).toBe(200);
+    expect(adds).toHaveLength(1);
+    const tags = adds[0]?.get("tags")?.split(",") ?? [];
+    expect(tags.slice(0, 2)).toEqual(["churn-direct", "churn-movie-7"]);
+    expect(tags[2]).toBe(mediaOwnerTag("user-alex"));
+    await app.close();
+  });
+
+  it("records the grabber as owner of an unclaimed title", async () => {
+    installFetch((url) => {
+      if (url === "http://qbittorrent.test:8080/api/v2/torrents/info") {
+        return jsonResponse([]);
+      }
+      if (url === "http://qbittorrent.test:8080/api/v2/torrents/add") {
+        return new Response("Ok.", { status: 200 });
+      }
+      if (url.endsWith("/api/v3/movie/7")) {
+        return jsonResponse({ ...movieLookup, id: 7 });
+      }
+      if (url.endsWith("/api/v1/indexer")) {
+        return jsonResponse([{ id: 2, name: "YTS", enable: true }]);
+      }
+      if (url.includes("/api/v3/parse")) {
+        return arrParseResponse(url, new URL(url).searchParams.get("title") ?? "");
+      }
+      if (url.includes("/api/v1/search")) {
+        return jsonResponse([
+          {
+            guid: "dune-small",
+            title: "Dune.2021.720p.BluRay.x264",
+            size: 8 * GIGABYTE,
+            seeders: 40,
+            leechers: 1,
+            indexerId: 2,
+            indexer: "YTS",
+            protocol: "torrent",
+            infoHash: "dune-small-hash",
+            downloadUrl: "https://prowlarr.test/2/download?link=small",
+          },
+        ]);
+      }
+      if (url.includes("/qualityprofile")) return jsonResponse(profiles);
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const config = makeConfig();
+    config.qbittorrent.apiKey = "qbt-test-key";
+    const app = await buildServer(config);
+    const { admin, person } = await startSessions(app, "Alex", "user-alex");
+
+    const list = await waitForCachedReleasesAs(
+      app,
+      admin,
+      "/api/library/movies/7/releases",
+    );
+    const releases = flattenCachedReleases(list) as Array<{
+      id: string;
+      title: string;
+    }>;
+    const release = releases.find(
+      (candidate) => candidate.title === "Dune.2021.720p.BluRay.x264",
+    );
+    if (!release) {
+      throw new Error(`missing Dune release: ${JSON.stringify(releases)}`);
+    }
+
+    const grabbed = await app.inject({
+      method: "POST",
+      url: "/api/library/movies/7/releases/grab",
+      headers: { cookie: person },
+      payload: { releaseId: release.id },
+    });
+    expect(grabbed.statusCode).toBe(200);
+
+    const stored = JSON.parse(
+      readFileSync(
+        path.join(config.stateDir, "media-attribution.json"),
+        "utf8",
+      ),
+    ) as { entries: Array<{ key: string; addedBy: { id: string; name: string } }> };
+    expect(stored.entries).toContainEqual(
+      expect.objectContaining({
+        key: "movie:tmdb:438631",
+        addedBy: { id: "user-alex", name: "Alex" },
+      }),
+    );
+    await app.close();
+  });
+
+  it("lets only admins change disk share limits", async () => {
+    installFetch((url) => {
+      if (url === "http://qbittorrent.test:8080/api/v2/torrents/info") {
+        return jsonResponse([]);
+      }
+      if (url.endsWith("/api/v3/diskspace")) {
+        return jsonResponse([
+          { path: "/data", totalSpace: TERABYTE, freeSpace: TERABYTE },
+        ]);
+      }
+      if (url.endsWith("/api/v3/rootfolder")) {
+        return jsonResponse([{ id: 1, path: "/data/media", accessible: true }]);
+      }
+      if (url.includes("sonarr.test") && url.endsWith("/api/v3/series")) {
+        return jsonResponse([]);
+      }
+      if (url.endsWith("/api/v3/movie")) {
+        return jsonResponse([]);
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const config = makeConfig();
+    config.qbittorrent.apiKey = "qbt-test-key";
+    const app = await buildServer(config);
+    const { profile, admin, person } = await startSessions(
+      app,
+      "Alex",
+      "user-alex",
+    );
+
+    const enabled = await app.inject({
+      method: "PUT",
+      url: "/api/disk-share/settings",
+      headers: { cookie: admin },
+      payload: { enabled: true },
+    });
+    expect(enabled.json()).toEqual({ enabled: true });
+
+    const own = await app.inject({
+      method: "GET",
+      url: "/api/disk-share",
+      headers: { cookie: person },
+    });
+    expect(own.json()).toMatchObject({
+      enabled: true,
+      state: "ok",
+      limitBytes: TERABYTE,
+      usedBytes: 0,
+    });
+
+    const adminView = await app.inject({
+      method: "GET",
+      url: "/api/disk-share",
+      headers: { cookie: admin },
+    });
+    expect(adminView.json()).toMatchObject({ limitBytes: null, nearLimit: false });
+
+    const forbidden = await app.inject({
+      method: "GET",
+      url: "/api/disk-share/admin",
+      headers: { cookie: person },
+    });
+    expect(forbidden.statusCode).toBe(403);
+
+    const badSwitch = await app.inject({
+      method: "PUT",
+      url: "/api/disk-share/settings",
+      headers: { cookie: admin },
+      payload: { enabled: "yes" },
+    });
+    expect(badSwitch.statusCode).toBe(400);
+
+    const badLimit = await app.inject({
+      method: "PUT",
+      url: `/api/disk-share/users/${profile.id}`,
+      headers: { cookie: admin },
+      payload: { limitBytes: -1 },
+    });
+    expect(badLimit.statusCode).toBe(400);
+
+    const custom = await app.inject({
+      method: "PUT",
+      url: `/api/disk-share/users/${profile.id}`,
+      headers: { cookie: admin },
+      payload: { limitBytes: 50 * GIGABYTE },
+    });
+    expect(custom.json()).toEqual({
+      profileId: profile.id,
+      limitBytes: 50 * GIGABYTE,
+    });
+
+    const withOverride = await app.inject({
+      method: "GET",
+      url: "/api/disk-share/admin",
+      headers: { cookie: admin },
+    });
+    expect(withOverride.json()).toMatchObject({
+      enabled: true,
+      state: "ok",
+      totalBytes: TERABYTE,
+      equalShareBytes: TERABYTE,
+      users: [
+        {
+          profileId: profile.id,
+          customLimit: true,
+          limitBytes: 50 * GIGABYTE,
+        },
+      ],
+    });
+
+    const cleared = await app.inject({
+      method: "PUT",
+      url: `/api/disk-share/users/${profile.id}`,
+      headers: { cookie: admin },
+      payload: { limitBytes: null },
+    });
+    expect(cleared.json()).toEqual({ profileId: profile.id, limitBytes: null });
+
+    const withoutOverride = await app.inject({
+      method: "GET",
+      url: "/api/disk-share/admin",
+      headers: { cookie: admin },
+    });
+    expect(withoutOverride.json()).toMatchObject({
+      users: [
+        {
+          profileId: profile.id,
+          customLimit: false,
+          limitBytes: TERABYTE,
+        },
+      ],
+    });
+    await app.close();
+  });
+});
 
 describe("activity", () => {
   it("aggregates active qBittorrent downloads using the local catalog", async () => {
@@ -4395,7 +4830,9 @@ describe("show releases", () => {
     expect(addBody?.get("urls")).toBe("https://prowlarr.test/2/download?link=pack");
     expect(addBody?.get("savepath")).toBe("/data/media/tv/Example Show");
     expect(addBody?.get("category")).toBe("tv");
-    expect(addBody?.get("tags")).toBe("churn-direct,churn-series-42");
+    const addedTags = addBody?.get("tags")?.split(",") ?? [];
+    expect(addedTags.slice(0, 2)).toEqual(["churn-direct", "churn-series-42"]);
+    expect(addedTags[2]).toMatch(/^churn-user-[0-9a-f]{16}$/);
     expect(addBody?.get("contentLayout")).toBe("NoSubfolder");
     await app.close();
   });
@@ -5072,39 +5509,63 @@ describe("playback", () => {
     await app.close();
   });
 
-  it("redirects the media element to Jellyfin without exposing the token in the API body", async () => {
-    installFetch(() => {
-      throw new Error("the stream route should not call upstream with both ids");
+  it("proxies the media stream with Range support", async () => {
+    const fetchMock = installFetch((url) => {
+      if (url.includes("/Videos/item-1/stream?")) {
+        return new Response("video-bytes", {
+          status: 206,
+          headers: {
+            "content-type": "video/mp4",
+            "content-length": "11",
+            "content-range": "bytes 0-10/100",
+            "accept-ranges": "bytes",
+          },
+        });
+      }
+      throw new Error(`unexpected URL ${url}`);
     });
     const app = await buildAuthedServer(makeConfig());
     const response = await app.inject({
       method: "GET",
       url: "/api/playback/items/item-1/stream?mediaSourceId=source-1&playSessionId=session-1",
+      headers: { range: "bytes=0-10" },
     });
 
-    expect(response.statusCode).toBe(302);
+    expect(response.statusCode).toBe(206);
     expect(response.headers["cache-control"]).toBe("no-store");
     expect(response.headers["referrer-policy"]).toBe("no-referrer");
-    const location = String(response.headers.location);
-    expect(location).toContain(
-      "http://jellyfin.test:8096/Videos/item-1/stream?",
+    expect(response.headers["content-range"]).toBe("bytes 0-10/100");
+    expect(response.headers["content-length"]).toBe("11");
+    expect(response.body).toBe("video-bytes");
+
+    const call = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes("/Videos/item-1/stream?"),
     );
-    expect(location).toContain("static=true");
-    expect(location).toContain("mediaSourceId=source-1");
-    expect(location).toContain("playSessionId=session-1");
-    expect(location).toContain("api_key=test-user-token");
+    expect(call).toBeDefined();
+    const [streamUrl, init] = call ?? [];
+    expect(String(streamUrl)).toMatch(
+      /^http:\/\/jellyfin\.test:8096\/Videos\/item-1\/stream\?/,
+    );
+    expect(String(streamUrl)).toContain("static=true");
+    expect(String(streamUrl)).not.toContain("api_key");
+    const headers = init?.headers as Record<string, string>;
+    expect(headers["X-Emby-Token"]).toBe("test-user-token");
+    expect(headers.range).toBe("bytes=0-10");
     await app.close();
   });
 
-  it("follows the host the browser used to reach Churn", async () => {
-    installFetch(() => {
-      throw new Error("the stream route should not call upstream with both ids");
+  it("fetches through the configured Jellyfin URL regardless of Host", async () => {
+    const fetchMock = installFetch((url) => {
+      if (url.includes("/Videos/item-1/stream?")) {
+        return new Response("video-bytes", {
+          headers: { "content-type": "video/mp4" },
+        });
+      }
+      throw new Error(`unexpected URL ${url}`);
     });
     const config = makeConfig({
       jellyfin: { id: "jellyfin", name: "Jellyfin", url: "http://127.0.0.1:8096" },
     });
-    config.jellyfinPublicUrl = "http://127.0.0.1:8096";
-    config.jellyfinPublicUrlExplicit = false;
 
     const app = await buildAuthedServer(config);
     const response = await app.inject({
@@ -5113,15 +5574,18 @@ describe("playback", () => {
       headers: { host: "100.117.4.8:5173" },
     });
 
-    expect(response.statusCode).toBe(302);
-    expect(String(response.headers.location)).toMatch(
-      /^http:\/\/100\.117\.4\.8:8096\/Videos\/item-1\/stream\?/,
+    expect(response.statusCode).toBe(200);
+    const streamUrl = fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .find((url) => url.includes("/Videos/item-1/stream?"));
+    expect(streamUrl).toMatch(
+      /^http:\/\/127\.0\.0\.1:8096\/Videos\/item-1\/stream\?/,
     );
     await app.close();
   });
 
   it("uses HLS for sources the browser cannot decode directly", async () => {
-    installFetch((url) => {
+    const fetchMock = installFetch((url) => {
       if (url.includes("/PlaybackInfo?")) {
         return jsonResponse({
           PlaySessionId: "session-1",
@@ -5142,6 +5606,13 @@ describe("playback", () => {
       if (/\/Items\/item-1\?/.test(url)) {
         return jsonResponse(playbackItem);
       }
+      if (url.includes("/Videos/item-1/master.m3u8?")) {
+        return new Response(
+          "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\n" +
+            "main.m3u8?MediaSourceId=source-1&PlaySessionId=session-1&api_key=test-user-token\n",
+          { headers: { "content-type": "application/vnd.apple.mpegurl" } },
+        );
+      }
       throw new Error(`unexpected URL ${url}`);
     });
 
@@ -5161,20 +5632,31 @@ describe("playback", () => {
       method: "GET",
       url: "/api/playback/items/item-1/hls.m3u8?mediaSourceId=source-1&playSessionId=session-1",
     });
-    expect(manifest.statusCode).toBe(302);
-    const location = String(manifest.headers.location);
-    expect(location).toContain("http://jellyfin.test:8096/Videos/item-1/master.m3u8?");
-    expect(location).toContain("VideoCodec=h264");
-    expect(location).toContain("AudioCodec=aac");
-    expect(location).toContain("MaxHeight=822");
-    expect(location).toContain("MediaSourceId=source-1");
-    expect(location).toContain("PlaySessionId=session-1");
-    expect(location).toContain("api_key=test-user-token");
+    expect(manifest.statusCode).toBe(200);
+    expect(manifest.headers["content-type"]).toContain(
+      "application/vnd.apple.mpegurl",
+    );
+    expect(manifest.body).toContain(
+      "/api/playback/items/item-1/jellyfin/main.m3u8",
+    );
+    expect(manifest.body).not.toContain("api_key");
+    expect(manifest.body).not.toContain("test-user-token");
+
+    const master = fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .find((url) => url.includes("/Videos/item-1/master.m3u8?"));
+    expect(master).toBeDefined();
+    expect(master).toContain("VideoCodec=h264");
+    expect(master).toContain("AudioCodec=aac");
+    expect(master).toContain("MaxHeight=822");
+    expect(master).toContain("MediaSourceId=source-1");
+    expect(master).toContain("PlaySessionId=session-1");
+    expect(master).not.toContain("api_key");
     await app.close();
   });
 
   it("offers quality presets and forces a transcode for a chosen tier", async () => {
-    installFetch((url) => {
+    const fetchMock = installFetch((url) => {
       if (url.includes("/PlaybackInfo?")) {
         return jsonResponse({
           PlaySessionId: "session-1",
@@ -5194,6 +5676,11 @@ describe("playback", () => {
       }
       if (/\/Items\/item-1\?/.test(url)) {
         return jsonResponse(playbackItem);
+      }
+      if (url.includes("/Videos/item-1/master.m3u8?")) {
+        return new Response("#EXTM3U\nmain.m3u8\n", {
+          headers: { "content-type": "application/vnd.apple.mpegurl" },
+        });
       }
       throw new Error(`unexpected URL ${url}`);
     });
@@ -5224,15 +5711,18 @@ describe("playback", () => {
       method: "GET",
       url: "/api/playback/items/item-1/hls.m3u8?mediaSourceId=source-1&playSessionId=session-1&quality=medium",
     });
-    expect(manifest.statusCode).toBe(302);
-    const location = String(manifest.headers.location);
-    expect(location).toContain("MaxHeight=720");
-    expect(location).toContain("VideoBitrate=5000000");
+    expect(manifest.statusCode).toBe(200);
+    const master = fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .find((url) => url.includes("/Videos/item-1/master.m3u8?"));
+    expect(master).toBeDefined();
+    expect(master).toContain("MaxHeight=720");
+    expect(master).toContain("VideoBitrate=5000000");
     await app.close();
   });
 
   it("falls back to max when the source cannot offer the remembered tier", async () => {
-    installFetch((url) => {
+    const fetchMock = installFetch((url) => {
       if (url.includes("/PlaybackInfo?")) {
         return jsonResponse({
           PlaySessionId: "session-1",
@@ -5252,6 +5742,11 @@ describe("playback", () => {
       }
       if (/\/Items\/item-1\?/.test(url)) {
         return jsonResponse(playbackItem);
+      }
+      if (url.includes("/Videos/item-1/master.m3u8?")) {
+        return new Response("#EXTM3U\nmain.m3u8\n", {
+          headers: { "content-type": "application/vnd.apple.mpegurl" },
+        });
       }
       throw new Error(`unexpected URL ${url}`);
     });
@@ -5279,8 +5774,11 @@ describe("playback", () => {
       method: "GET",
       url: "/api/playback/items/item-1/hls.m3u8?mediaSourceId=source-1&playSessionId=session-1&quality=medium",
     });
-    expect(manifest.statusCode).toBe(302);
-    expect(String(manifest.headers.location)).toContain("MaxHeight=1080");
+    expect(manifest.statusCode).toBe(200);
+    const master = fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .find((url) => url.includes("/Videos/item-1/master.m3u8?"));
+    expect(master).toContain("MaxHeight=1080");
     await app.close();
   });
 
@@ -5300,17 +5798,116 @@ describe("playback", () => {
   });
 
   it("fills missing stream ids from PlaybackInfo", async () => {
-    installPlaybackFetch();
+    const fetchMock = installFetch((url) => {
+      if (url.includes("/PlaybackInfo?")) {
+        return jsonResponse(playbackInfo);
+      }
+      if (url.includes("/Videos/item-1/stream?")) {
+        return new Response("video-bytes", {
+          headers: { "content-type": "video/mp4" },
+        });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
     const app = await buildAuthedServer(makeConfig());
     const response = await app.inject({
       method: "GET",
       url: "/api/playback/items/item-1/stream",
     });
 
-    expect(response.statusCode).toBe(302);
-    const location = String(response.headers.location);
-    expect(location).toContain("mediaSourceId=source-1");
-    expect(location).toContain("playSessionId=session-1");
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe("video-bytes");
+    const streamUrl = fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .find((url) => url.includes("/Videos/item-1/stream?"));
+    expect(streamUrl).toContain("mediaSourceId=source-1");
+    expect(streamUrl).toContain("playSessionId=session-1");
+    await app.close();
+  });
+
+  it("proxies and rewrites an HLS child playlist", async () => {
+    installFetch((url) => {
+      if (url.includes("/Videos/item-1/main.m3u8?PlaySessionId=session-1")) {
+        return new Response(
+          "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\n" +
+            "hls1/main/0.ts?PlaySessionId=session-1&api_key=secret\n",
+          { headers: { "content-type": "application/vnd.apple.mpegurl" } },
+        );
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+    const app = await buildAuthedServer(makeConfig());
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/playback/items/item-1/jellyfin/main.m3u8?PlaySessionId=session-1",
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain(
+      "/api/playback/items/item-1/jellyfin/hls1/main/0.ts?PlaySessionId=session-1",
+    );
+    expect(response.body).not.toContain("api_key");
+    await app.close();
+  });
+
+  it("proxies an HLS segment as bytes", async () => {
+    installFetch((url) => {
+      if (url.includes("/Videos/item-1/hls1/main/0.ts")) {
+        return new Response("ts-bytes", {
+          headers: { "content-type": "video/mp2t" },
+        });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+    const app = await buildAuthedServer(makeConfig());
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/playback/items/item-1/jellyfin/hls1/main/0.ts",
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe("ts-bytes");
+    expect(response.headers["content-type"]).toContain("video/mp2t");
+    await app.close();
+  });
+
+  it("rejects path escapes", async () => {
+    installFetch(() => {
+      throw new Error("should not reach Jellyfin");
+    });
+    const app = await buildAuthedServer(makeConfig());
+    // The router normalises a literal `..` segment into a path that matches no
+    // route; an encoded slash reaches the handler, whose validator rejects it.
+    for (const asset of ["%2e%2e/System/Info", "..%2FSystem/Info"]) {
+      const response = await app.inject({
+        method: "GET",
+        url: `/api/playback/items/item-1/jellyfin/${asset}`,
+      });
+      expect(response.statusCode).toBe(404);
+    }
+    const encoded = await app.inject({
+      method: "GET",
+      url: "/api/playback/items/item-1/jellyfin/..%2FSystem/Info",
+    });
+    expect(encoded.json().error.code).toBe("playback_asset_not_found");
+    await app.close();
+  });
+
+  it("expires the session when Jellyfin rejects the stream token", async () => {
+    installFetch((url) => {
+      if (url.includes("/Videos/item-1/stream?")) {
+        return new Response("no", { status: 401 });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+    const app = await buildAuthedServer(makeConfig());
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/playback/items/item-1/stream?mediaSourceId=source-1&playSessionId=session-1",
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json().error.code).toBe("session_expired");
     await app.close();
   });
 

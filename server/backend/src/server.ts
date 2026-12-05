@@ -16,12 +16,17 @@ import { ApiError, UpstreamError } from "./errors.js";
 import { createLibraryScanWatcher } from "./library-scan.js";
 import { createIntroDbCache } from "./introdb-cache.js";
 import { createIntroDbService } from "./introdb-warm.js";
+import { createDiskShareService } from "./disk-shares.js";
 import { createMediaAttributionStore } from "./media-attribution.js";
 import { createMediaCache } from "./media-cache.js";
+import { createPasskeyStore } from "./passkey-store.js";
+import { registerPasskeyRoutes } from "./routes/passkeys.js";
 import { createReleaseSearchService } from "./release-search.js";
 import { createReleaseEventStore } from "./release-events.js";
+import { registerSecurityHeaders } from "./security-headers.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerActivityRoutes } from "./routes/activity.js";
+import { registerDiskShareRoutes } from "./routes/disk-share.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerLibraryRoutes } from "./routes/library.js";
 import { registerMovieRoutes } from "./routes/movies.js";
@@ -44,11 +49,17 @@ export async function buildServer(
   config: AppConfig,
   options: BuildServerOptions = {},
 ): Promise<FastifyInstance> {
-  const app = Fastify({ logger: options.logger ?? false });
+  // Funnel is the only proxy in front of the app and it connects from loopback,
+  // so trust forwarded headers only from there: remote clients cannot spoof
+  // request.ip, and request.protocol is https under Funnel.
+  const app = Fastify({ logger: options.logger ?? false, trustProxy: "loopback" });
+  registerSecurityHeaders(app);
   mkdirSync(config.stateDir, { recursive: true });
+  const passkeyStore = createPasskeyStore(config.stateDir);
   const sessionStore = createMemorySessionStore({
     ttlMs: config.sessionTtlMs,
     stateDir: config.stateDir,
+    passkeyIsValid: (id) => !!config.passkeyOrigin && passkeyStore.get(id)?.origin === config.passkeyOrigin,
     onWarning: (message) => app.log.warn(message),
   });
   app.decorate("sessionStore", sessionStore);
@@ -66,6 +77,12 @@ export async function buildServer(
   });
   const mediaAttribution = createMediaAttributionStore({
     stateDir: config.stateDir,
+    onWarning: (message) => app.log.warn(message),
+  });
+  const diskShares = createDiskShareService({
+    config,
+    attribution: mediaAttribution,
+    profiles: () => sessionStore.listProfiles(),
     onWarning: (message) => app.log.warn(message),
   });
   const releaseSearch = createReleaseSearchService(config, mediaCache, {
@@ -110,6 +127,18 @@ export async function buildServer(
       return true;
     }
     if (method === "GET" && pathname === "/api/auth/session") {
+      return true;
+    }
+    if (method === "GET" && pathname === "/api/auth/passkeys/available") {
+      return true;
+    }
+    if (method === "POST" && (
+      pathname === "/api/auth/passkeys/authenticate/options" ||
+      pathname === "/api/auth/passkeys/authenticate/verify" ||
+      pathname === "/api/auth/passkeys/register/options" ||
+      pathname === "/api/auth/passkeys/register/verify" ||
+      pathname === "/api/auth/passkeys/register/cancel"
+    )) {
       return true;
     }
     if (method === "GET" && pathname === "/api/auth/profiles") {
@@ -164,18 +193,24 @@ export async function buildServer(
 
   registerHealthRoutes(app);
   registerAuthRoutes(app, config, { store: sessionStore, throttle: loginThrottle });
-  registerProfileRoutes(app, config, { store: sessionStore });
+  const passkeys = registerPasskeyRoutes(app, config, passkeyStore, sessionStore, loginThrottle);
+  registerProfileRoutes(app, config, {
+    store: sessionStore,
+    revokePasskeys: passkeys.revokeForUser,
+    diskShares,
+  });
+  registerDiskShareRoutes(app, { service: diskShares, sessions: sessionStore });
   registerStatusRoutes(app, config);
   registerStatsRoutes(app, config);
   registerVpnRoutes(app, config);
   registerLibraryRoutes(app, config, releaseSearch, mediaAttribution);
   registerPlaybackRoutes(app, config, introDb);
   registerRequestedLibraryRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
-  registerMovieRoutes(app, config, releaseSearch);
+  registerMovieRoutes(app, config, releaseSearch, diskShares, mediaAttribution);
   registerSearchRoutes(app, config);
   registerRequestRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
   registerActivityRoutes(app, config, releaseEvents);
-  registerShowRoutes(app, config, releaseSearch, introDb);
+  registerShowRoutes(app, config, releaseSearch, introDb, diskShares, mediaAttribution);
   registerServiceRoutes(app, config);
 
   const hasFrontend = existsSync(path.join(config.frontendDist, "index.html"));
