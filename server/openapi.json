@@ -499,6 +499,153 @@
         ],
         "type": "object"
       },
+      "DiskShareAdminResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "equalShareBytes": {
+            "type": "number"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "totalBytes": {
+            "type": "number"
+          },
+          "userCount": {
+            "type": "number"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/DiskShareUserShare"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "state",
+          "userCount",
+          "users"
+        ],
+        "type": "object"
+      },
+      "DiskShareSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "customLimit": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "downloadBytes": {
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "libraryBytes": {
+            "type": "number"
+          },
+          "limitBytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "nearLimit": {
+            "type": "boolean"
+          },
+          "remainingBytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "usedBytes": {
+            "type": "number"
+          },
+          "usedPercent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "userCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "state",
+          "userCount",
+          "limitBytes",
+          "usedBytes",
+          "libraryBytes",
+          "downloadBytes",
+          "remainingBytes",
+          "usedPercent",
+          "nearLimit",
+          "customLimit"
+        ],
+        "type": "object"
+      },
+      "DiskShareUserShare": {
+        "additionalProperties": false,
+        "properties": {
+          "customLimit": {
+            "type": "boolean"
+          },
+          "jellyfinUserId": {
+            "type": "string"
+          },
+          "limitBytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "nearLimit": {
+            "type": "boolean"
+          },
+          "profileId": {
+            "type": "string"
+          },
+          "usedBytes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "profileId",
+          "jellyfinUserId",
+          "name",
+          "limitBytes",
+          "customLimit",
+          "usedBytes",
+          "nearLimit"
+        ],
+        "type": "object"
+      },
       "ErrorResponse": {
         "additionalProperties": false,
         "properties": {
@@ -2637,6 +2784,76 @@
         },
         "security": [],
         "summary": "Who is signed in, if anyone."
+      }
+    },
+    "/api/v1/disk-share": {
+      "get": {
+        "operationId": "getDiskShare",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskShareSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An error, as `{ error: { code, message } }`."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "device": []
+          }
+        ],
+        "summary": "The signed-in person's share of the library disk, when shares are on."
+      }
+    },
+    "/api/v1/disk-share/admin": {
+      "get": {
+        "description": "Administrators only.",
+        "operationId": "getDiskShareAdmin",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskShareAdminResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An error, as `{ error: { code, message } }`."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Every person's disk share and usage, and whether shares are on."
       }
     },
     "/api/v1/health": {

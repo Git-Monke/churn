@@ -34,6 +34,11 @@ export interface ProfileLoginInput {
   newPassword?: string;
 }
 
+export interface PasswordChangeInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
 export interface ProfileLoginResponse {
   authenticated?: true;
   passwordSetupRequired?: true;
@@ -277,3 +282,9 @@ export type PairingDetailsResponse = Schemas["PairingDetailsResponse"];
 export type PairingApproveResponse = Schemas["PairingApproveResponse"];
 export type PairedDevice = Schemas["PairedDevice"];
 export type PairedDevicesResponse = Schemas["PairedDevicesResponse"];
+
+export type DiskShareSummary = Schemas["DiskShareSummary"];
+
+export type DiskShareUserShare = Schemas["DiskShareUserShare"];
+
+export type DiskShareAdminResponse = Schemas["DiskShareAdminResponse"];
