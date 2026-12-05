@@ -206,9 +206,18 @@ describe("device pairing", () => {
     const expiresInDays = (Date.parse(session.json().expiresAt) - Date.now()) / 86_400_000;
     expect(expiresInDays).toBeGreaterThan(170);
 
-    // Even an administrator's TV does no admin work, and can't pair or manage devices.
+    // Even an administrator's TV does no admin work, can't pair or manage devices,
+    // and can't change the account's password.
     expect((await app.inject({ method: "GET", url: "/api/v1/profiles", headers: bearer })).statusCode).toBe(403);
     expect((await app.inject({ method: "GET", url: "/api/v1/tv/devices", headers: bearer })).statusCode).toBe(403);
+    const password = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/profile-password",
+      headers: bearer,
+      payload: { currentPassword: "secret", newPassword: "a-new-long-password" },
+    });
+    expect(password.statusCode).toBe(403);
+    expect(password.json().error.code).toBe("forbidden");
 
     // The dashboard lists it, and revoking it signs it out of Jellyfin and churn.
     const listed = await app.inject({ method: "GET", url: "/api/tv/devices", headers: { cookie } });

@@ -17,14 +17,17 @@ import { ApiError, UpstreamError } from "./errors.js";
 import { createLibraryScanWatcher } from "./library-scan.js";
 import { createIntroDbCache } from "./introdb-cache.js";
 import { createIntroDbService } from "./introdb-warm.js";
+import { createDiskShareService } from "./disk-shares.js";
 import { createMediaAttributionStore } from "./media-attribution.js";
 import { createMediaCache } from "./media-cache.js";
 import { createPasskeyStore } from "./passkey-store.js";
 import { registerPasskeyRoutes } from "./routes/passkeys.js";
 import { createReleaseSearchService } from "./release-search.js";
 import { createReleaseEventStore } from "./release-events.js";
+import { registerSecurityHeaders } from "./security-headers.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerActivityRoutes } from "./routes/activity.js";
+import { registerDiskShareRoutes } from "./routes/disk-share.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerLibraryRoutes } from "./routes/library.js";
 import { registerMovieRoutes } from "./routes/movies.js";
@@ -67,11 +70,16 @@ export async function buildServer(
   config: AppConfig,
   options: BuildServerOptions = {},
 ): Promise<FastifyInstance> {
+  // Funnel is the only proxy in front of the app and it connects from loopback,
+  // so trust forwarded headers only from there: remote clients cannot spoof
+  // request.ip, and request.protocol is https under Funnel.
   const app = Fastify({
     logger: options.logger ?? false,
+    trustProxy: "loopback",
     // `/api/v1/...` is served by the same routes as `/api/...`.
     rewriteUrl: (request) => routeUrlFor(request.url ?? "/"),
   });
+  registerSecurityHeaders(app);
   if (options.onRoute) {
     const onRoute = options.onRoute;
     app.addHook("onRoute", (route) => onRoute({ method: route.method, url: route.url }));
@@ -112,6 +120,12 @@ export async function buildServer(
   });
   const mediaAttribution = createMediaAttributionStore({
     stateDir: config.stateDir,
+    onWarning: (message) => app.log.warn(message),
+  });
+  const diskShares = createDiskShareService({
+    config,
+    attribution: mediaAttribution,
+    profiles: () => sessionStore.listProfiles(),
     onWarning: (message) => app.log.warn(message),
   });
   const releaseSearch = createReleaseSearchService(config, mediaCache, {
@@ -238,18 +252,23 @@ export async function buildServer(
   registerHealthRoutes(app);
   registerAuthRoutes(app, config, { store: sessionStore, throttle: loginThrottle });
   const passkeys = registerPasskeyRoutes(app, config, passkeyStore, sessionStore, loginThrottle);
-  registerProfileRoutes(app, config, { store: sessionStore, revokePasskeys: passkeys.revokeForUser });
+  registerProfileRoutes(app, config, {
+    store: sessionStore,
+    revokePasskeys: passkeys.revokeForUser,
+    diskShares,
+  });
+  registerDiskShareRoutes(app, { service: diskShares, sessions: sessionStore });
   registerStatusRoutes(app, config);
   registerStatsRoutes(app, config);
   registerVpnRoutes(app, config);
   registerLibraryRoutes(app, config, releaseSearch, mediaAttribution);
   registerPlaybackRoutes(app, config, introDb);
   registerRequestedLibraryRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
-  registerMovieRoutes(app, config, releaseSearch);
+  registerMovieRoutes(app, config, releaseSearch, diskShares, mediaAttribution);
   registerSearchRoutes(app, config);
   registerRequestRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
   registerActivityRoutes(app, config, releaseEvents);
-  registerShowRoutes(app, config, releaseSearch, introDb);
+  registerShowRoutes(app, config, releaseSearch, introDb, diskShares, mediaAttribution);
   registerServiceRoutes(app, config);
   registerPairingRoutes(app, config, { store: sessionStore, pairings: createPairingStore() });
 
