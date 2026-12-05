@@ -34,6 +34,11 @@ export interface ProfileLoginInput {
   newPassword?: string;
 }
 
+export interface PasswordChangeInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
 export interface ProfileLoginResponse {
   authenticated?: true;
   passwordSetupRequired?: true;
@@ -272,3 +277,9 @@ export interface PlaybackReport {
   isPaused?: boolean;
   playbackMethod?: "direct" | "hls";
 }
+
+export type DiskShareSummary = Schemas["DiskShareSummary"];
+
+export type DiskShareUserShare = Schemas["DiskShareUserShare"];
+
+export type DiskShareAdminResponse = Schemas["DiskShareAdminResponse"];
