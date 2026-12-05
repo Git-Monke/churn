@@ -110,6 +110,26 @@ describe("rewriteHlsPlaylist", () => {
     );
   });
 
+  it("strips Jellyfin's token whatever its parameter is called", () => {
+    // Jellyfin writes subtitle renditions as ApiKey=..., not api_key=...
+    const rewritten = rewriteHlsPlaylist(
+      [
+        '#EXT-X-MEDIA:TYPE=SUBTITLES,NAME="English",URI="/Videos/item-1/source-1/Subtitles/2/subtitles.m3u8?SegmentLength=30&ApiKey=secret"',
+        "main.m3u8?MediaSourceId=source-1&API_KEY=secret&X-Emby-Token=secret",
+      ].join("\n"),
+      itemId,
+      upstreamUrl,
+      jellyfinBaseUrl,
+    );
+    expect(rewritten).not.toMatch(/secret/);
+    expect(rewritten).toBe(
+      [
+        '#EXT-X-MEDIA:TYPE=SUBTITLES,NAME="English",URI="/api/playback/items/item-1/jellyfin/source-1/Subtitles/2/subtitles.m3u8?SegmentLength=30"',
+        "/api/playback/items/item-1/jellyfin/main.m3u8?MediaSourceId=source-1",
+      ].join("\n"),
+    );
+  });
+
   it("rewrites absolute Jellyfin URIs", () => {
     expect(
       rewriteHlsPlaylist(

@@ -514,7 +514,11 @@ export function rewriteHlsPlaylist(
     if (!resolved.pathname.startsWith(prefix)) {
       return uri;
     }
-    resolved.searchParams.delete("api_key");
+    for (const name of [...resolved.searchParams.keys()]) {
+      if (isCredentialParam(name)) {
+        resolved.searchParams.delete(name);
+      }
+    }
     const search =
       resolved.searchParams.size > 0 ? `?${resolved.searchParams.toString()}` : "";
     const asset = resolved.pathname.slice(prefix.length);
@@ -530,6 +534,18 @@ export function rewriteHlsPlaylist(
           : rewrite(line.trim()),
     )
     .join("\n");
+}
+
+/**
+ * Jellyfin puts the caller's token in the URIs it writes into playlists, and
+ * not always under the same name: `api_key` on variants, `ApiKey` on subtitle
+ * renditions. Churn adds the token itself when it proxies, so none of these
+ * may reach the client.
+ */
+const CREDENTIAL_PARAMS = new Set(["api_key", "apikey", "x-emby-token", "x-mediabrowser-token"]);
+
+function isCredentialParam(name: string): boolean {
+  return CREDENTIAL_PARAMS.has(name.toLowerCase());
 }
 
 function clamp(value: number, min: number, max: number): number {
