@@ -240,6 +240,69 @@ export function createQbittorrentClient(config: QbittorrentConfig, timeoutMs: nu
       await response.arrayBuffer().catch(() => undefined);
     },
 
+    /**
+     * Create a category, leaving one that already exists alone. qBittorrent
+     * answers 409 for an existing name, which is the state this asks for.
+     */
+    async ensureCategory(category: string): Promise<void> {
+      const name = category.trim();
+      if (!name) {
+        return;
+      }
+      const body = new URLSearchParams({ category: name, savePath: "" });
+      const response = await fetchWithTimeout(
+        "qbittorrent",
+        `${config.url}/api/v2/torrents/createCategory`,
+        {
+          method: "POST",
+          headers: {
+            ...authHeaders(),
+            "content-type": "application/x-www-form-urlencoded",
+          },
+          body: body.toString(),
+        },
+        timeoutMs,
+      );
+      if (!response.ok && response.status !== 409) {
+        throw await upstreamResponseError("qbittorrent", response);
+      }
+      await response.arrayBuffer().catch(() => undefined);
+    },
+
+    /**
+     * Move torrents to another category. With automatic torrent management off
+     * (how churn adds them) qBittorrent leaves the files where they are.
+     */
+    async setCategory(hashes: string[], category: string): Promise<void> {
+      const normalizedHashes = hashes
+        .map(normalizeInfoHash)
+        .filter((hash) => hash !== "");
+      if (normalizedHashes.length === 0) {
+        return;
+      }
+      const body = new URLSearchParams({
+        hashes: normalizedHashes.join("|"),
+        category: category.trim(),
+      });
+      const response = await fetchWithTimeout(
+        "qbittorrent",
+        `${config.url}/api/v2/torrents/setCategory`,
+        {
+          method: "POST",
+          headers: {
+            ...authHeaders(),
+            "content-type": "application/x-www-form-urlencoded",
+          },
+          body: body.toString(),
+        },
+        timeoutMs,
+      );
+      if (!response.ok) {
+        throw await upstreamResponseError("qbittorrent", response);
+      }
+      await response.arrayBuffer().catch(() => undefined);
+    },
+
     /** Remove a torrent from qBittorrent while leaving its downloaded files on disk. */
     async removeTorrent(hash: string, deleteFiles = false): Promise<void> {
       const body = new URLSearchParams({

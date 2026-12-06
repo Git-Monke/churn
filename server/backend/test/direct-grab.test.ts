@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConfig } from "../src/config.js";
 import {
+  DIRECT_MOVIE_CATEGORY,
+  DIRECT_TV_CATEGORY,
   grabTorrentDirect,
+  migrateDirectDownloadCategories,
   mediaDownloadTag,
   mediaOwnerTag,
   parseMediaDownloadTag,
@@ -74,6 +77,42 @@ describe("direct grab media tags", () => {
 
     expect(result.alreadyDownloading).toBe(false);
     expect(bodies[0]?.get("tags")).toBe("churn-direct,churn-movie-7");
+    // Not "movies": Radarr watches that category and would import it again.
+    expect(bodies[0]?.get("category")).toBe("churn-movies");
+  });
+
+  it("creates churn's category before adding, and adds anyway if that fails", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        calls.push(url.replace("http://qbittorrent.test:8080/api/v2/torrents/", ""));
+        if (url.endsWith("/info")) {
+          return new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
+        }
+        if (url.endsWith("/createCategory")) {
+          expect(new URLSearchParams(String(init?.body)).get("category")).toBe("churn-tv");
+          return new Response("boom", { status: 500 });
+        }
+        if (url.endsWith("/add")) {
+          expect(new URLSearchParams(String(init?.body)).get("category")).toBe("churn-tv");
+          return new Response("Ok.", { status: 200 });
+        }
+        throw new Error(`unexpected URL ${url}`);
+      }),
+    );
+
+    const result = await grabTorrentDirect(config(), release, {
+      kind: "series",
+      arrId: 3,
+      title: "Show",
+      seasonNumber: 1,
+      libraryPath: "/data/media/tv/Show",
+    });
+
+    expect(result.savePath).toBe("/data/media/tv/Show/Season 1");
+    expect(calls).toEqual(["info", "createCategory", "add"]);
   });
 
   it("backfills the media tag on an existing torrent", async () => {
@@ -249,5 +288,54 @@ describe("direct grab media tags", () => {
 
     expect(result.alreadyDownloading).toBe(true);
     expect(tagBodies[0]?.get("tags")).toBe("churn-movie-7");
+  });
+});
+
+describe("direct download category migration", () => {
+  function fakeClient() {
+    const calls: string[] = [];
+    return {
+      calls,
+      ensureCategory: vi.fn(async (category: string) => {
+        calls.push(`ensure ${category}`);
+      }),
+      setCategory: vi.fn(async (hashes: string[], category: string) => {
+        calls.push(`set ${category} ${hashes.join("|")}`);
+      }),
+    };
+  }
+
+  it("moves only churn's own downloads off the arr categories", async () => {
+    const client = fakeClient();
+    const moved = await migrateDirectDownloadCategories(client, [
+      { hash: "AAA", category: "tv", tags: "churn-direct,churn-series-3" },
+      { hash: "bbb", category: "movies", tags: "churn-direct" },
+      { hash: "ccc", category: "tv", tags: "churn-direct" },
+      // Sonarr's own download: must stay where Sonarr can import it.
+      { hash: "ddd", category: "tv", tags: "" },
+      // Already moved, or filed somewhere else by hand.
+      { hash: "eee", category: DIRECT_TV_CATEGORY, tags: "churn-direct" },
+      { hash: "fff", category: "anime", tags: "churn-direct" },
+      { category: "tv", tags: "churn-direct" },
+    ]);
+
+    expect(moved).toEqual(["aaa", "ccc", "bbb"]);
+    expect(client.calls).toEqual([
+      `ensure ${DIRECT_TV_CATEGORY}`,
+      `set ${DIRECT_TV_CATEGORY} aaa|ccc`,
+      `ensure ${DIRECT_MOVIE_CATEGORY}`,
+      `set ${DIRECT_MOVIE_CATEGORY} bbb`,
+    ]);
+  });
+
+  it("does nothing once every direct download is moved", async () => {
+    const client = fakeClient();
+    const moved = await migrateDirectDownloadCategories(client, [
+      { hash: "eee", category: DIRECT_TV_CATEGORY, tags: "churn-direct" },
+      { hash: "ddd", category: "movies", tags: "" },
+    ]);
+
+    expect(moved).toEqual([]);
+    expect(client.calls).toEqual([]);
   });
 });
