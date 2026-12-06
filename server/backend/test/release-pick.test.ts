@@ -178,4 +178,69 @@ describe("release picking", () => {
 
     expect(pick && releasePickDetail(pick)).toBe("quality tier upgraded for 84 seeders");
   });
+
+  describe("playback compatibility", () => {
+    it("prefers a release that plays directly over a better-seeded one that needs converting", () => {
+      const pick = pickRelease(
+        [
+          candidate("Movie.1080p.AV1", { seeders: 400, playbackRank: 3 }),
+          candidate("Movie.1080p.x264", { seeders: 40, playbackRank: 0 }),
+        ],
+        { preferredTier: 2 },
+      );
+
+      expect(pick).toMatchObject({ release: { title: "Movie.1080p.x264" }, reason: "preferred" });
+    });
+
+    it("never lets a dead release that plays directly beat a healthy one", () => {
+      const pick = pickRelease(
+        [
+          candidate("Movie.1080p.AV1", { seeders: 400, playbackRank: 3 }),
+          candidate("Movie.1080p.x264", { seeders: DEFAULT_MIN_SEEDERS - 1, playbackRank: 0 }),
+        ],
+        { preferredTier: 2 },
+      );
+
+      expect(pick?.release.title).toBe("Movie.1080p.AV1");
+    });
+
+    it("does not climb a quality tier to find a release that plays directly", () => {
+      const pick = pickRelease(
+        [
+          candidate("Movie.1080p.AV1", { seeders: 50, playbackRank: 3 }),
+          candidate("Movie.2160p.x265", { seeders: 500, playbackRank: 0 }),
+        ],
+        { preferredTier: 2 },
+      );
+
+      expect(pick?.release.title).toBe("Movie.1080p.AV1");
+    });
+
+    it("ranks an audio-only conversion above an unknown codec", () => {
+      const pick = pickRelease(
+        [
+          candidate("Movie.1080p.WEB-DL", { seeders: 300 }),
+          candidate("Movie.1080p.DTS.x264", { seeders: 30, playbackRank: 1 }),
+        ],
+        { preferredTier: 2 },
+      );
+
+      expect(pick?.release.title).toBe("Movie.1080p.DTS.x264");
+    });
+
+    it("keeps seeder order among dead releases", () => {
+      const pick = pickRelease(
+        [
+          candidate("Movie.1080p.x264", { seeders: 1, playbackRank: 0 }),
+          candidate("Movie.1080p.AV1", { seeders: 3, playbackRank: 3 }),
+        ],
+        { preferredTier: 2 },
+      );
+
+      expect(pick).toMatchObject({
+        release: { title: "Movie.1080p.AV1" },
+        reason: "below_threshold",
+      });
+    });
+  });
 });

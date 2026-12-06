@@ -1,3 +1,4 @@
+import { PLAYBACK_RANK, releasePlaybackRank } from "./release-compat.js";
 import type { ServarrRelease } from "./upstream/servarr.js";
 
 /**
@@ -43,6 +44,11 @@ export interface ReleaseCandidate<T> {
   torrent: boolean;
   sizeBytes: number;
   ageHours?: number;
+  /**
+   * How likely the release is to play without conversion, from
+   * `releasePlaybackRank`. Lower is better; missing means unknown.
+   */
+  playbackRank?: number;
 }
 
 export interface ReleasePick<T> {
@@ -150,6 +156,7 @@ export function showReleaseCandidate(
     torrent: releaseIsTorrent(release),
     sizeBytes: release.size ?? 0,
     ageHours: release.ageHours,
+    playbackRank: releasePlaybackRank(release.title),
   };
 }
 
@@ -168,6 +175,7 @@ export function movieReleaseCandidate(
     torrent: releaseIsTorrent(release),
     sizeBytes: release.size ?? 0,
     ageHours: release.ageHours,
+    playbackRank: releasePlaybackRank(release.title),
   };
 }
 
@@ -220,7 +228,7 @@ export function pickRelease<T>(
   if (eligibleApproved.length > 0) {
     if (preferredTier === undefined) {
       return {
-        release: best(eligibleApproved).release,
+        release: best(eligibleApproved, minSeeders).release,
         reason: "preferred",
         requiresOverride: false,
       };
@@ -230,7 +238,7 @@ export function pickRelease<T>(
     );
     if (sameTier.length > 0) {
       return {
-        release: best(sameTier).release,
+        release: best(sameTier, minSeeders).release,
         reason: "preferred",
         requiresOverride: false,
       };
@@ -243,7 +251,7 @@ export function pickRelease<T>(
     );
     if (allowHigherTier && higher.length > 0) {
       return {
-        release: best(nearestTier(higher, preferredTier)).release,
+        release: best(nearestTier(higher, preferredTier), minSeeders).release,
         reason: "tier_upgrade",
         requiresOverride: false,
       };
@@ -268,7 +276,7 @@ export function pickRelease<T>(
           ? eligibleOverrides
           : nearestTier(eligibleOverrides, preferredTier);
       return {
-        release: best(pool).release,
+        release: best(pool, minSeeders).release,
         reason: preferredTier === undefined ? "best_effort" : "tier_upgrade",
         requiresOverride: true,
       };
@@ -283,13 +291,13 @@ export function pickRelease<T>(
         : approved.filter((candidate) => candidate.tier === preferredTier);
     if (sameTier.length > 0) {
       return {
-        release: best(sameTier).release,
+        release: best(sameTier, minSeeders).release,
         reason: "below_threshold",
         requiresOverride: false,
       };
     }
     return {
-      release: preferredPool(approved, preferredTier)[0]!.release,
+      release: preferredPool(approved, preferredTier, minSeeders)[0]!.release,
       reason: "best_effort",
       requiresOverride: false,
     };
@@ -298,7 +306,7 @@ export function pickRelease<T>(
   // 4. Only overrides are available.
   if (overrides.length > 0) {
     return {
-      release: preferredPool(overrides, preferredTier)[0]!.release,
+      release: preferredPool(overrides, preferredTier, minSeeders)[0]!.release,
       reason: "below_threshold",
       requiresOverride: true,
     };
@@ -330,8 +338,40 @@ export function releasePickDetail(pick: ReleasePick<ServarrRelease>): string {
   }
 }
 
-function best<T>(candidates: ReleaseCandidate<T>[]): ReleaseCandidate<T> {
-  return [...candidates].sort(compareCandidates)[0] as ReleaseCandidate<T>;
+function best<T>(candidates: ReleaseCandidate<T>[], minSeeders: number): ReleaseCandidate<T> {
+  return [...candidates].sort(candidateOrder(minSeeders))[0] as ReleaseCandidate<T>;
+}
+
+/**
+ * Healthy torrents (at least `minSeeders`) that are likely to play directly
+ * first; then most seeders, smallest file, newest. Playback only decides among
+ * healthy torrents, so a dead release that plays directly never beats a
+ * healthy one that needs converting.
+ */
+function candidateOrder<T>(
+  minSeeders: number,
+): (left: ReleaseCandidate<T>, right: ReleaseCandidate<T>) => number {
+  return (left, right) => {
+    const playback =
+      healthyPlaybackRank(left, minSeeders) - healthyPlaybackRank(right, minSeeders);
+    return playback !== 0 ? playback : compareCandidates(left, right);
+  };
+}
+
+/**
+ * Playback rank for a healthy torrent. Anything else sorts after every healthy
+ * torrent, where it already sorts by seeders. Usenet releases report no
+ * seeders and keep their place in the seeder order.
+ */
+export function healthyPlaybackRank(
+  release: { torrent?: boolean; protocol?: string; seeders?: number; playbackRank?: number },
+  minSeeders: number,
+): number {
+  const torrent = release.torrent ?? release.protocol === "torrent";
+  if (!torrent || (release.seeders ?? 0) < minSeeders) {
+    return PLAYBACK_RANK.unlikely + 1;
+  }
+  return release.playbackRank ?? PLAYBACK_RANK.unknown;
 }
 
 /** Most seeders first, then smallest file, then newest. */
@@ -368,6 +408,7 @@ function nearestTier<T>(
 function preferredPool<T>(
   candidates: ReleaseCandidate<T>[],
   preferredTier: number | undefined,
+  minSeeders: number,
 ): ReleaseCandidate<T>[] {
   const sorted = [...candidates].sort((left, right) => {
     return tierDistance(left, preferredTier) - tierDistance(right, preferredTier);
@@ -378,7 +419,7 @@ function preferredPool<T>(
   }
   return sorted.filter(
     (candidate) => tierDistance(candidate, preferredTier) === tierDistance(closest, preferredTier),
-  ).sort(compareCandidates);
+  ).sort(candidateOrder(minSeeders));
 }
 
 function tierDistance<T>(
