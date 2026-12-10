@@ -8,7 +8,7 @@ import {
   showReleaseCandidate,
   type ReleaseCandidate,
 } from "./release-pick.js";
-import { releasePlaybackRank } from "./release-compat.js";
+import { releasePlayback, releasePlaybackRank } from "./release-compat.js";
 import type { ReleaseGroup, ShowRelease } from "./types.js";
 import type { ServarrRelease, ServarrSeriesResource } from "./upstream/servarr.js";
 
@@ -203,6 +203,7 @@ function mapRelease(
     leechers: release.leechers,
     ageHours: release.ageHours,
     publishDate: release.publishDate,
+    playback: releasePlayback(release.title),
   };
 }
 
@@ -408,7 +409,7 @@ function movieReleaseCanGrab(release: ServarrRelease): boolean {
 
 /**
  * Healthy torrents likely to play directly first (see `healthyPlaybackRank`),
- * then seeders descending, size ascending, oldest first. The first release in
+ * then seeders descending, size ascending, newest first. The first release in
  * each tier is the one the version picker offers, so this decides what a
  * one-click download fetches.
  */

@@ -25,6 +25,7 @@ import {
   type ParsedReleaseName,
 } from "./release-name.js";
 import { groupShowReleases } from "./releases.js";
+import { releasePlayback } from "./release-compat.js";
 import type {
   CachedReleasesResponse,
   ReleaseGroup,
@@ -649,6 +650,7 @@ export function createReleaseSearchService(
         ? { searchSeasonNumber: job.target.seasonNumber }
         : {}),
       ...(downloadDetail ? { downloadDetail } : {}),
+      playback: releasePlayback(release.title),
     };
   }
 

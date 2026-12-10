@@ -340,7 +340,8 @@ endpoint, with a small in-process cache. The parsed title/year, season and
 episode numbers, quality and season-pack flags are used to match the requested
 media and reject unrelated names. Multi-season packs expand their title range
 (`S01-07` covers every season) before matching. Results are grouped by quality
-tier and sorted by seeders, then size.
+tier, ordered with releases that play without conversion first, then by seeders,
+then size; the chooser can re-sort by seeders.
 
 Every enabled Prowlarr indexer is shown and results are grabbable directly even
 when the indexer is not synced to Radarr/Sonarr. Choosing a release sends its

@@ -1,5 +1,6 @@
 import type { ServiceId } from "./config.js";
 import type { MediaAddedBy } from "./media-attribution.js";
+import type { ReleasePlayback } from "./release-compat.js";
 import type { ReleasePickReason } from "./release-pick.js";
 import type { ReleaseRepickEvent } from "./release-events.js";
 
@@ -399,6 +400,8 @@ export interface ShowRelease {
   searchSeasonNumber?: number;
   /** Why a result is visible but cannot be sent to qBittorrent. */
   downloadDetail?: string;
+  /** What the release name says about direct play; the picker shows it as a note. */
+  playback?: ReleasePlayback;
 }
 
 export interface ReleaseGroup {
@@ -408,7 +411,7 @@ export interface ReleaseGroup {
   maxSeeders?: number;
   /** True when the best release in this group has fewer than 50 seeders. */
   lowSeeders: boolean;
-  /** Seeders descending, then size ascending, then oldest first. */
+  /** Direct play first, then seeders descending, size ascending, newest first. */
   releases: ShowRelease[];
 }
 

@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CircleHelpIcon,
   DownloadIcon,
   Loader2Icon,
   RefreshCwIcon,
@@ -23,10 +26,22 @@ import {
 } from "@/components/ui/popover";
 import { TitlePrimaryAction, type TitleAction } from "@/features/title/TitlePrimaryAction";
 import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { releaseAvailability } from "@/features/releases/availability";
 import { defaultTier, RELEASE_TIER_META } from "@/features/releases/release-tiers";
+import {
+  orderReleases,
+  RELEASE_SORT_OPTIONS,
+  type ReleaseSort,
+} from "@/features/releases/release-sort";
 import {
   useReleaseSearch,
   type ReleaseSearchTarget,
@@ -123,6 +138,7 @@ function VersionPickerCard({
   const data = search.data;
   const [selectedTier, setSelectedTier] = useState<number | null>(null);
   const [tierPinned, setTierPinned] = useState(false);
+  const [sort, setSort] = useState<ReleaseSort>("direct");
   const [alternativesOpen, setAlternativesOpen] = useState(false);
   const [showAllAlternatives, setShowAllAlternatives] = useState(false);
   const [attemptedReleaseId, setAttemptedReleaseId] = useState<string | null>(null);
@@ -153,8 +169,13 @@ function VersionPickerCard({
   }, [selectedTier]);
 
   const selectedGroup = groups.find((group) => group.tier === selectedTier) ?? groups[0];
-  const alternatives = selectedGroup?.releases.slice(1) ?? [];
-  const bestRelease = selectedGroup?.releases[0];
+  const ordered = orderReleases(selectedGroup?.releases ?? [], sort);
+  const alternatives = ordered.slice(1);
+  const bestRelease = ordered[0];
+  // Direct play is rank 0–2; only rank 3 (video) needs the server to transcode.
+  const tierCanPlayDirect = (selectedGroup?.releases ?? []).some(
+    (release) => (release.playback?.rank ?? 2) < 3,
+  );
   const visibleAlternatives = showAllAlternatives
     ? alternatives
     : alternatives.slice(0, ALTERNATIVE_PAGE_SIZE);
@@ -240,7 +261,28 @@ function VersionPickerCard({
           {hasResults ? (
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
-                <span className="text-xs text-muted-foreground">Quality</span>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  <span className="text-xs text-muted-foreground">Quality</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground">Sort</span>
+                    <Select
+                      value={sort}
+                      onValueChange={(value) => setSort(value as ReleaseSort)}
+                      disabled={search.grabbing}
+                    >
+                      <SelectTrigger size="sm" className="w-44" aria-label="Sort releases">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {RELEASE_SORT_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
                 <ToggleGroup
                   type="single"
                   spacing={2}
@@ -283,12 +325,20 @@ function VersionPickerCard({
               {bestRelease ? (
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/45 bg-secondary/60 p-4.5 sm:p-5">
-                    <div key={selectedGroup?.tier} className="motion-release-match flex min-w-0 flex-[999_1_360px] flex-col gap-2">
+                    <div key={`${selectedGroup?.tier}-${sort}`} className="motion-release-match flex min-w-0 flex-[999_1_360px] flex-col gap-2">
                       <span className="text-xs font-semibold tracking-wide text-primary uppercase">
-                        Best match
+                        {sort === "seeders" ? "Most seeders" : "Best match"}
                       </span>
                       <ReleaseName release={bestRelease} className="text-base font-medium" />
                       <ReleaseMeta release={bestRelease} />
+                      <PlaybackNote
+                        release={bestRelease}
+                        onSortDirect={
+                          sort === "seeders" && tierCanPlayDirect
+                            ? () => setSort("direct")
+                            : undefined
+                        }
+                      />
                     </div>
                     <Button
                       className="h-12 w-full px-5 sm:w-52"
@@ -337,8 +387,9 @@ function VersionPickerCard({
                   {visibleAlternatives.map((release) => (
                     <li key={release.id}>
                       <div className="flex flex-col gap-2 border-t border-border py-3.5 sm:flex-row sm:items-center sm:gap-4">
-                        <div className="flex min-w-0 flex-[999_1_320px] flex-col">
+                        <div className="flex min-w-0 flex-col sm:flex-[999_1_320px]">
                           <ReleaseName release={release} className="text-sm font-medium" />
+                          <PlaybackNote release={release} warningsOnly className="mt-1" />
                         </div>
                         <span className="text-sm text-muted-foreground sm:w-18">
                           {formatBytes(release.sizeBytes)}
@@ -447,6 +498,82 @@ function ReleaseMeta({ release }: { release: ShowRelease }) {
       <AvailabilityLabel release={release} />
       {source ? <span className="text-muted-foreground">{source}</span> : null}
     </div>
+  );
+}
+
+/**
+ * What the release name says about playback: the one thing a person choosing
+ * between options needs to know but cannot see in the title. The best match
+ * shows every state; alternative rows only flag problems, so the list stays
+ * scannable.
+ */
+function PlaybackNote({
+  release,
+  onSortDirect,
+  warningsOnly,
+  className,
+}: {
+  release: ShowRelease;
+  /** Switches the picker to direct-play order; omitted when that changes nothing. */
+  onSortDirect?: () => void;
+  /** Alternative row: skip "plays directly" and "codec unknown". */
+  warningsOnly?: boolean;
+  className?: string;
+}) {
+  const { rank = 2, codec, audio } = release.playback ?? {};
+  const note =
+    codec && rank === 3
+      ? {
+          Icon: CircleAlertIcon,
+          iconClassName: "text-primary",
+          textClassName: "text-foreground",
+          text: `${codec} video usually needs transcoding`,
+        }
+      : audio
+        ? {
+            Icon: CircleAlertIcon,
+            iconClassName: "text-muted-foreground",
+            textClassName: "text-muted-foreground",
+            text: `${audio} audio usually needs converting`,
+          }
+        : warningsOnly
+          ? undefined
+          : codec && rank === 0
+            ? {
+                Icon: CircleCheckIcon,
+                iconClassName: "text-emerald-500",
+                textClassName: "text-muted-foreground",
+                text: `${codec} video plays directly`,
+              }
+            : rank === 2
+              ? {
+                  Icon: CircleHelpIcon,
+                  iconClassName: "text-muted-foreground",
+                  textClassName: "text-muted-foreground",
+                  text: "Codec couldn't be determined, transcoding might be necessary",
+                }
+              : undefined;
+  if (!note) {
+    return null;
+  }
+  return (
+    <p className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-xs", className)}>
+      <note.Icon
+        aria-hidden="true"
+        className={cn("size-3.5 shrink-0", note.iconClassName)}
+      />
+      <span className={note.textClassName}>{note.text}</span>
+      {onSortDirect && rank > 0 ? (
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto px-0 text-xs underline"
+          onClick={onSortDirect}
+        >
+          Sort for direct play
+        </Button>
+      ) : null}
+    </p>
   );
 }
 

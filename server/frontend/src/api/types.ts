@@ -529,6 +529,22 @@ export interface ShowRelease {
   publishDate?: string;
   searchSeasonNumber?: number;
   downloadDetail?: string;
+  /** What the release name says about direct play; the picker shows it as a note. */
+  playback?: ReleasePlayback;
+}
+
+/** 0 = likely, 1 = audio converts, 2 = unknown, 3 = video usually converts. */
+export type PlaybackRank = 0 | 1 | 2 | 3;
+
+export interface ReleasePlayback {
+  rank: PlaybackRank;
+  /**
+   * Video format the name states, e.g. `AV1` (usually needs converting) or
+   * `HEVC` (plays directly). Absent when the name does not say.
+   */
+  codec?: string;
+  /** Audio that usually needs converting, e.g. `DTS`. Set even when the codec is unknown. */
+  audio?: string;
 }
 
 export interface ShowReleasesResponse {
@@ -545,7 +561,7 @@ export interface ReleaseGroup {
   maxSeeders?: number;
   /** True when the best release in this group has fewer than 50 seeders. */
   lowSeeders: boolean;
-  /** Seeders descending, then size ascending. */
+  /** Direct play first, then seeders descending, size ascending, newest first. */
   releases: ShowRelease[];
 }
 

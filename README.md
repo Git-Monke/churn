@@ -432,9 +432,14 @@ searched in ascending order, one season at a time; seasons Sonarr already has
 complete are skipped, and opening another season manually starts it immediately.
 Churn's own release-name parser filters the results by title, year, season and episode and
 extracts quality, season ranges and episode ranges. Results are grouped by
-quality tier (`480p`, `720p`, `1080p`, `2160p`, and `Other`) and sorted by
-seeders, then size. Only the best-seeded release is shown initially; **Show more
-options** expands the tier.
+quality tier (`480p`, `720p`, `1080p`, `2160p`, and `Other`), ordered with
+releases that play without conversion first, then by seeders and size. A
+**Sort** menu switches to plain seeder order when download speed matters more
+than transcoding. The best match says what its name implies — plays directly,
+audio conversion (DTS), video conversion (AV1), or a codec the name does not
+state — and a video conversion offers to switch back to direct-play order; rows
+in the expanded list only flag conversions. Only the best release is
+shown initially; **Show more options** expands the tier.
 
 Every enabled Prowlarr indexer is represented and every result with a torrent
 or magnet URL can be downloaded, whether or not Sonarr/Radarr has that indexer.
