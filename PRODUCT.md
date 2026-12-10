@@ -66,8 +66,12 @@ seasons, episodes, downloads), Search, plus movie, show, play, people and login
 routes.
 - Release search is Prowlarr-first: one search per enabled indexer in parallel,
 results stream in per indexer with a `5/9 indexers finished` progress line, then
-group by quality tier and sort by seeders then size; only the best-seeded release
-shows until **Show more options**. A snapshot is reused until **Search again**.
+group by quality tier and order them with releases that play without conversion
+first, then by seeders and size; a **Sort** menu switches to plain seeder order,
+and the best match says what its name implies: plays directly, converts audio
+(DTS), a video conversion (AV1), or a codec the name does not state, which
+offers the switch. Only the best release shows until **Show more options**. A snapshot is
+reused until **Search again**.
 - Choosing a release sends exactly that torrent straight to qBittorrent, into the
 existing show or movie folder; no second arr search and no arr grab.
 - Requests add a title to Sonarr/Radarr unmonitored and do not start a download.

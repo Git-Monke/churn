@@ -247,7 +247,11 @@ or below 1080p exists. 4K is never the default while a lower tier is available.
 Sonarr/Radarr's own `/api/v3/parse` endpoint supplies title/year,
 season, episode and quality metadata used to filter unrelated releases. Options are grouped into the quality
 tiers that actually have releases (`480p`, `720p`, `1080p`, `2160p`, `Other`)
-and ordered by seeders, then size. The best-seeded release is shown first, with
+and ordered with releases that play without conversion first, then by seeders,
+then size. A **Sort** menu next to **Quality** switches to plain seeder order;
+the best match says what its name implies — plays directly, audio conversion
+(DTS), video conversion (AV1), or a codec the name does not state — and a video
+conversion offers to sort for direct play; expanded rows only flag conversions. The best release is shown first, with
 **Show more options** to expand the tier.
 
 Every enabled Prowlarr indexer is shown, including indexers that are not synced

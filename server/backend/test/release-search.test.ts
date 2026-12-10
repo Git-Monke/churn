@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConfig } from "../src/config.js";
 import { createMediaCache } from "../src/media-cache.js";
+import { PLAYBACK_RANK } from "../src/release-compat.js";
 import { createReleaseSearchService } from "../src/release-search.js";
 
 let root: string;
@@ -334,7 +335,7 @@ describe("progressive Prowlarr release search", () => {
         return json([cachedRelease("Dune.2021.1080p", 80, 1)]);
       }
       if (url.includes("/api/v1/search") && url.includes("indexerIds=2")) {
-        return json([cachedRelease("Dune.2021.2160p", 20, 2)]);
+        return json([cachedRelease("Dune.2021.2160p.WEB-DL.AV1.Opus-NTb", 20, 2)]);
       }
       throw new Error(`unexpected URL ${url}`);
     });
@@ -361,6 +362,11 @@ describe("progressive Prowlarr release search", () => {
     expect(releases.find((release) => release.indexer === "YTS")?.canGrab).toBe(true);
     expect(releases.find((release) => release.indexer === "Uindex")?.canGrab).toBe(true);
     expect(releases.find((release) => release.indexer === "YTS")?.downloadDetail).toBeUndefined();
+    // The picker's own mapper feeds the card's conversion note.
+    expect(releases.find((release) => release.indexer === "Uindex")?.playback).toEqual({
+      rank: PLAYBACK_RANK.unlikely,
+      codec: "AV1",
+    });
   });
 
   it("persists a finished snapshot and reloads it without another search", async () => {

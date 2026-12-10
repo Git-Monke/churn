@@ -21,6 +21,17 @@ export const PLAYBACK_RANK = {
 
 export type PlaybackRank = (typeof PLAYBACK_RANK)[keyof typeof PLAYBACK_RANK];
 
+export interface ReleasePlayback {
+  rank: PlaybackRank;
+  /**
+   * Video format the name states, e.g. `AV1` (usually needs converting) or
+   * `HEVC` (plays directly). Absent when the name does not say.
+   */
+  codec?: string;
+  /** Audio that usually needs converting, e.g. `DTS`. Set even when the codec is unknown. */
+  audio?: string;
+}
+
 const B = "(?:^|[^a-z0-9])";
 const E = "(?:[^a-z0-9]|$)";
 const token = (body: string): RegExp => new RegExp(`${B}(?:${body})${E}`);
@@ -28,34 +39,57 @@ const token = (body: string): RegExp => new RegExp(`${B}(?:${body})${E}`);
 const H264 = token("x[ .]?264|h[ .]?264|avc");
 const HEVC = token("x[ .]?265|h[ .]?265|hevc");
 const TEN_BIT = token("10[ .-]?bit|hi10p?");
-const INCOMPATIBLE_VIDEO = token("av1|xvid|divx|mpeg[ .-]?2|vc[ .-]?1");
 const DOLBY_VISION = token("dv|dovi|dolby[ .]?vision");
+const DOLBY_VISION_PROFILE_8 = token("p[ .-]?8(?:[ .-]?(?:1|4))?|profile[ .-]?8");
 const REMUX = token("remux");
-const HARD_AUDIO = token("dts(?:[ .-]?(?:hd|ma|x|es))?|truehd");
+const TRUEHD = token("truehd");
+const DTS = token("dts(?:[ .-]?(?:hd|ma|x|es))?");
 
-/** Rank a release name: lower plays directly more reliably. */
-export function releasePlaybackRank(title: string | undefined): PlaybackRank {
+/** Codecs with no hardware decoder on Apple devices, with the name to show for each. */
+const INCOMPATIBLE_VIDEO: ReadonlyArray<readonly [codec: string, pattern: RegExp]> = [
+  ["AV1", token("av1")],
+  ["Xvid", token("xvid")],
+  ["DivX", token("divx")],
+  ["MPEG-2", token("mpeg[ .-]?2")],
+  ["VC-1", token("vc[ .-]?1")],
+];
+
+/** What the name says about playback, and what it points at when converting. */
+export function releasePlayback(title: string | undefined): ReleasePlayback {
   if (!title) {
-    return PLAYBACK_RANK.unknown;
+    return { rank: PLAYBACK_RANK.unknown };
   }
   const name = title.toLowerCase();
   const h264 = H264.test(name);
   const hevc = HEVC.test(name);
 
-  if (INCOMPATIBLE_VIDEO.test(name)) {
-    return PLAYBACK_RANK.unlikely;
+  const incompatible = INCOMPATIBLE_VIDEO.find(([, pattern]) => pattern.test(name));
+  if (incompatible) {
+    return { rank: PLAYBACK_RANK.unlikely, codec: incompatible[0] };
   }
   // 10-bit is fine for HEVC; 10-bit H.264 (Hi10P) has no hardware decoder.
   if (h264 && !hevc && TEN_BIT.test(name)) {
-    return PLAYBACK_RANK.unlikely;
+    return { rank: PLAYBACK_RANK.unlikely, codec: "10-bit H.264" };
   }
   // Disc remuxes with Dolby Vision are usually profile 7, which Apple devices
-  // cannot play directly. Web releases use profiles 5 and 8, which they can.
-  if (DOLBY_VISION.test(name) && REMUX.test(name)) {
-    return PLAYBACK_RANK.unlikely;
+  // cannot play directly. Profiles 5 and 8 can play (8 names itself, often as
+  // `DV P8`), so only an unnamed remux is assumed to be profile 7.
+  if (DOLBY_VISION.test(name) && REMUX.test(name) && !DOLBY_VISION_PROFILE_8.test(name)) {
+    return { rank: PLAYBACK_RANK.unlikely, codec: "Dolby Vision" };
   }
+  // Audio is worth naming even when the codec is not: the conversion is real
+  // and cheap, and the rank still keeps unknown codecs behind known-good ones.
+  const audio = TRUEHD.test(name) ? "TrueHD" : DTS.test(name) ? "DTS" : undefined;
   if (!h264 && !hevc) {
-    return PLAYBACK_RANK.unknown;
+    return audio ? { rank: PLAYBACK_RANK.unknown, audio } : { rank: PLAYBACK_RANK.unknown };
   }
-  return HARD_AUDIO.test(name) ? PLAYBACK_RANK.audioConversion : PLAYBACK_RANK.likely;
+  if (audio) {
+    return { rank: PLAYBACK_RANK.audioConversion, audio };
+  }
+  return { rank: PLAYBACK_RANK.likely, codec: hevc ? "HEVC" : "H.264" };
+}
+
+/** Rank a release name: lower plays directly more reliably. */
+export function releasePlaybackRank(title: string | undefined): PlaybackRank {
+  return releasePlayback(title).rank;
 }

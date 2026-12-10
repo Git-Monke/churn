@@ -10,6 +10,7 @@ import {
   toReleaseGroups,
   toShowReleases,
 } from "../src/releases.js";
+import { PLAYBACK_RANK } from "../src/release-compat.js";
 import type { ServarrRelease } from "../src/upstream/servarr.js";
 
 function release(overrides: Partial<ServarrRelease> = {}): ServarrRelease {
@@ -34,6 +35,18 @@ function release(overrides: Partial<ServarrRelease> = {}): ServarrRelease {
 }
 
 describe("show releases", () => {
+  it("reports what the release name says about playback", () => {
+    const [hd] = toShowReleases([
+      release({
+        title: "Example.Show.S01E01.1080p.WEB-DL.AV1.Opus-GROUP",
+        approved: true,
+        rejected: false,
+        downloadAllowed: true,
+      }),
+    ]);
+    expect(hd?.playback).toEqual({ rank: PLAYBACK_RANK.unlikely, codec: "AV1" });
+  });
+
   it("prefers automatic releases, then grab-able overrides by size", () => {
     const automatic = release({
       guid: "automatic",
