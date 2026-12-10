@@ -269,3 +269,35 @@ describe("movie release groups", () => {
     ]);
   });
 });
+
+describe("release order within a tier", () => {
+  function movieRelease(guid: string, title: string, seeders: number): ServarrRelease {
+    return release({
+      guid,
+      title,
+      quality: { quality: { name: "WEBDL-1080p" } },
+      approved: true,
+      rejected: false,
+      rejections: [],
+      mappedEpisodeInfo: undefined,
+      seeders,
+    });
+  }
+
+  it("offers a healthy release that plays directly before a better-seeded AV1 release", () => {
+    const groups = toReleaseGroups(
+      [
+        movieRelease("dead", "Movie.2001.1080p.WEB-DL.H264-OTHER", 1),
+        movieRelease("av1", "Movie.2001.1080p.WEB-DL.AV1-GROUP", 500),
+        movieRelease("x264", "Movie.2001.1080p.WEB-DL.x264-GROUP", 20),
+      ],
+      "movie",
+    );
+
+    expect(groups[0]?.releases.map((item) => item.title)).toEqual([
+      "Movie.2001.1080p.WEB-DL.x264-GROUP",
+      "Movie.2001.1080p.WEB-DL.AV1-GROUP",
+      "Movie.2001.1080p.WEB-DL.H264-OTHER",
+    ]);
+  });
+});

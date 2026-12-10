@@ -2,11 +2,13 @@ import { createHash } from "node:crypto";
 
 import {
   DEFAULT_MIN_SEEDERS,
+  healthyPlaybackRank,
   pickRelease,
   releaseTier as resolutionTier,
   showReleaseCandidate,
   type ReleaseCandidate,
 } from "./release-pick.js";
+import { releasePlaybackRank } from "./release-compat.js";
 import type { ReleaseGroup, ShowRelease } from "./types.js";
 import type { ServarrRelease, ServarrSeriesResource } from "./upstream/servarr.js";
 
@@ -404,8 +406,17 @@ function movieReleaseCanGrab(release: ServarrRelease): boolean {
   );
 }
 
-/** Seeders descending, then size ascending, then oldest first. */
+/**
+ * Healthy torrents likely to play directly first (see `healthyPlaybackRank`),
+ * then seeders descending, size ascending, oldest first. The first release in
+ * each tier is the one the version picker offers, so this decides what a
+ * one-click download fetches.
+ */
 export function compareReleaseOptions(left: ShowRelease, right: ShowRelease): number {
+  const playback = showPlaybackRank(left) - showPlaybackRank(right);
+  if (playback !== 0) {
+    return playback;
+  }
   const seeders = (right.seeders ?? -1) - (left.seeders ?? -1);
   if (seeders !== 0) {
     return seeders;
@@ -415,6 +426,13 @@ export function compareReleaseOptions(left: ShowRelease, right: ShowRelease): nu
     return size;
   }
   return (left.ageHours ?? Number.POSITIVE_INFINITY) - (right.ageHours ?? Number.POSITIVE_INFINITY);
+}
+
+function showPlaybackRank(release: ShowRelease): number {
+  return healthyPlaybackRank(
+    { ...release, playbackRank: releasePlaybackRank(release.title) },
+    DEFAULT_MIN_SEEDERS,
+  );
 }
 
 /**
