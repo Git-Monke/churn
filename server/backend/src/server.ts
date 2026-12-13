@@ -116,8 +116,7 @@ export async function buildServer(
 
   app.addHook("onClose", async () => {
     libraryScan.stop();
-    await sessionStore.flush();
-    sessionStore.close();
+    await sessionStore.close();
   });
 
   app.setErrorHandler<FastifyError>((error, request, reply) => {

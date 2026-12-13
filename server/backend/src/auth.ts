@@ -101,7 +101,8 @@ export interface SessionStore {
   deleteProfile(id: string): ProfileRecord | undefined;
   /** Persist the current state; a no-op when persistence is disabled. */
   flush(): Promise<void>;
-  close(): void;
+  /** Persist the current state and stop; resolves once it is on disk. */
+  close(): Promise<void>;
 }
 
 interface MemorySessionStoreOptions {
@@ -570,9 +571,11 @@ export function createMemorySessionStore(options: MemorySessionStoreOptions): Se
         clearTimeout(flushTimer);
         flushTimer = undefined;
       }
-      void flush();
+      // `flush` takes its snapshot before it returns, so clearing is safe.
+      const flushed = flush();
       sessions.clear();
       profiles.clear();
+      return flushed;
     },
   };
 }

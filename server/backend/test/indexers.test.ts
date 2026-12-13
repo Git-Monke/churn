@@ -166,8 +166,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await app.close();
   vi.unstubAllGlobals();
-  // A background write can still be landing just after the server closes.
-  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
+  rmSync(root, { recursive: true, force: true });
 });
 
 describe("indexer access", () => {
