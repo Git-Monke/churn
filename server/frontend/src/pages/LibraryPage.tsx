@@ -48,7 +48,7 @@ type Filter = "all" | "Movie" | "Series";
 export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
   const queryClient = useQueryClient();
   const { session } = useAuth();
-  const currentUserId = session?.user?.id;
+  const currentUserId = session?.authenticated ? session.user.id : undefined;
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [addedByMe, setAddedByMe] = useState(false);

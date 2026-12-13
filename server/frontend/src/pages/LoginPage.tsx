@@ -171,7 +171,7 @@ export function LoginPage() {
         profileId: selected.id,
         password: pin,
       });
-      if (response.passwordSetupRequired) {
+      if ("passwordSetupRequired" in response) {
         setPasswordSetup(selected);
         return;
       }

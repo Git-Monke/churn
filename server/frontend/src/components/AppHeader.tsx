@@ -35,7 +35,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
   const { available: passkeysAvailable } = usePasskeyAvailability();
   const activePage = route.page === "show" || route.page === "movie" || route.page === "play" ? "library" : route.page;
   const { track, indicator, onClick } = useSelectionUnderline<HTMLElement>(activePage);
-  const user = session?.user;
+  const user = session?.authenticated ? session.user : undefined;
   const isAdmin = user?.isAdmin === true;
 
   return (
@@ -99,7 +99,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
                       Passkeys
                     </DropdownMenuItem>
                   ) : null}
-                  {session?.kind === "profile" ? (
+                  {session?.authenticated && session.kind === "profile" ? (
                     <DropdownMenuItem onSelect={onChangePassword}>
                       <KeyRoundIcon />
                       Change password

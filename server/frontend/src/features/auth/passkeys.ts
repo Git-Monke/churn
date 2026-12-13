@@ -13,8 +13,8 @@ import {
   fetchPasskeyAvailability,
   finishPasskeyLogin,
   finishPasskeyRegistration,
-  type PasskeyEnrollInput,
 } from "@/api/client";
+import type { PasskeyEnrollInput } from "@/api/types";
 
 export function usePasskeyAvailability() {
   const { data } = useQuery({

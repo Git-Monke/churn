@@ -315,7 +315,9 @@ route's schema returns `400 invalid_request`, with a message naming the field.
 `openapi.json` describes every route: parameters, bodies, responses and which
 routes work signed out. It is generated from the TypeBox schemas in
 `backend/src/schemas/` and the `schema` on each route, which also validate
-requests and type the handlers. After changing either, regenerate and commit it:
+requests and type the handlers. The dashboard's types in
+`frontend/src/api/generated/openapi.ts` are generated from it in turn. After
+changing a schema, regenerate both files and commit them:
 
 ```bash
 cd server
@@ -325,8 +327,12 @@ npm run openapi
 Response schemas do not filter what is sent, so an undeclared field still
 reaches the client. Tests catch that instead: route tests build the server with
 `backend/test/support/build-server.ts`, which fails on any JSON response that
-does not match its schema. Other tests fail when `openapi.json` is out of date or
-a route is missing from it.
+does not match its schema. Other tests fail when either generated file is out of
+date or a route is missing from `openapi.json`.
+
+In the dashboard, `frontend/src/api/types.ts` gives the generated types their
+local names, and `frontend/src/api/client.ts` checks every path, parameter and
+body against the contract. Do not write API types by hand.
 
 ## Search and requests
 

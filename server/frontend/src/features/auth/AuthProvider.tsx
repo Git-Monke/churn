@@ -88,14 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const profileLoginMutation = useMutation({
     mutationFn: profileLoginRequest,
     onSuccess: (data) => {
-      if (data.authenticated && data.user && data.kind && data.expiresAt) {
-        applySession({
-          authenticated: true,
-          user: data.user,
-          kind: data.kind,
-          profileId: data.profileId,
-          expiresAt: data.expiresAt,
-        });
+      if ("authenticated" in data) {
+        applySession(data);
       }
     },
   });

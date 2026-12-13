@@ -72,7 +72,7 @@ export function SearchSection() {
       const href = data.id === undefined ? undefined : data.service === "sonarr"
         ? `#/library/show/sonarr/${data.id}`
         : `#/library/movie/radarr/${data.id}`;
-      if (key && href) {
+      if (href) {
         const links = queryClient.setQueryData<Record<string, string>>(
           ["search-request-links"],
           (previous) => ({ ...previous, [key]: href }),
@@ -95,18 +95,16 @@ export function SearchSection() {
           duration: 12_000,
         });
       }
-      if (key) {
-        queryClient.setQueriesData<SearchResponse>({ queryKey: ["search"] }, (current) =>
-          current
-            ? {
-                ...current,
-                results: current.results.map((result) =>
-                  result.key === key ? { ...result, inLibrary: true } : result,
-                ),
-              }
-            : current,
-        );
-      }
+      queryClient.setQueriesData<SearchResponse>({ queryKey: ["search"] }, (current) =>
+        current
+          ? {
+              ...current,
+              results: current.results.map((result) =>
+                result.key === key ? { ...result, inLibrary: true } : result,
+              ),
+            }
+          : current,
+      );
       void queryClient.invalidateQueries({ queryKey: ["search"] });
       void queryClient.invalidateQueries({ queryKey: ["status"] });
       void queryClient.invalidateQueries({ queryKey: ["activity"] });
@@ -142,26 +140,24 @@ export function SearchSection() {
       return;
     }
 
-    const input: CreateRequestInput = {
-      kind: result.kind,
-      options: {
-        qualityProfileId: serviceDefaults.qualityProfileId,
-        rootFolderPath: serviceDefaults.rootFolderPath,
-      },
+    const options = {
+      qualityProfileId: serviceDefaults.qualityProfileId,
+      rootFolderPath: serviceDefaults.rootFolderPath,
     };
+    let input: CreateRequestInput;
 
     if (result.kind === "movie") {
       if (result.tmdbId === undefined) {
         reportRequestError(result.key, "This movie cannot be requested because it has no TMDB ID.");
         return;
       }
-      input.tmdbId = result.tmdbId;
+      input = { kind: "movie", tmdbId: result.tmdbId, options };
     } else {
       if (result.tvdbId === undefined) {
         reportRequestError(result.key, "This series cannot be requested because it has no TVDB ID.");
         return;
       }
-      input.tvdbId = result.tvdbId;
+      input = { kind: "series", tvdbId: result.tvdbId, options };
     }
 
     setRequestErrors((errors) => {
@@ -275,11 +271,8 @@ function SearchServiceNotice({ service }: { service: SearchServiceState }) {
   );
 }
 
-function requestKey(input: CreateRequestInput): string | null {
-  if (input.kind === "movie") {
-    return input.tmdbId === undefined ? null : `movie:${input.tmdbId}`;
-  }
-  return input.tvdbId === undefined ? null : `series:${input.tvdbId}`;
+function requestKey(input: CreateRequestInput): string {
+  return input.kind === "movie" ? `movie:${input.tmdbId}` : `series:${input.tvdbId}`;
 }
 
 function formatTitle(title: string, year?: number): string {

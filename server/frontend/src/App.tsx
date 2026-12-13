@@ -33,7 +33,7 @@ function AppShell() {
   const { session, isLoading } = useAuth();
   const [showPasskeys, setShowPasskeys] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const authenticated = session?.authenticated === true && !!session.user;
+  const authenticated = session?.authenticated === true;
 
   useEffect(() => {
     if (!authenticated) {
@@ -66,7 +66,7 @@ function Dashboard({ onManagePasskeys, onChangePassword }: {
 }) {
   const { route, poster, keepLibrary, main, onLibraryClick } = useLibraryPosterNavigation();
   const { session, signedIn } = useAuth();
-  const isAdmin = session?.user?.isAdmin === true;
+  const isAdmin = session?.authenticated === true && session.user.isAdmin;
 
   useEffect(() => {
     if (route.page === "people" && !isAdmin) {
