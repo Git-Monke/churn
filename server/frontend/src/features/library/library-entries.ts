@@ -69,6 +69,16 @@ export function mergeLibraryEntries(
     const existing =
       entries.get(activity.key) ??
       matchingActivityEntry(entries.values(), activity);
+    // "importing" means the download finished and is waiting to be indexed. The
+    // backend can report it for minutes after Jellyfin lists the movie, because
+    // it goes by Radarr's cached file state. Jellyfin having it settles that.
+    if (
+      existing?.library &&
+      activity.kind === "movie" &&
+      activity.status === "importing"
+    ) {
+      continue;
+    }
     if (existing) {
       existing.activity = activity;
       entryStatus(existing);
