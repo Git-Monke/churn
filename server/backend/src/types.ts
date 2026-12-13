@@ -1,70 +1,12 @@
-import type { ServiceId } from "./config.js";
 import type { MediaAddedBy } from "./media-attribution.js";
 import type { ReleasePlayback } from "./release-compat.js";
 import type { ReleasePickReason } from "./release-pick.js";
-import type { ReleaseRepickEvent } from "./release-events.js";
+import type { ActivityItem, ActivityStatus } from "./schemas/activity.js";
+import type { ArrServiceState, RequestKind } from "./schemas/common.js";
 
-export type ServiceState = "ok" | "unconfigured" | "unauthorized" | "unreachable";
-
-export interface ServiceStatus {
-  id: ServiceId;
-  name: string;
-  url: string;
-  state: ServiceState;
-  version?: string;
-  detail?: string;
-  latencyMs?: number;
-}
-
-export interface StatusResponse {
-  checkedAt: string;
-  services: ServiceStatus[];
-}
-
-export type StatsSource = "qbittorrent" | "disk" | "library";
-
-export interface StatsSourceError {
-  source: StatsSource;
-  message: string;
-}
-
-export interface StatsQbittorrent {
-  /** All-time downloaded bytes. */
-  totalDownloadedBytes: number;
-  /** All-time uploaded bytes. */
-  totalUploadedBytes: number;
-}
-
-export interface StatsDiskUsage {
-  totalBytes: number;
-  freeBytes: number;
-  usedBytes: number;
-  /** One decimal, 0–100. */
-  usedPercent: number;
-}
-
-export interface StatsTopItem {
-  name: string;
-  bytes: number;
-  /** Set when the torrent or library entry maps to a Sonarr/Radarr title. */
-  kind?: "movie" | "series";
-  /** Torrent release name when `name` is the mapped library title. */
-  detail?: string;
-}
-
-export interface StatsResponse {
-  checkedAt: string;
-  qbittorrent?: StatsQbittorrent;
-  disk?: StatsDiskUsage;
-  /** Top torrents by downloaded bytes. */
-  topDownloads?: StatsTopItem[];
-  /** Top torrents by uploaded bytes. */
-  topUploads?: StatsTopItem[];
-  /** Largest Sonarr series and Radarr movies by `statistics.sizeOnDisk`. */
-  topStorage?: StatsTopItem[];
-  /** Sources that could not be read; the rest of the response is still valid. */
-  errors: StatsSourceError[];
-}
+export type * from "./schemas/activity.js";
+export type * from "./schemas/common.js";
+export type * from "./schemas/system.js";
 
 export interface DiskShareSummary {
   enabled: boolean;
@@ -120,51 +62,6 @@ export interface DiskShareAdminResponse {
   equalShareBytes?: number;
   userCount: number;
   users: DiskShareUserShare[];
-}
-
-export type VpnCheckId =
-  | "tunnel_exit"
-  | "kill_switch"
-  | "dns"
-  | "ipv6"
-  | "firewall_exception";
-
-export interface VpnCheck {
-  id: VpnCheckId;
-  label: string;
-  passed: boolean;
-  detail: string;
-}
-
-export interface VpnExit {
-  ip?: string;
-  country?: string;
-  organization?: string;
-  /** Whether the observed exit equals the address Gluetun connected with. */
-  matchesGluetun: boolean;
-}
-
-export type VpnCoverageId = "qbittorrent" | "prowlarr" | "flaresolverr";
-
-export interface VpnCoverageEntry {
-  id: VpnCoverageId;
-  name: string;
-  reachable: boolean;
-}
-
-export interface VpnStatusResponse {
-  checkedAt: string;
-  durationMs: number;
-  secure: boolean;
-  /** Gluetun's provider id, e.g. "mullvad" or "private internet access". */
-  provider: string;
-  /** Gluetun's transport, e.g. "wireguard" or "openvpn". */
-  protocol: string;
-  exit: VpnExit;
-  checks: VpnCheck[];
-  coverage: VpnCoverageEntry[];
-  dnsNameservers: string[];
-  firewallException?: string;
 }
 
 export type LibraryState = "ok" | "setup_required" | "unconfigured" | "unauthorized" | "unreachable";
@@ -293,10 +190,7 @@ export interface CancelEpisodeDownloadResponse {
   seasonPack: boolean;
 }
 
-export type RequestKind = "movie" | "series";
 export type RequestMonitor = "all" | "firstSeason" | "future" | "none";
-export type ArrServiceState = "ok" | "unconfigured" | "unauthorized" | "unreachable";
-
 export interface SearchResult {
   key: string;
   kind: RequestKind;
@@ -333,63 +227,6 @@ export interface SearchResponse {
   searchedAt: string;
   results: SearchResult[];
   services: SearchServiceState[];
-}
-
-export type ActivityStatus = "queued" | "downloading" | "importing" | "warning";
-
-export interface ActivityItem {
-  key: string;
-  /** Present only when the qBittorrent download matched a local arr title. */
-  service?: "sonarr" | "radarr";
-  kind: RequestKind;
-  title: string;
-  year?: number;
-  overview?: string;
-  network?: string;
-  rating?: number;
-  runtimeMinutes?: number;
-  imageUrl?: string;
-  tmdbId?: number;
-  tvdbId?: number;
-  imdbId?: string;
-  movieId?: number;
-  seriesId?: number;
-  seasons?: number[];
-  /** Number of active qBittorrent torrents represented by this item. */
-  queueCount: number;
-  status: ActivityStatus;
-  progress: number;
-  sizeBytes?: number;
-  sizeLeftBytes?: number;
-  /** Sum of live qBittorrent download speeds over unique downloads. */
-  downloadSpeedBytes?: number;
-  /** Seeds currently connected to the torrents in this item. */
-  connectedSeeders?: number;
-  /** Seeds the trackers report for the swarm. */
-  swarmSeeders?: number;
-  timeLeft?: string;
-  estimatedCompletionTime?: string;
-  downloadClients: string[];
-  protocols: Array<"torrent" | "usenet">;
-  quality?: string;
-  statusMessages?: string[];
-}
-
-export interface ActivityServiceState {
-  id: "qbittorrent";
-  state: ArrServiceState;
-  detail?: string;
-  count: number;
-}
-
-export interface ActivityResponse {
-  checkedAt: string;
-  services: ActivityServiceState[];
-  items: ActivityItem[];
-  total: number;
-  detail?: string;
-  /** Recent automatic release re-picks, newest first. */
-  repicks?: ReleaseRepickEvent[];
 }
 
 export interface ShowRelease {

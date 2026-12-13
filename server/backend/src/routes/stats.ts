@@ -1,14 +1,23 @@
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
 
 import type { AppConfig } from "../config.js";
 import { UpstreamError } from "../errors.js";
+import { ErrorResponse, ref } from "../schemas/common.js";
+import { StatsResponse, type StatsSource, type StatsSourceError } from "../schemas/system.js";
 import { aggregateStats, loadDiskSource, rankStorage, rankTorrents } from "../stats.js";
-import type { StatsResponse, StatsSource, StatsSourceError } from "../types.js";
 import { createQbittorrentClient } from "../upstream/qbittorrent.js";
 import { createArrClient } from "../upstream/servarr.js";
 
 export function registerStatsRoutes(app: FastifyInstance, config: AppConfig): void {
-  app.get("/api/stats", async (_request, reply) => {
+  app.withTypeProvider<TypeBoxTypeProvider>().get("/api/stats", {
+    schema: {
+      operationId: "getStats",
+      tags: ["system"],
+      summary: "Get transfer, disk and storage statistics",
+      response: { 200: ref(StatsResponse), default: ref(ErrorResponse) },
+    },
+  }, async (_request, reply) => {
     reply.header("cache-control", "no-store");
     const checkedAt = new Date().toISOString();
 

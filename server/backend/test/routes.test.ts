@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConfig } from "../src/config.js";
 import { mediaOwnerTag } from "../src/direct-grab.js";
-import { buildServer } from "../src/server.js";
+import { buildServer } from "./support/build-server.js";
 
 let testServerCounter = 0;
 

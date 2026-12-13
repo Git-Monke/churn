@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
 import { createPasskeyStore, type PasskeyRecord } from "../src/passkey-store.js";
 import { passkeyHandle } from "../src/routes/passkeys.js";
-import { buildServer } from "../src/server.js";
+import { buildServer } from "./support/build-server.js";
 
 const origin = "https://churn.example.com";
 const temporaryDirs: string[] = [];

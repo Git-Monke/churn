@@ -6,7 +6,7 @@ import type { FastifyRequest } from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConfig } from "../src/config.js";
-import { buildServer } from "../src/server.js";
+import { buildServer } from "./support/build-server.js";
 import {
   createLoginThrottle,
   createMemorySessionStore,

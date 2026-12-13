@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { loadConfig } from "../src/config.js";
-import { buildServer } from "../src/server.js";
+import { buildServer } from "./support/build-server.js";
 
 const origin = "https://churn.example.com";
 const passkeyHeaders = { host: "churn.example.com", origin };

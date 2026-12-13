@@ -4,7 +4,7 @@ import path from "node:path";
 
 import cookie from "@fastify/cookie";
 import fastifyStatic from "@fastify/static";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 
 import {
   createLoginThrottle,
@@ -23,6 +23,7 @@ import { createPasskeyStore } from "./passkey-store.js";
 import { registerPasskeyRoutes } from "./routes/passkeys.js";
 import { createReleaseSearchService } from "./release-search.js";
 import { createReleaseEventStore } from "./release-events.js";
+import { registerModels } from "./schemas/common.js";
 import { registerSecurityHeaders } from "./security-headers.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerActivityRoutes } from "./routes/activity.js";
@@ -41,8 +42,13 @@ import { registerStatsRoutes } from "./routes/stats.js";
 import { registerStatusRoutes } from "./routes/status.js";
 import { registerVpnRoutes } from "./routes/vpn.js";
 
-interface BuildServerOptions {
+export interface BuildServerOptions {
   logger?: boolean;
+  /**
+   * Runs before any route is registered, so the OpenAPI generator and the tests
+   * can observe routes. Production never sets it.
+   */
+  beforeRoutes?: (app: FastifyInstance) => Promise<void> | void;
 }
 
 export async function buildServer(
@@ -52,7 +58,19 @@ export async function buildServer(
   // Funnel is the only proxy in front of the app and it connects from loopback,
   // so trust forwarded headers only from there: remote clients cannot spoof
   // request.ip, and request.protocol is https under Funnel.
-  const app = Fastify({ logger: options.logger ?? false, trustProxy: "loopback" });
+  const app = Fastify({
+    logger: options.logger ?? false,
+    trustProxy: "loopback",
+    // Validate requests without rewriting them. Coercion would turn a null
+    // season into season 0 and a null position into the start of the film.
+    ajv: { customOptions: { coerceTypes: false, useDefaults: false, removeAdditional: false } },
+  });
+  // Response schemas describe what is sent; they must not change it. Fastify's
+  // own serializer drops undeclared fields, turns null into 0 or "", and fails
+  // the request when upstream data lacks a required field. Handler types and
+  // the tests' response checker hold responses to their schemas instead.
+  app.setSerializerCompiler(() => (data) => JSON.stringify(data));
+  registerModels(app);
   registerSecurityHeaders(app);
   mkdirSync(config.stateDir, { recursive: true });
   const passkeyStore = createPasskeyStore(config.stateDir);
@@ -97,7 +115,7 @@ export async function buildServer(
     sessionStore.close();
   });
 
-  app.setErrorHandler((error, request, reply) => {
+  app.setErrorHandler<FastifyError>((error, request, reply) => {
     if (error instanceof ApiError) {
       return reply
         .code(error.statusCode)
@@ -107,6 +125,21 @@ export async function buildServer(
       return reply
         .code(502)
         .send({ error: { code: "upstream_error", message: error.message } });
+    }
+    const status = error.statusCode ?? 500;
+    if (error.validation || (status >= 400 && status < 500)) {
+      // The request never reached its handler: it did not match the route's
+      // schema, or Fastify could not read the body.
+      const readable = error.validation || error.code?.startsWith("FST_");
+      return reply
+        .code(error.validation ? 400 : status)
+        .header("cache-control", "no-store")
+        .send({
+          error: {
+            code: "invalid_request",
+            message: readable ? error.message : "The request could not be read",
+          },
+        });
     }
     request.log.error({ err: error }, "request failed");
     return reply
@@ -190,6 +223,8 @@ export async function buildServer(
       destroySession: () => sessionStore.destroy(cookieValue),
     };
   });
+
+  await options.beforeRoutes?.(app);
 
   registerHealthRoutes(app);
   registerAuthRoutes(app, config, { store: sessionStore, throttle: loginThrottle });

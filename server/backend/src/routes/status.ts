@@ -1,3 +1,4 @@
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
 
 import {
@@ -7,12 +8,20 @@ import {
   type ServiceId,
 } from "../config.js";
 import { isUnauthorized, UpstreamError } from "../errors.js";
-import type { ServiceState, ServiceStatus, StatusResponse } from "../types.js";
+import { ErrorResponse, ref } from "../schemas/common.js";
+import { StatusResponse, type ServiceState, type ServiceStatus } from "../schemas/system.js";
 import { createJellyfinClient } from "../upstream/jellyfin.js";
 import { createArrClient } from "../upstream/servarr.js";
 
 export function registerStatusRoutes(app: FastifyInstance, config: AppConfig): void {
-  app.get("/api/status", async (request, reply) => {
+  app.withTypeProvider<TypeBoxTypeProvider>().get("/api/status", {
+    schema: {
+      operationId: "getStatus",
+      tags: ["system"],
+      summary: "Check Jellyfin, Sonarr and Radarr",
+      response: { 200: ref(StatusResponse), default: ref(ErrorResponse) },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     const checkedAt = new Date().toISOString();
     const probed = await Promise.all([

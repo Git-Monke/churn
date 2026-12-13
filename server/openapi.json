@@ -1,0 +1,870 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "churn",
+    "version": "1",
+    "description": "Generated from the route schemas in server/backend/src. Run `npm run openapi` in server/ to update it."
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "churn_session"
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable, machine-readable reason."
+              },
+              "message": {
+                "type": "string",
+                "description": "Explanation that is safe to show to a person."
+              }
+            }
+          }
+        },
+        "description": "The request failed."
+      },
+      "ActivityItem": {
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "title",
+          "queueCount",
+          "status",
+          "progress",
+          "downloadClients",
+          "protocols"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "sonarr",
+              "radarr"
+            ],
+            "description": "Present only when the qBittorrent download matched a local arr title."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "overview": {
+            "type": "string"
+          },
+          "network": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "runtimeMinutes": {
+            "type": "number"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "tmdbId": {
+            "type": "integer"
+          },
+          "tvdbId": {
+            "type": "integer"
+          },
+          "imdbId": {
+            "type": "string"
+          },
+          "movieId": {
+            "type": "integer"
+          },
+          "seriesId": {
+            "type": "integer"
+          },
+          "seasons": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "queueCount": {
+            "type": "integer",
+            "description": "Number of active qBittorrent torrents represented by this item."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "downloading",
+              "importing",
+              "warning"
+            ]
+          },
+          "progress": {
+            "type": "number"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "sizeLeftBytes": {
+            "type": "number"
+          },
+          "downloadSpeedBytes": {
+            "type": "number",
+            "description": "Sum of live qBittorrent download speeds over unique downloads."
+          },
+          "connectedSeeders": {
+            "type": "number",
+            "description": "Seeds currently connected to the torrents in this item."
+          },
+          "swarmSeeders": {
+            "type": "number",
+            "description": "Seeds the trackers report for the swarm."
+          },
+          "timeLeft": {
+            "type": "string"
+          },
+          "estimatedCompletionTime": {
+            "type": "string"
+          },
+          "downloadClients": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "protocols": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "torrent",
+                "usenet"
+              ]
+            }
+          },
+          "quality": {
+            "type": "string"
+          },
+          "statusMessages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ActivityServiceState": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "qbittorrent"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unconfigured",
+              "unauthorized",
+              "unreachable"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "ReleaseRepickEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "service",
+          "mediaTitle",
+          "fromTitle",
+          "toTitle"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "sonarr",
+              "radarr"
+            ]
+          },
+          "mediaTitle": {
+            "type": "string",
+            "description": "Title of the movie or series, for the notice banner."
+          },
+          "seasonNumber": {
+            "type": "integer"
+          },
+          "fromTitle": {
+            "type": "string"
+          },
+          "toTitle": {
+            "type": "string"
+          },
+          "fromReportedSeeders": {
+            "type": "number",
+            "description": "Seeders the indexer claimed for the release that stalled."
+          },
+          "connectedSeeds": {
+            "type": "number",
+            "description": "Actual seeds qBittorrent had connected when churn gave up on it."
+          },
+          "downloadSpeed": {
+            "type": "number",
+            "description": "Bytes/second measured when churn gave up on it."
+          },
+          "toReportedSeeders": {
+            "type": "number"
+          }
+        }
+      },
+      "ActivityResponse": {
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "services",
+          "items",
+          "total"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityServiceState"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityItem"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "repicks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseRepickEvent"
+            },
+            "description": "Recent automatic release re-picks, newest first."
+          }
+        },
+        "description": "Active downloads grouped by title."
+      },
+      "HealthResponse": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          }
+        },
+        "description": "The backend is running."
+      },
+      "ServiceStatus": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "url",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "jellyfin",
+              "sonarr",
+              "radarr"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Address the requesting client can reach."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unconfigured",
+              "unauthorized",
+              "unreachable"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "latencyMs": {
+            "type": "number"
+          }
+        }
+      },
+      "StatusResponse": {
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "services"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceStatus"
+            }
+          }
+        },
+        "description": "Health of each media service."
+      },
+      "StatsSourceError": {
+        "type": "object",
+        "required": [
+          "source",
+          "message"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "qbittorrent",
+              "disk",
+              "library"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "StatsQbittorrent": {
+        "type": "object",
+        "required": [
+          "totalDownloadedBytes",
+          "totalUploadedBytes"
+        ],
+        "properties": {
+          "totalDownloadedBytes": {
+            "type": "number",
+            "description": "All-time downloaded bytes."
+          },
+          "totalUploadedBytes": {
+            "type": "number",
+            "description": "All-time uploaded bytes."
+          }
+        }
+      },
+      "StatsDiskUsage": {
+        "type": "object",
+        "required": [
+          "totalBytes",
+          "freeBytes",
+          "usedBytes",
+          "usedPercent"
+        ],
+        "properties": {
+          "totalBytes": {
+            "type": "number"
+          },
+          "freeBytes": {
+            "type": "number"
+          },
+          "usedBytes": {
+            "type": "number"
+          },
+          "usedPercent": {
+            "type": "number",
+            "description": "One decimal, 0–100."
+          }
+        }
+      },
+      "StatsTopItem": {
+        "type": "object",
+        "required": [
+          "name",
+          "bytes"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ],
+            "description": "Set when the torrent or library entry maps to a Sonarr/Radarr title."
+          },
+          "detail": {
+            "type": "string",
+            "description": "Torrent release name when `name` is the mapped library title."
+          }
+        }
+      },
+      "StatsResponse": {
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "errors"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "qbittorrent": {
+            "$ref": "#/components/schemas/StatsQbittorrent"
+          },
+          "disk": {
+            "$ref": "#/components/schemas/StatsDiskUsage"
+          },
+          "topDownloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTopItem"
+            },
+            "description": "Top torrents by downloaded bytes."
+          },
+          "topUploads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTopItem"
+            },
+            "description": "Top torrents by uploaded bytes."
+          },
+          "topStorage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTopItem"
+            },
+            "description": "Largest Sonarr series and Radarr movies by size on disk."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsSourceError"
+            },
+            "description": "Sources that could not be read; the rest of the response is still valid."
+          }
+        },
+        "description": "Transfer totals, disk usage and the largest titles."
+      },
+      "VpnCheck": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "passed",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "tunnel_exit",
+              "kill_switch",
+              "dns",
+              "ipv6",
+              "firewall_exception"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "VpnExit": {
+        "type": "object",
+        "required": [
+          "matchesGluetun"
+        ],
+        "properties": {
+          "ip": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "matchesGluetun": {
+            "type": "boolean",
+            "description": "Whether the observed exit equals the address Gluetun connected with."
+          }
+        }
+      },
+      "VpnCoverageEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "reachable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "qbittorrent",
+              "prowlarr",
+              "flaresolverr"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "reachable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "VpnStatusResponse": {
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "durationMs",
+          "secure",
+          "provider",
+          "protocol",
+          "exit",
+          "checks",
+          "coverage",
+          "dnsNameservers"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "number"
+          },
+          "secure": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string",
+            "description": "Gluetun's provider id, e.g. \"mullvad\" or \"private internet access\"."
+          },
+          "protocol": {
+            "type": "string",
+            "description": "Gluetun's transport, e.g. \"wireguard\" or \"openvpn\"."
+          },
+          "exit": {
+            "$ref": "#/components/schemas/VpnExit"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VpnCheck"
+            }
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VpnCoverageEntry"
+            }
+          },
+          "dnsNameservers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "firewallException": {
+            "type": "string"
+          }
+        },
+        "description": "Result of a live VPN leak test."
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Check that the backend is running",
+        "tags": [
+          "system"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The backend is running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/status": {
+      "get": {
+        "operationId": "getStatus",
+        "summary": "Check Jellyfin, Sonarr and Radarr",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "Health of each media service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stats": {
+      "get": {
+        "operationId": "getStats",
+        "summary": "Get transfer, disk and storage statistics",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "Transfer totals, disk usage and the largest titles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn": {
+      "get": {
+        "operationId": "getVpnStatus",
+        "summary": "Run a live VPN leak test",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "Result of a live VPN leak test.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VpnStatusResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity": {
+      "get": {
+        "operationId": "getActivity",
+        "summary": "List active downloads",
+        "tags": [
+          "activity"
+        ],
+        "responses": {
+          "200": {
+            "description": "Active downloads grouped by title.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/services/{id}/open": {
+      "get": {
+        "operationId": "openService",
+        "summary": "Redirect to a service's own web interface",
+        "tags": [
+          "system"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "`jellyfin`, `sonarr` or `radarr`."
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to an address the client can reach.",
+            "headers": {
+              "location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/api"
+    }
+  ],
+  "security": [
+    {
+      "session": []
+    }
+  ]
+}

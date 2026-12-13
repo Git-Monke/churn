@@ -1,20 +1,6 @@
-export interface ReleaseRepickEvent {
-  id: number;
-  at: string;
-  service: "sonarr" | "radarr";
-  /** Title of the movie or series, for the notice banner. */
-  mediaTitle: string;
-  seasonNumber?: number;
-  fromTitle: string;
-  toTitle: string;
-  /** Seeders the indexer claimed for the release that stalled. */
-  fromReportedSeeders?: number;
-  /** Actual seeds qBittorrent had connected when churn gave up on it. */
-  connectedSeeds?: number;
-  /** Bytes/second measured when churn gave up on it. */
-  downloadSpeed?: number;
-  toReportedSeeders?: number;
-}
+import type { ReleaseRepickEvent } from "./schemas/activity.js";
+
+export type { ReleaseRepickEvent };
 
 export interface ReleaseEventStore {
   record(event: Omit<ReleaseRepickEvent, "id" | "at">): ReleaseRepickEvent;
