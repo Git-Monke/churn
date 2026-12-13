@@ -1,4 +1,5 @@
 import type { AppConfig } from "./config.js";
+import { parseMediaDownloadTag } from "./direct-grab.js";
 import {
   buildQbittorrentActivity,
   isActiveTorrent,
@@ -12,7 +13,7 @@ import {
   type ServarrMovieResource,
   type ServarrSeriesResource,
 } from "./upstream/servarr.js";
-import { createQbittorrentClient } from "./upstream/qbittorrent.js";
+import { createQbittorrentClient, type QbittorrentTorrent } from "./upstream/qbittorrent.js";
 
 interface CacheEntry<T> {
   value: T;
@@ -51,6 +52,8 @@ export function createActivityFeed(
   let inFlight: Promise<ActivityResponse> | undefined;
   let seriesCache: CacheEntry<ServarrSeriesResource[]> | undefined;
   let movieCache: CacheEntry<ServarrMovieResource[]> | undefined;
+  /** Tagged movies a fresh catalog did not have either, e.g. deleted ones. */
+  const missingMovieIds = new Set<number>();
 
   async function loadCatalog(): Promise<ActivityCatalog> {
     const [series, movies] = await Promise.all([
@@ -64,11 +67,51 @@ export function createActivityFeed(
     return { series, movies };
   }
 
+  /**
+   * A movie can be requested, downloaded and finished within the catalog's TTL.
+   * Without it in the catalog its finished torrent is never reported as
+   * importing, so a torrent tagged with an unknown movie reloads the catalog.
+   * Ids that stay unknown are remembered, so each costs one extra request.
+   */
+  async function includeNewMovies(
+    catalog: ActivityCatalog,
+    torrents: QbittorrentTorrent[],
+  ): Promise<ActivityCatalog> {
+    const known = new Set(catalog.movies.map((movie) => movie.id));
+    const unknown = torrents.flatMap((torrent) => {
+      const link = parseMediaDownloadTag(torrent.tags);
+      return link?.kind === "movie" &&
+        !known.has(link.arrId) &&
+        !missingMovieIds.has(link.arrId)
+        ? [link.arrId]
+        : [];
+    });
+    if (unknown.length === 0) {
+      return catalog;
+    }
+
+    const before = movieCache;
+    const movies = await loadCachedMovies(config, now, catalogTtlMs, () => undefined, (entry) => {
+      movieCache = entry;
+    });
+    if (movieCache === before) {
+      // Radarr is unavailable; keep what we have and retry on the next snapshot.
+      return catalog;
+    }
+    for (const id of unknown) {
+      if (!movies.some((movie) => movie.id === id)) {
+        missingMovieIds.add(id);
+      }
+    }
+    return { ...catalog, movies };
+  }
+
   async function load(): Promise<ActivityResponse> {
-    const [catalog, qbittorrent] = await Promise.all([
+    const [cachedCatalog, qbittorrent] = await Promise.all([
       loadCatalog(),
       loadQbittorrent(config),
     ]);
+    const catalog = await includeNewMovies(cachedCatalog, qbittorrent.torrents);
     const items = buildQbittorrentActivity(qbittorrent.torrents, catalog);
 
     // A finished torrent whose Radarr movie still has no file is mid-import.

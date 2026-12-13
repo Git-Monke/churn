@@ -195,6 +195,47 @@ describe("qBittorrent activity feed caching", () => {
     });
   });
 
+  it("reports a movie added after the catalog was cached as importing", async () => {
+    const movies: unknown[] = [];
+    const torrents: unknown[] = [];
+    const calls = installFetch({ movies: () => movies, torrents: () => torrents });
+    let clock = 0;
+    const feed = createActivityFeed(makeConfig(), { now: () => clock });
+    await feed.get();
+
+    movies.push({ id: 33, title: "New Movie", year: 2002, tmdbId: 62016, hasFile: false });
+    torrents.push(
+      activeTorrent({
+        name: "New.Movie.2002.480p",
+        category: "movies",
+        tags: "churn-direct, churn-movie-33",
+        progress: 1,
+        amount_left: 0,
+        state: "stalledUP",
+      }),
+    );
+    clock = 1_000;
+    expect((await feed.get()).items).toMatchObject([
+      { key: "movie:62016", status: "importing", progress: 100 },
+    ]);
+
+    clock = 2_000;
+    await feed.get();
+    expect(calls.filter((url) => url.endsWith("/api/v3/movie"))).toHaveLength(2);
+  });
+
+  it("reloads the catalog only once for a torrent whose movie is gone", async () => {
+    const calls = installFetch({
+      torrents: () => [activeTorrent({ category: "movies", tags: "churn-movie-99" })],
+    });
+    let clock = 0;
+    const feed = createActivityFeed(makeConfig(), { now: () => clock });
+    for (clock = 0; clock < 5_000; clock += 1_000) {
+      await feed.get();
+    }
+    expect(calls.filter((url) => url.endsWith("/api/v3/movie"))).toHaveLength(2);
+  });
+
   it("hides a finished movie torrent once Radarr has the file", async () => {
     installFetch({
       movies: () => [
