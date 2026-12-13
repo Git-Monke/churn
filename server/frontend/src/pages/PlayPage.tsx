@@ -1305,7 +1305,6 @@ export function PlayPage({
       onAutoplayChange={item.type === "Episode" ? handleAutoplayChange : undefined}
       onStartOver={startFromBeginning}
       switchingQuality={switchingQuality}
-      portalContainer={fullscreen ? frameRef.current : undefined}
     />
   );
 
@@ -1358,8 +1357,6 @@ export function PlayPage({
         </video>
         {canFullscreenFrame ? (
           <div className="absolute top-3 right-3 z-10 flex gap-2">
-            {fullscreen ? settings : null}
-            {fullscreen ? download : null}
             <Button
               type="button"
               variant="outline"

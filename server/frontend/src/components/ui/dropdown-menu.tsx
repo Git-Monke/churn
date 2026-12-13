@@ -32,13 +32,10 @@ function DropdownMenuContent({
   className,
   align = "start",
   sideOffset = 4,
-  portalContainer,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Content> & {
-  portalContainer?: HTMLElement | null
-}) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
-    <DropdownMenuPrimitive.Portal container={portalContainer}>
+    <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}

@@ -34,7 +34,6 @@ export interface PlaybackSettingsMenuProps {
   onStartOver: () => void;
   /** A quality switch is in flight; radios stay usable but show the wait. */
   switchingQuality?: boolean;
-  portalContainer?: HTMLElement | null;
 }
 
 /**
@@ -52,7 +51,6 @@ export function PlaybackSettingsMenu({
   onAutoplayChange,
   onStartOver,
   switchingQuality = false,
-  portalContainer,
 }: PlaybackSettingsMenuProps) {
   const tiers = qualities.filter((option) => option.id !== "max");
   const showAutoplay = autoplay !== undefined && onAutoplayChange !== undefined;
@@ -70,7 +68,7 @@ export function PlaybackSettingsMenu({
           <MoreHorizontalIcon className="size-5" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56" portalContainer={portalContainer}>
+      <DropdownMenuContent align="end" className="w-56">
         {tiers.length > 0 ? (
           <>
             <DropdownMenuLabel>
