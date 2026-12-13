@@ -57,6 +57,34 @@ churn llm-install          # markdown prompt to paste into your agent
 
 See [`churn llm-install`](#churn-llm-install) for the details.
 
+## Managing your media agentically
+
+Once churn is running, install `churn-cli` on any Linux or macOS machine (no
+root needed) to use it from a terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Git-Monke/churn/main/install-cli.sh | sh
+churn-cli set-server http://media.local:8080
+churn-cli login <username>
+```
+
+From there you can do everything the dashboard does for getting media: browse
+your library, check how much space you have left, search for a movie or show,
+request it, compare the download options and start a download.
+
+The CLI is built for agents too. Have yours run:
+
+```bash
+churn-cli agent-brief
+```
+
+It prints everything the agent needs to manage your media for you: how to sign
+in, the full search → request → download workflow, and how to pick a good
+release (1080p, direct play, well seeded, never a cam copy, no huge files
+without asking). After that, "get me The Odyssey" is a complete instruction.
+See [Use churn from the terminal](#use-churn-from-the-terminal-or-let-an-agent)
+for the details.
+
 ## Update
 
 Update the churn CLI, the server dashboard and the installed stacks to the
