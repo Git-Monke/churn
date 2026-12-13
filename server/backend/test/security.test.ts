@@ -2,9 +2,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import Fastify from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { loadConfig } from "../src/config.js";
+import { registerSecurityHeaders } from "../src/security-headers.js";
 import { buildServer } from "../src/server.js";
 
 const origin = "https://churn.example.com";
@@ -81,6 +83,24 @@ describe("funnel hardening", () => {
       headers: { "x-forwarded-proto": "https" },
     });
     expect(spoofed.headers["strict-transport-security"]).toBeUndefined();
+    await app.close();
+  });
+
+  it("keeps a route's own content security policy and fills in the rest", async () => {
+    const app = Fastify();
+    registerSecurityHeaders(app);
+    app.get("/strict", (_request, reply) =>
+      reply.header("content-security-policy", "default-src 'none'; sandbox").send("ok"),
+    );
+    app.get("/plain", () => "ok");
+
+    const strict = await app.inject({ method: "GET", url: "/strict" });
+    expect(strict.headers["content-security-policy"]).toBe("default-src 'none'; sandbox");
+    expect(strict.headers["x-content-type-options"]).toBe("nosniff");
+    expect(strict.headers["x-frame-options"]).toBe("DENY");
+
+    const plain = await app.inject({ method: "GET", url: "/plain" });
+    expect(plain.headers["content-security-policy"]).toContain("default-src 'self'");
     await app.close();
   });
 

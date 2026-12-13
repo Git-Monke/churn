@@ -17,7 +17,11 @@ const CONTENT_SECURITY_POLICY = [
 
 export function registerSecurityHeaders(app: FastifyInstance) {
   app.addHook("onSend", async (request, reply, payload) => {
-    reply.header("content-security-policy", CONTENT_SECURITY_POLICY);
+    // A route may set its own, stricter policy (the service logos are
+    // sandboxed); keep it rather than replacing it with the site-wide one.
+    if (!reply.hasHeader("content-security-policy")) {
+      reply.header("content-security-policy", CONTENT_SECURITY_POLICY);
+    }
     reply.header("x-content-type-options", "nosniff");
     reply.header("referrer-policy", "no-referrer");
     reply.header("x-frame-options", "DENY");
