@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import {
+  fetchDeleteSuggestions,
   fetchDiskShare,
   fetchDiskShareAdmin,
   setDiskShareLimit,
   updateDiskShareSettings,
 } from "@/api/client";
+import type { DeleteSuggestion, DeleteSuggestionsResponse } from "@/api/types";
 
 const SUMMARY_KEY = ["disk-share"] as const;
 const ADMIN_KEY = ["disk-share-admin"] as const;
@@ -24,6 +26,39 @@ export function useDiskShareSummary() {
     // Torrents finish and imports land without a client event, so poll.
     refetchInterval: 15_000,
   });
+}
+
+/** The title being downloaded, which is never suggested for deletion. */
+export interface SuggestionTarget {
+  service: "sonarr" | "radarr";
+  arrId: number;
+}
+
+/**
+ * Titles to delete to make room. The key sits under the summary's, so every
+ * change that refreshes the storage reading refreshes these too.
+ */
+export function useDeleteSuggestions(target: SuggestionTarget, enabled: boolean) {
+  const queryClient = useQueryClient();
+  const queryKey = [...SUMMARY_KEY, "suggestions", target.service, target.arrId] as const;
+  const query = useQuery({
+    queryKey,
+    queryFn: () => fetchDeleteSuggestions(target.service, target.arrId),
+    enabled,
+    staleTime: 30_000,
+  });
+  /** Drops a deleted title right away instead of waiting for the refetch. */
+  const remove = (deleted: DeleteSuggestion) => {
+    queryClient.setQueryData<DeleteSuggestionsResponse>(queryKey, (current) =>
+      current && {
+        ...current,
+        items: current.items.filter(
+          (item) => item.service !== deleted.service || item.arrId !== deleted.arrId,
+        ),
+      },
+    );
+  };
+  return { query, remove };
 }
 
 export function useDiskShareAdmin() {

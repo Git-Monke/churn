@@ -2980,6 +2980,29 @@ describe("disk shares", () => {
     await app.close();
   });
 
+  it("guards and validates the delete suggestions route", async () => {
+    installFetch((url) => {
+      throw new Error(`unexpected URL ${url}`);
+    });
+    const app = await buildServer(makeConfig());
+    const { person } = await startSessions(app, "Alex", "user-alex");
+    const get = (query: string, cookie?: string) =>
+      app.inject({
+        method: "GET",
+        url: `/api/disk-share/suggestions${query}`,
+        ...(cookie ? { headers: { cookie } } : {}),
+      });
+
+    expect((await get("")).statusCode).toBe(401);
+    for (const query of ["?service=plex&id=1", "?service=radarr", "?id=1", "?service=radarr&id=0"]) {
+      expect((await get(query, person)).statusCode).toBe(400);
+    }
+    const ok = await get("?service=radarr&id=7", person);
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toEqual({ state: "ok", items: [] });
+    await app.close();
+  });
+
   it("records the grabber as owner of an unclaimed title", async () => {
     installFetch((url) => {
       if (url === "http://qbittorrent.test:8080/api/v2/torrents/info") {

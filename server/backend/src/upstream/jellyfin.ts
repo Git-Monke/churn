@@ -42,6 +42,8 @@ export interface JellyfinItem {
   OfficialRating?: string;
   Overview?: string;
   PremiereDate?: string;
+  /** When Jellyfin added the file; only returned when the query asks for it. */
+  DateCreated?: string;
   ParentIndexNumber?: number;
   IndexNumber?: number;
   SeriesName?: string;
@@ -188,6 +190,24 @@ export function createJellyfinClient(
 
   const authHeaders = (): Record<string, string> =>
     token ? { "X-Emby-Token": token, ...deviceHeaders() } : deviceHeaders();
+
+  const listAllItems = async (params: Record<string, string>): Promise<JellyfinItem[]> => {
+    if (!token) {
+      throw new UpstreamError("jellyfin", "unauthorized", "Jellyfin API key is not configured");
+    }
+    const query = new URLSearchParams({
+      Recursive: "true",
+      EnableImages: "false",
+      EnableTotalRecordCount: "false",
+      ...params,
+    });
+    const response = await fetchJson<JellyfinItemsResponse>(
+      "jellyfin",
+      `${config.url}/Items?${query.toString()}`,
+      { timeoutMs, headers: authHeaders() },
+    );
+    return response.Items ?? [];
+  };
 
   const postNoContent = async (url: string, body: unknown): Promise<void> => {
     if (!token) {
@@ -554,6 +574,38 @@ export function createJellyfinClient(
         { timeoutMs, headers: authHeaders() },
       );
       return response.Items ?? [];
+    },
+
+    /**
+     * Every movie, series and episode with its provider ids and added date, so
+     * a title's newest file can be dated without one request per series.
+     */
+    async listMediaDates(): Promise<JellyfinItem[]> {
+      return listAllItems({
+        IncludeItemTypes: "Movie,Series,Episode",
+        Fields: "ProviderIds,DateCreated",
+        EnableUserData: "false",
+      });
+    },
+
+    /**
+     * Movies and episodes the user has finished or started. Jellyfin combines
+     * filters with AND, so the two states need a request each. Neither has a
+     * limit: callers look for the oldest watch, which a newest-first window
+     * would cut off.
+     */
+    async listWatchedItems(userId: string): Promise<JellyfinItem[]> {
+      const lists = await Promise.all(
+        ["IsPlayed", "IsResumable"].map((filter) =>
+          listAllItems({
+            userId,
+            IncludeItemTypes: "Movie,Episode",
+            Filters: filter,
+            EnableUserData: "true",
+          }),
+        ),
+      );
+      return lists.flat();
     },
 
     async refreshLibrary(): Promise<void> {

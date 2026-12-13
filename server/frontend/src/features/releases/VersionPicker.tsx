@@ -35,6 +35,9 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { shareShortfall } from "@/features/disk-share/share-fit";
+import { SuggestedDeletes } from "@/features/disk-share/SuggestedDeletes";
+import { useDiskShareSummary } from "@/features/disk-share/use-disk-share";
 import { releaseAvailability } from "@/features/releases/availability";
 import { defaultTier, RELEASE_TIER_META } from "@/features/releases/release-tiers";
 import {
@@ -142,6 +145,9 @@ function VersionPickerCard({
   const [alternativesOpen, setAlternativesOpen] = useState(false);
   const [showAllAlternatives, setShowAllAlternatives] = useState(false);
   const [attemptedReleaseId, setAttemptedReleaseId] = useState<string | null>(null);
+  /** Show the versions even though the wanted one does not fit. */
+  const [versionsRevealed, setVersionsRevealed] = useState(false);
+  const shareSummary = useDiskShareSummary().data;
   const clearGrabErrorRef = useRef<(() => void) | undefined>(undefined);
   clearGrabErrorRef.current = search.clearGrabError;
 
@@ -165,6 +171,7 @@ function VersionPickerCard({
     setAlternativesOpen(false);
     setShowAllAlternatives(false);
     setAttemptedReleaseId(null);
+    setVersionsRevealed(false);
     clearGrabErrorRef.current?.();
   }, [selectedTier]);
 
@@ -186,12 +193,34 @@ function VersionPickerCard({
   const allFailed = !searching && data?.state === "error" && !hasResults;
   const showSkeleton = (!data || (searching && !hasResults)) && !search.queryError;
 
+  // The version the person last asked for, or the one Download would send.
+  const wantedRelease =
+    ordered.find((release) => release.id === attemptedReleaseId) ?? bestRelease;
+  const collapsed = downloadStatus !== undefined;
+  // Derived from the storage reading, so deleting enough closes it by itself.
+  const needsSpace =
+    !collapsed &&
+    !search.grabbing &&
+    !versionsRevealed &&
+    wantedRelease !== undefined &&
+    shareShortfall(shareSummary, wantedRelease.sizeBytes) > 0;
+
+  // A refusal quotes the free space at that moment; deleting makes it wrong.
+  useEffect(() => {
+    if (needsSpace) {
+      clearGrabErrorRef.current?.();
+    }
+  }, [needsSpace]);
+
   const download = (release: ShowRelease) => {
     setAttemptedReleaseId(release.id);
-    search.grab(release);
+    setVersionsRevealed(false);
+    // The server would refuse it; asking for it opens the suggested deletes.
+    if (shareShortfall(shareSummary, release.sizeBytes) === 0) {
+      search.grab(release);
+    }
   };
   const grabError = search.grabError;
-  const collapsed = downloadStatus !== undefined;
 
   return (
     <Card className="min-w-0 gap-0 rounded-xl bg-card p-6">
@@ -267,7 +296,10 @@ function VersionPickerCard({
                     <span className="text-xs text-muted-foreground">Sort</span>
                     <Select
                       value={sort}
-                      onValueChange={(value) => setSort(value as ReleaseSort)}
+                      onValueChange={(value) => {
+                        setSort(value as ReleaseSort);
+                        setAttemptedReleaseId(null);
+                      }}
                       disabled={search.grabbing}
                     >
                       <SelectTrigger size="sm" className="w-44" aria-label="Sort releases">
@@ -322,7 +354,20 @@ function VersionPickerCard({
                 </ToggleGroup>
               </div>
 
-              {bestRelease ? (
+              {needsSpace && shareSummary && wantedRelease ? (
+                <SuggestedDeletes
+                  summary={shareSummary}
+                  release={wantedRelease}
+                  target={
+                    target.kind === "movie"
+                      ? { service: "radarr", arrId: target.movieId }
+                      : { service: "sonarr", arrId: target.seriesId }
+                  }
+                  onShowVersions={() => setVersionsRevealed(true)}
+                />
+              ) : null}
+
+              {bestRelease && !needsSpace ? (
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/45 bg-secondary/60 p-4.5 sm:p-5">
                     <div key={`${selectedGroup?.tier}-${sort}`} className="motion-release-match flex min-w-0 flex-[999_1_360px] flex-col gap-2">
@@ -361,28 +406,30 @@ function VersionPickerCard({
                 </div>
               ) : null}
 
-              <div className="flex items-center gap-4">
-                {alternatives.length === 0 ? (
-                  <span className="text-sm text-muted-foreground">
-                    No other versions at this quality
-                  </span>
-                ) : (
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="h-auto px-0 text-sm underline"
-                    aria-expanded={alternativesOpen}
-                    aria-controls={alternativesOpen ? "version-picker-alternatives" : undefined}
-                    onClick={() => setAlternativesOpen((open) => !open)}
-                  >
-                    {alternativesOpen
-                      ? "Show fewer"
-                      : `Show ${alternatives.length} more version${alternatives.length === 1 ? "" : "s"}`}
-                  </Button>
-                )}
-              </div>
+              {needsSpace ? null : (
+                <div className="flex items-center gap-4">
+                  {alternatives.length === 0 ? (
+                    <span className="text-sm text-muted-foreground">
+                      No other versions at this quality
+                    </span>
+                  ) : (
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="h-auto px-0 text-sm underline"
+                      aria-expanded={alternativesOpen}
+                      aria-controls={alternativesOpen ? "version-picker-alternatives" : undefined}
+                      onClick={() => setAlternativesOpen((open) => !open)}
+                    >
+                      {alternativesOpen
+                        ? "Show fewer"
+                        : `Show ${alternatives.length} more version${alternatives.length === 1 ? "" : "s"}`}
+                    </Button>
+                  )}
+                </div>
+              )}
 
-              {alternativesOpen && alternatives.length > 0 ? (
+              {alternativesOpen && !needsSpace && alternatives.length > 0 ? (
                 <ul id="version-picker-alternatives" className="motion-alternatives flex flex-col">
                   {visibleAlternatives.map((release) => (
                     <li key={release.id}>

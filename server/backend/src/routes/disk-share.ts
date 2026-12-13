@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 
 import { requireAdmin, requireAuth, type SessionStore } from "../auth.js";
-import type { DiskShareService } from "../disk-shares.js";
+import type { DeleteSuggestionTarget, DiskShareService } from "../disk-shares.js";
 import { ApiError } from "../errors.js";
 
 export interface DiskShareRouteDependencies {
@@ -21,6 +21,15 @@ export function registerDiskShareRoutes(
     reply.header("cache-control", "no-store");
     return deps.service.summary(requireAuth(request).user);
   });
+
+  app.get<{ Querystring: Record<string, unknown> }>(
+    "/api/disk-share/suggestions",
+    async (request, reply) => {
+      reply.header("cache-control", "no-store");
+      const auth = requireAuth(request);
+      return deps.service.suggestions(auth.user, parseExclude(request.query));
+    },
+  );
 
   app.get("/api/disk-share/admin", async (request, reply) => {
     reply.header("cache-control", "no-store");
@@ -50,6 +59,22 @@ export function registerDiskShareRoutes(
       return { profileId: profile.id, limitBytes };
     },
   );
+}
+
+/** The title being downloaded; both parts or neither. */
+function parseExclude(query: Record<string, unknown>): DeleteSuggestionTarget | undefined {
+  const { service, id } = query;
+  if (service === undefined && id === undefined) {
+    return undefined;
+  }
+  if (service !== "sonarr" && service !== "radarr") {
+    throw new ApiError(400, "invalid_query", "service must be sonarr or radarr");
+  }
+  const arrId = typeof id === "string" && /^\d{1,10}$/.test(id) ? Number(id) : 0;
+  if (arrId < 1) {
+    throw new ApiError(400, "invalid_query", "id must be a positive integer");
+  }
+  return { service, arrId };
 }
 
 function parseSettingsBody(value: unknown): boolean {

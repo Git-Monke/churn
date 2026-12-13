@@ -362,3 +362,113 @@ describe("disk share service", () => {
     expect(warnings).toHaveLength(1);
   });
 });
+
+describe("delete suggestions", () => {
+  async function setup(options: { failHistoryFor?: string; torrents?: unknown[] } = {}) {
+    const dir = mkdtempSync(path.join(tmpdir(), "churn-disk-shares-"));
+    const attribution = createMediaAttributionStore({ stateDir: dir });
+    for (const tmdbId of [101, 102, 103, 105]) {
+      await attribution.record({ kind: "movie", tmdbId }, { id: "user-a", name: "Alex" });
+    }
+    await attribution.record({ kind: "movie", tmdbId: 104 }, { id: "user-b", name: "Blair" });
+    const movie = (id: number, sizeOnDisk = GIGABYTE) => ({
+      id,
+      tmdbId: 100 + id,
+      title: `Movie ${id}`,
+      statistics: { sizeOnDisk },
+    });
+    const requests: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = new URL(String(input));
+        requests.push(url.href);
+        if (url.pathname === "/api/v3/diskspace") {
+          return jsonResponse([{ path: "/data", totalSpace: TERABYTE, freeSpace: TERABYTE }]);
+        }
+        if (url.pathname === "/api/v3/rootfolder") {
+          return jsonResponse([{ id: 1, path: "/data/media", accessible: true }]);
+        }
+        if (url.pathname === "/api/v3/series") return jsonResponse([]);
+        if (url.pathname === "/api/v3/movie") {
+          return jsonResponse([movie(1), movie(2), movie(3), movie(4), movie(5, 0)]);
+        }
+        if (url.pathname === "/api/v2/torrents/info") return jsonResponse(options.torrents ?? []);
+        if (url.pathname === "/Users") {
+          // The admin has no churn profile but still watches things.
+          return jsonResponse([{ Id: "user-a" }, { Id: "admin" }]);
+        }
+        if (url.pathname === "/Items") {
+          const userId = url.searchParams.get("userId");
+          if (userId === null) {
+            return jsonResponse({
+              Items: [1, 2, 3, 4, 5].map((id) => ({
+                Id: `jf-${id}`,
+                Type: "Movie",
+                ProviderIds: { Tmdb: String(100 + id) },
+                DateCreated: `2026-01-0${id}T00:00:00Z`,
+              })),
+            });
+          }
+          if (userId === options.failHistoryFor) return new Response("no", { status: 500 });
+          return jsonResponse({
+            Items:
+              userId === "admin" && url.searchParams.get("Filters") === "IsResumable"
+                ? [{ Id: "jf-1", Type: "Movie", UserData: { LastPlayedDate: "2026-06-01T00:00:00Z" } }]
+                : [],
+          });
+        }
+        throw new Error(`unexpected URL ${url.href}`);
+      }),
+    );
+    const config = makeConfig(dir);
+    config.services.jellyfin = {
+      id: "jellyfin",
+      name: "Jellyfin",
+      url: "http://jellyfin.test:8096",
+      apiKey: "jf-key",
+    } as AppConfig["services"]["jellyfin"];
+    const service = createDiskShareService({
+      config,
+      attribution,
+      profiles: () => [profile("p-alex", "user-a"), profile("p-blair", "user-b")],
+      onWarning: () => {},
+    });
+    await service.setEnabled(true);
+    return { service, requests };
+  }
+
+  it("offers only the person's own titles on disk, counting everyone's watches", async () => {
+    const { service, requests } = await setup();
+    const result = await service.suggestions(actor("user-a"));
+    // Movie 1 is the oldest file, but the admin is partway through it.
+    expect(result.state).toBe("ok");
+    expect(result.items.map((item) => item.arrId)).toEqual([2, 3, 1]);
+    expect(requests.filter((url) => url.includes("/Items")).every((url) => !url.includes("Limit="))).toBe(true);
+  });
+
+  it("leaves out the title being downloaded and titles still downloading", async () => {
+    const { service } = await setup({
+      torrents: [{ hash: "h", name: "x", progress: 0.4, state: "downloading", tags: "churn-direct,churn-movie-3" }],
+    });
+    const result = await service.suggestions(actor("user-a"), { service: "radarr", arrId: 2 });
+    expect(result.items.map((item) => item.arrId)).toEqual([1]);
+  });
+
+  it("suggests nothing when anyone's history cannot be read", async () => {
+    const { service } = await setup({ failHistoryFor: "admin" });
+    expect(await service.suggestions(actor("user-a"))).toEqual({
+      state: "unavailable",
+      detail: "Could not read watch history from Jellyfin",
+      items: [],
+    });
+  });
+
+  it("does no work for admins or while disabled", async () => {
+    const { service, requests } = await setup();
+    expect((await service.suggestions(actor("admin", true))).items).toEqual([]);
+    await service.setEnabled(false);
+    expect((await service.suggestions(actor("user-a"))).items).toEqual([]);
+    expect(requests).toEqual([]);
+  });
+});

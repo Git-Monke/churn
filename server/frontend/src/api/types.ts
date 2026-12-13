@@ -823,6 +823,27 @@ export interface DiskShareSummary {
   customLimit: boolean;
 }
 
+/** A title the person could delete to make room, stalest first. */
+export interface DeleteSuggestion {
+  service: "sonarr" | "radarr";
+  kind: "movie" | "series";
+  arrId: number;
+  title: string;
+  year?: number;
+  imageUrl?: string;
+  sizeBytes: number;
+  /** Most recent watch by anyone on the server; absent when never watched. */
+  lastWatchedAt?: string;
+  /** When the newest file was added to Jellyfin. */
+  downloadedAt?: string;
+}
+
+export interface DeleteSuggestionsResponse {
+  state: "ok" | "unavailable";
+  detail?: string;
+  items: DeleteSuggestion[];
+}
+
 export interface DiskShareUserShare {
   profileId: string;
   jellyfinUserId: string;

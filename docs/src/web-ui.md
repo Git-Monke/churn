@@ -163,6 +163,7 @@ uses the signed-in user's Jellyfin session token rather than a static token in
 | `GET /api/library/images/:itemId` | Image proxy for posters, episode stills and 16:9 backdrops; `?tag=`, `?type=Primary\|Backdrop`, `?maxWidth=`, `?maxHeight=` |
 | `GET /api/library/resume` | Continue watching: the signed-in user's own Jellyfin resume list merged with the next episode after the last completed one, one card per series |
 | `GET /api/library/requested` | Sonarr/Radarr library titles with `addedBy`, including requested items not yet downloaded |
+| `GET /api/disk-share/suggestions` | Titles the signed-in person could delete to make room, stalest first; `?service=sonarr\|radarr&id=N` leaves out the title being downloaded |
 | `DELETE /api/library/requested/:service/:id` | Cancel queue items, delete the title (and files) from the arr, remove matching qBittorrent torrents, refresh Jellyfin |
 | `DELETE /api/library/jellyfin/:itemId` | Delete a Jellyfin-only movie/show and its files, or use the matching arr title when one is found |
 | `GET /api/library/shows/:source/:id` | Show seasons, episodes and download overlays |
@@ -364,6 +365,21 @@ the normal arr delete instead. Otherwise it deletes the Jellyfin item and its
 files, and removes matching qBittorrent torrents. If the arr catalog cannot be
 checked, churn refuses the Jellyfin delete rather than risking an orphaned arr
 entry.
+
+### Suggested deletes
+
+When a person has a storage limit and the version they want does not fit, the
+version picker shows titles to delete in place of the download options. Deleting
+one updates the storage reading, and the options come back once the version
+fits. **See all versions anyway** shows them sooner, since a smaller one may fit.
+
+Only titles that count toward the person's limit are suggested. The one they
+last touched longest ago comes first, where "touched" is the later of the last
+watch and the newest file. A title downloaded three months ago and never watched
+therefore ranks with one last watched three months ago. Watches by every Jellyfin
+user count, because a delete removes the title for everyone. A title churn cannot
+match in Jellyfin is never suggested, and nothing is suggested when any user's
+history cannot be read.
 
 The backend watches Sonarr/Radarr import history and qBittorrent for finished
 `churn-direct` downloads. Either event asks Jellyfin to refresh, even when no

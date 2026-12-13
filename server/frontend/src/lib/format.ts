@@ -101,8 +101,8 @@ export function formatRuntime(minutes: number): string {
 }
 
 /**
- * Coarse "when was this" wording for the picker footer:
- * `just now`, `12 minutes ago`, `20 hours ago`, `3 days ago`.
+ * Coarse "when was this" wording:
+ * `just now`, `12 minutes ago`, `20 hours ago`, `3 days ago`, `3 months ago`.
  */
 export function formatRelativeAge(value: string, now = Date.now()): string {
   const date = new Date(value);
@@ -121,7 +121,15 @@ export function formatRelativeAge(value: string, now = Date.now()): string {
     return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
   }
   const days = Math.round(hours / 24);
-  return `${days} ${days === 1 ? "day" : "days"} ago`;
+  if (days < 30) {
+    return `${days} ${days === 1 ? "day" : "days"} ago`;
+  }
+  const months = Math.round(days / 30);
+  if (months < 12) {
+    return `${months} ${months === 1 ? "month" : "months"} ago`;
+  }
+  const years = Math.max(1, Math.round(days / 365));
+  return `${years} ${years === 1 ? "year" : "years"} ago`;
 }
 
 /**

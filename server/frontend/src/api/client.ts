@@ -13,6 +13,7 @@ import type {
   CancelEpisodeDownloadResponse,
   CancelMovieDownloadResponse,
   CreateProfileResponse,
+  DeleteSuggestionsResponse,
   DiskShareAdminResponse,
   DiskShareSummary,
   LoginInput,
@@ -423,6 +424,15 @@ export function createRequest(input: CreateRequestInput): Promise<CreateRequestR
 
 export function fetchDiskShare(): Promise<DiskShareSummary> {
   return getJson<DiskShareSummary>("/api/disk-share");
+}
+
+export function fetchDeleteSuggestions(
+  service: "sonarr" | "radarr",
+  arrId: number,
+): Promise<DeleteSuggestionsResponse> {
+  return getJson<DeleteSuggestionsResponse>(
+    `/api/disk-share/suggestions?service=${service}&id=${arrId}`,
+  );
 }
 
 export function fetchDiskShareAdmin(): Promise<DiskShareAdminResponse> {

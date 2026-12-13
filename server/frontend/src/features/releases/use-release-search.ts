@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import {
+  ApiClientError,
   fetchEpisodeReleases,
   fetchMovieReleases,
   fetchSeasonReleases,
@@ -155,6 +156,13 @@ export function useReleaseSearch(
       }, 5_000);
       void queryClient.invalidateQueries({ queryKey });
       onGrabbedRef.current?.();
+    },
+    onError: (error) => {
+      // The storage reading the picker checked was stale. Refresh it so the
+      // picker can offer titles to delete.
+      if (error instanceof ApiClientError && error.code === "disk_share_exceeded") {
+        void queryClient.invalidateQueries({ queryKey: ["disk-share"] });
+      }
     },
   });
 

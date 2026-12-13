@@ -2,8 +2,14 @@ import { readFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { movieMetadata, seriesMetadata } from "./activity.js";
 import type { AuthUser, ProfileRecord } from "./auth.js";
 import type { AppConfig } from "./config.js";
+import {
+  loadWatchData,
+  rankDeleteSuggestions,
+  type OwnedTitle,
+} from "./delete-suggestions.js";
 import {
   ownerTagMatches,
   parseMediaDownloadTag,
@@ -13,7 +19,11 @@ import { ApiError } from "./errors.js";
 import type { MediaAttributionStore } from "./media-attribution.js";
 import { isActiveTorrent } from "./qbittorrent-activity.js";
 import { aggregateDiskUsage, loadDiskSource } from "./stats.js";
-import type { DiskShareAdminResponse, DiskShareSummary } from "./types.js";
+import type {
+  DeleteSuggestionsResponse,
+  DiskShareAdminResponse,
+  DiskShareSummary,
+} from "./types.js";
 import { createQbittorrentClient } from "./upstream/qbittorrent.js";
 import { createArrClient } from "./upstream/servarr.js";
 
@@ -23,6 +33,7 @@ export const DISK_SHARES_FILENAME = "disk-shares.json";
 export const NEAR_LIMIT_USED_PERCENT = 90;
 /** How long to wait before asking the arr to scan the same download again. */
 const SCAN_RETRY_MS = 5 * 60_000;
+const MAX_DELETE_SUGGESTIONS = 12;
 
 export interface DiskShareSettings {
   enabled: boolean;
@@ -59,6 +70,17 @@ export interface DiskShareService extends GrabQuota {
   removeOverride(jellyfinUserId: string): Promise<void>;
   summary(actor: AuthUser): Promise<DiskShareSummary>;
   adminSummary(): Promise<DiskShareAdminResponse>;
+  /** Titles `actor` could delete to make room, stalest first. */
+  suggestions(
+    actor: AuthUser,
+    exclude?: DeleteSuggestionTarget,
+  ): Promise<DeleteSuggestionsResponse>;
+}
+
+/** The title being downloaded, which must not be offered for deletion. */
+export interface DeleteSuggestionTarget {
+  service: "sonarr" | "radarr";
+  arrId: number;
 }
 
 export interface DiskShareServiceOptions {
@@ -71,6 +93,8 @@ export interface DiskShareServiceOptions {
 interface UserUsage {
   libraryBytes: number;
   downloadBytes: number;
+  /** Titles on disk that count toward this person's limit. */
+  titles: OwnedTitle[];
 }
 
 interface UsageSnapshot {
@@ -78,6 +102,8 @@ interface UsageSnapshot {
   detail?: string;
   totalBytes?: number;
   byUser: Map<string, UserUsage>;
+  /** `kind:arrId` of every title with a download still running. */
+  downloading: Set<string>;
 }
 
 export function createDiskShareService(
@@ -143,7 +169,11 @@ export function createDiskShareService(
     const userProfiles = profiles();
     const byUser = new Map<string, UserUsage>();
     for (const profile of userProfiles) {
-      byUser.set(profile.jellyfinUserId, { libraryBytes: 0, downloadBytes: 0 });
+      byUser.set(profile.jellyfinUserId, {
+        libraryBytes: 0,
+        downloadBytes: 0,
+        titles: [],
+      });
     }
 
     /** Asks the arr to rescan the folder a finished grab landed in. */
@@ -192,7 +222,9 @@ export function createDiskShareService(
         });
         const usage = addedBy ? byUser.get(addedBy.id) : undefined;
         if (usage) {
-          usage.libraryBytes += bytesOf(entry.statistics?.sizeOnDisk);
+          const sizeBytes = bytesOf(entry.statistics?.sizeOnDisk);
+          usage.libraryBytes += sizeBytes;
+          addOwnedTitle(usage, "series", entry.id, seriesMetadata(entry), sizeBytes);
         }
       }
     }
@@ -201,7 +233,9 @@ export function createDiskShareService(
         const addedBy = attribution.get({ kind: "movie", tmdbId: entry.tmdbId });
         const usage = addedBy ? byUser.get(addedBy.id) : undefined;
         if (usage) {
-          usage.libraryBytes += bytesOf(entry.statistics?.sizeOnDisk);
+          const sizeBytes = bytesOf(entry.statistics?.sizeOnDisk);
+          usage.libraryBytes += sizeBytes;
+          addOwnedTitle(usage, "movie", entry.id, movieMetadata(entry), sizeBytes);
         }
       }
     }
@@ -217,9 +251,14 @@ export function createDiskShareService(
       }
     }
 
+    const downloading = new Set<string>();
     if (torrents.status === "fulfilled") {
       for (const torrent of torrents.value) {
         if (isActiveTorrent(torrent)) {
+          const active = parseMediaDownloadTag(torrent.tags);
+          if (active) {
+            downloading.add(`${active.kind}:${active.arrId}`);
+          }
           for (const profile of userProfiles) {
             if (ownerTagMatches(torrent.tags, profile.jellyfinUserId)) {
               const usage = byUser.get(profile.jellyfinUserId);
@@ -256,6 +295,7 @@ export function createDiskShareService(
       ...(detail !== undefined ? { detail } : {}),
       ...(totalBytes !== undefined ? { totalBytes } : {}),
       byUser,
+      downloading,
     };
   }
 
@@ -429,6 +469,50 @@ export function createDiskShareService(
     };
   }
 
+  async function suggestions(
+    actor: AuthUser,
+    exclude?: DeleteSuggestionTarget,
+  ): Promise<DeleteSuggestionsResponse> {
+    // Nothing to make room for: admins and a disabled feature have no limit.
+    if (!settings.enabled || actor.isAdmin) {
+      return { state: "ok", items: [] };
+    }
+    const snapshot = await loadSnapshot();
+    if (!snapshot.usable) {
+      return {
+        state: "unavailable",
+        ...(snapshot.detail !== undefined ? { detail: snapshot.detail } : {}),
+        items: [],
+      };
+    }
+    const titles = (snapshot.byUser.get(actor.id)?.titles ?? []).filter(
+      (title) =>
+        !snapshot.downloading.has(`${title.kind}:${title.arrId}`) &&
+        !(title.service === exclude?.service && title.arrId === exclude.arrId),
+    );
+    if (titles.length === 0) {
+      return { state: "ok", items: [] };
+    }
+    try {
+      const { catalog, watched } = await loadWatchData(config);
+      return {
+        state: "ok",
+        items: rankDeleteSuggestions(titles, catalog, watched).slice(
+          0,
+          MAX_DELETE_SUGGESTIONS,
+        ),
+      };
+    } catch {
+      // Ranking on part of the household's history could put something another
+      // person is watching at the top, so offer nothing instead.
+      return {
+        state: "unavailable",
+        detail: "Could not read watch history from Jellyfin",
+        items: [],
+      };
+    }
+  }
+
   return {
     setEnabled: async (enabled) => {
       settings.enabled = enabled;
@@ -451,9 +535,34 @@ export function createDiskShareService(
     },
     summary,
     adminSummary,
+    suggestions,
     reserve,
     release,
   };
+}
+
+function addOwnedTitle(
+  usage: UserUsage,
+  kind: "movie" | "series",
+  arrId: number | undefined,
+  metadata: ReturnType<typeof movieMetadata>,
+  sizeBytes: number,
+): void {
+  const title = metadata.title?.trim();
+  if (arrId === undefined || !title || sizeBytes <= 0) {
+    return;
+  }
+  usage.titles.push({
+    service: kind === "movie" ? "radarr" : "sonarr",
+    kind,
+    arrId,
+    title,
+    sizeBytes,
+    ...(metadata.year !== undefined ? { year: metadata.year } : {}),
+    ...(metadata.imageUrl !== undefined ? { imageUrl: metadata.imageUrl } : {}),
+    ...(metadata.tmdbId !== undefined ? { tmdbId: metadata.tmdbId } : {}),
+    ...(metadata.tvdbId !== undefined ? { tvdbId: metadata.tvdbId } : {}),
+  });
 }
 
 /** One decimal everywhere; no magnitude branch. */
