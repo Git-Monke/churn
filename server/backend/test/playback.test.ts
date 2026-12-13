@@ -65,6 +65,11 @@ describe("playback URLs", () => {
       "https://media.example.test/jellyfin/Videos/item-1/master.m3u8?",
     );
     expect(url).toContain("VideoCodec=h264");
+    // Without these Jellyfin passes 10-bit H.264 through unconverted.
+    const params = new URL(url).searchParams;
+    expect(params.get("h264-profile")?.split(",")[0]).toBe("high");
+    expect(params.get("h264-profile")).not.toContain("high10");
+    expect(params.get("h264-videobitdepth")).toBe("8");
     expect(url).toContain("AudioCodec=aac");
     expect(url).toContain("MaxHeight=822");
     expect(url).toContain("VideoBitrate=8785944");
@@ -187,6 +192,7 @@ describe("browser direct play compatibility", () => {
     ["one unsupported audio track", source("mkv", hevc10, "aac", "eac3")],
     ["DTS audio", source("mkv", { Codec: "h264", Profile: "High" }, "dts")],
     ["10-bit H.264", source("mkv", { Codec: "h264", Profile: "High 10" }, "aac")],
+    ["10-bit H.264 in MP4", source("mp4", { Codec: "h264", Profile: "High 10" }, "aac")],
     ["an unknown HEVC profile", source("mkv", { Codec: "hevc", Profile: "Rext" }, "aac")],
     ["an unknown MP4 tag", source("mp4", hevc10, "aac")],
     ["Dolby Vision only", source("mkv", { ...hevc10, VideoRangeType: "DOVI" }, "aac")],

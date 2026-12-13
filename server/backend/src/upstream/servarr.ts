@@ -259,6 +259,7 @@ export interface ServarrEpisode {
   seriesId?: number;
   seasonNumber?: number;
   episodeNumber?: number;
+  absoluteEpisodeNumber?: number;
   title?: string;
   overview?: string;
   airDateUtc?: string;

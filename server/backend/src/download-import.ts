@@ -49,7 +49,7 @@ export async function recoverCompletedShowDownloads(
     if (!contentPath) {
       continue;
     }
-    const covered = mapShowTorrentDownloads([torrent], seriesTitle, missing);
+    const covered = mapShowTorrentDownloads([torrent], seriesTitle, missing, { seriesId });
     if (covered.size === 0) {
       continue;
     }

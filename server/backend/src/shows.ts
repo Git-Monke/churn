@@ -21,6 +21,7 @@ export interface BuildShowDetailInput {
   jellyfinSeasons?: JellyfinItem[];
   jellyfinEpisodes?: JellyfinItem[];
   sonarrEpisodes?: ServarrEpisode[];
+  sonarrId?: number;
   /** Download status comes only from qBittorrent. */
   qbittorrentTorrents?: QbittorrentTorrent[];
 }
@@ -93,6 +94,7 @@ export function buildShowDetail(input: BuildShowDetailInput): {
     input.qbittorrentTorrents ?? [],
     input.series.title,
     [...candidates.values()],
+    { seriesId: input.sonarrId },
   );
   const fallbackImage = input.series.imageUrl;
   const episodes = [...candidates.values()]

@@ -1,5 +1,10 @@
 import { queueRecordSeasons } from "./activity.js";
-import { isDirectDownloadTorrent } from "./direct-grab.js";
+import {
+  isDirectDownloadTorrent,
+  parseCoverageTag,
+  parseMediaDownloadTag,
+  type DownloadCoverage,
+} from "./direct-grab.js";
 import {
   isAwaitingMetadata,
   metadataStatusMessage,
@@ -16,6 +21,8 @@ interface ShowEpisodeIdentity {
 }
 
 export interface ShowTorrentMapOptions {
+  /** Sonarr id, to recognise the torrents churn tagged for this show. */
+  seriesId?: number;
   now?: () => number;
 }
 
@@ -24,6 +31,9 @@ export interface ShowTorrentMapOptions {
  * the torrent already existed and Sonarr's add was rejected. Match those
  * torrents by the show title and season/episode markers so the show page can
  * still show live progress instead of prompting for another release.
+ *
+ * Downloads churn started carry the show's id, which is trusted before any name:
+ * anime releases in particular may not name the show or season as Sonarr does.
  */
 export function mapShowTorrentDownloads(
   torrents: QbittorrentTorrent[],
@@ -34,33 +44,25 @@ export function mapShowTorrentDownloads(
   const now = options.now?.() ?? Date.now();
   const downloads = new Map<string, ShowDownload>();
   const titleTokens = tokenize(seriesTitle);
-  if (titleTokens.length === 0) {
-    return downloads;
-  }
 
   for (const torrent of torrents) {
-    const name = torrent.name?.trim();
-    if (!name || !torrentBelongsToShow(name, titleTokens)) {
+    const name = torrent.name?.trim() ?? "";
+    const coverage = isTaggedForSeries(torrent, options.seriesId)
+      ? taggedCoverage(torrent, name)
+      : titleTokens.length > 0 && torrentBelongsToShow(name, titleTokens)
+        ? namedCoverage(name)
+        : undefined;
+    if (!coverage) {
       continue;
     }
 
-    const seasonNumber = seasonNumberFromTitle(name);
-    const seasons = queueRecordSeasons({ title: name, seasonNumber });
-    if (seasons.length === 0) {
-      continue;
-    }
-    const episodeNumber = episodeNumberFromTitle(name);
-    if (episodeNumber !== undefined && seasonNumber === undefined) {
-      continue;
-    }
-
-    const download = torrentDownload(torrent, name, now);
-    const covered = episodes.filter((episode) => {
-      if (!seasons.includes(episode.seasonNumber)) {
-        return false;
-      }
-      return episodeNumber === undefined || episode.episodeNumber === episodeNumber;
-    });
+    const wholeSeasons = coverage.episodeNumbers.length === 0;
+    const download = torrentDownload(torrent, name, now, wholeSeasons);
+    const covered = episodes.filter(
+      (episode) =>
+        coverage.seasonNumbers.includes(episode.seasonNumber) &&
+        (wholeSeasons || coverage.episodeNumbers.includes(episode.episodeNumber)),
+    );
     for (const episode of covered) {
       // A real Sonarr queue record is more accurate; buildShowDetail merges
       // those afterwards, so keep the first fallback per episode stable.
@@ -71,6 +73,42 @@ export function mapShowTorrentDownloads(
   }
 
   return downloads;
+}
+
+/** True when churn started this download for the show with this Sonarr id. */
+export function isTaggedForSeries(
+  torrent: QbittorrentTorrent,
+  seriesId: number | undefined,
+): boolean {
+  const link = parseMediaDownloadTag(torrent.tags);
+  return seriesId !== undefined && link?.kind === "series" && link.arrId === seriesId;
+}
+
+function taggedCoverage(torrent: QbittorrentTorrent, name: string): DownloadCoverage | undefined {
+  const tagged = parseCoverageTag(torrent.tags);
+  if (tagged) {
+    return tagged;
+  }
+  // churn saves one season, or part of it, in that season's folder.
+  const folder = torrent.save_path?.match(/(?:^|\/)Season[ ._-]*0*(\d{1,3})\/?$/i)?.[1];
+  const named = namedCoverage(name);
+  if (folder === undefined) {
+    return named;
+  }
+  const season = Number(folder);
+  return named?.seasonNumbers.length === 1 && named.seasonNumbers[0] === season
+    ? named
+    : { seasonNumbers: [season], episodeNumbers: [] };
+}
+
+function namedCoverage(name: string): DownloadCoverage | undefined {
+  const seasonNumber = seasonNumberFromTitle(name);
+  const seasonNumbers = queueRecordSeasons({ title: name, seasonNumber });
+  const episodeNumber = episodeNumberFromTitle(name);
+  if (seasonNumbers.length === 0 || (episodeNumber !== undefined && seasonNumber === undefined)) {
+    return undefined;
+  }
+  return { seasonNumbers, episodeNumbers: episodeNumber === undefined ? [] : [episodeNumber] };
 }
 
 /** Compare the title words before the `S01`/`S01E02` marker. */
@@ -94,6 +132,7 @@ function torrentDownload(
   torrent: QbittorrentTorrent,
   name: string,
   now: number,
+  seasonPack: boolean,
 ): ShowDownload {
   const progress = fraction(torrent.progress);
   const percent = progress === undefined ? 0 : Math.round(progress * 100);
@@ -154,7 +193,7 @@ function torrentDownload(
   if (quality) {
     download.quality = quality;
   }
-  if (episodeNumberFromTitle(name) === undefined) {
+  if (seasonPack) {
     download.seasonPack = true;
   }
   if (failed) {

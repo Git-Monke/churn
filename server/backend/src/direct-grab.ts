@@ -19,6 +19,7 @@ const OWNER_TAG_PREFIX = "churn-user-";
 const OWNER_TAG_PATTERN = /^churn-user-([0-9a-f]{16})$/;
 
 const MEDIA_TAG_PATTERN = /^churn-(movie|series)-(\d+)$/;
+const COVERAGE_TAG_PATTERN = /^churn-covers-s(\d+(?:\+\d+)*)(?:-e(\d+(?:\+\d+)*))?$/;
 
 const DEFAULT_MEDIA_ROOT = "/data/media";
 
@@ -59,6 +60,12 @@ export interface DirectReleaseSource {
   size?: number;
 }
 
+/** The part of a show a download contains; no episodes means whole seasons. */
+export interface DownloadCoverage {
+  seasonNumbers: number[];
+  episodeNumbers: number[];
+}
+
 export interface DirectGrabTarget {
   kind: "movie" | "series";
   arrId: number;
@@ -68,6 +75,8 @@ export interface DirectGrabTarget {
   seasonNumber?: number;
   /** A pack covering more than one season goes in the show folder itself. */
   multiSeason?: boolean;
+  /** What the release contains, when its folder does not already say so. */
+  coverage?: DownloadCoverage;
   /** Existing arr folder, when the caller already loaded it. */
   libraryPath?: string;
 }
@@ -104,6 +113,37 @@ export function parseMediaDownloadTag(
     const arrId = Number.parseInt(match[2] ?? "", 10);
     if (Number.isSafeInteger(arrId) && arrId > 0) {
       return { kind: match[1] === "movie" ? "movie" : "series", arrId };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * What release search worked out about a download, kept on the torrent because
+ * its name may not say: "[Group] Show - 30" is season 2, episode 2. A single
+ * whole season needs no tag; the `Season N` folder it is saved in names it.
+ */
+export function coverageTag(coverage: DownloadCoverage | undefined): string | undefined {
+  if (
+    !coverage ||
+    coverage.seasonNumbers.length === 0 ||
+    (coverage.seasonNumbers.length === 1 && coverage.episodeNumbers.length === 0)
+  ) {
+    return undefined;
+  }
+  const episodes =
+    coverage.episodeNumbers.length > 0 ? `-e${coverage.episodeNumbers.join("+")}` : "";
+  return `churn-covers-s${coverage.seasonNumbers.join("+")}${episodes}`;
+}
+
+export function parseCoverageTag(tags: string | undefined): DownloadCoverage | undefined {
+  for (const tag of splitTags(tags)) {
+    const match = COVERAGE_TAG_PATTERN.exec(tag);
+    if (match?.[1]) {
+      return {
+        seasonNumbers: match[1].split("+").map(Number),
+        episodeNumbers: match[2]?.split("+").map(Number) ?? [],
+      };
     }
   }
   return undefined;
@@ -156,9 +196,10 @@ export async function grabTorrentDirect(
   const savePath = await resolveSavePath(config, target);
   const mediaTag = mediaDownloadTag(target.kind, target.arrId);
   const ownerTag = options.actor ? mediaOwnerTag(options.actor.id) : undefined;
+  const coversTag = coverageTag(target.coverage);
   const existing = await findExistingTorrent(client, release, false);
   if (existing) {
-    await tagExistingTorrent(client, existing, missingTags(existing, mediaTag, ownerTag));
+    await tagExistingTorrent(client, existing, missingTags(existing, mediaTag, ownerTag, coversTag));
     return {
       title: release.title?.trim() || target.title,
       savePath,
@@ -179,6 +220,7 @@ export async function grabTorrentDirect(
         DIRECT_DOWNLOAD_TAG,
         mediaTag,
         ...(ownerTag ? [ownerTag] : []),
+        ...(coversTag ? [coversTag] : []),
       ],
       // The save path is the finished library folder, so the payload has to
       // land flat for Jellyfin to see it. The arr only learns about the file
@@ -192,7 +234,7 @@ export async function grabTorrentDirect(
     // failed add so a double click still behaves like the first click.
     const current = await findExistingTorrent(client, release, true);
     if (current) {
-      await tagExistingTorrent(client, current, missingTags(current, mediaTag, ownerTag));
+      await tagExistingTorrent(client, current, missingTags(current, mediaTag, ownerTag, coversTag));
       return {
         title: release.title?.trim() || target.title,
         savePath,
@@ -218,11 +260,13 @@ function missingTags(
   torrent: QbittorrentTorrent,
   mediaTag: string,
   ownerTag: string | undefined,
+  coversTag: string | undefined,
 ): string[] {
   const present = splitTags(torrent.tags);
   return [
     mediaTag,
     ...(ownerTag && !hasOwnerTag(torrent.tags) ? [ownerTag] : []),
+    ...(coversTag && !parseCoverageTag(torrent.tags) ? [coversTag] : []),
   ].filter((tag) => !present.includes(tag));
 }
 

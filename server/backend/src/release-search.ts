@@ -2,6 +2,13 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import {
+  ANIME_CATEGORY,
+  ANIME_RULES_VERSION,
+  isAnimeRelease,
+  parseAnimeRelease,
+  type AnimeSeries,
+} from "./anime-release.js";
 import type { AppConfig } from "./config.js";
 import { mapWithConcurrency } from "./concurrency.js";
 import { directDownloadSource } from "./direct-grab.js";
@@ -34,7 +41,12 @@ import type {
   ReleaseIndexerState,
   ShowRelease,
 } from "./types.js";
-import { createProwlarrClient, type ProwlarrIndexer } from "./upstream/prowlarr.js";
+import {
+  createProwlarrClient,
+  type ProwlarrCategory,
+  type ProwlarrIndexer,
+  type ProwlarrSearchOptions,
+} from "./upstream/prowlarr.js";
 import {
   createArrClient,
   type ServarrMovieResource,
@@ -46,6 +58,8 @@ import { errorMessage } from "./upstream/states.js";
 const SNAPSHOT_VERSION = 2;
 const RELEASE_SEARCH_TIMEOUT_MS = 30_000;
 const MAX_RETAINED_JOBS = 100;
+const NO_INDEXERS_ERROR = "Prowlarr has no enabled indexers.";
+const INDEXERS_CHANGED_FILENAME = "indexers-changed-at";
 
 export type ReleaseSearchTarget =
   | { kind: "movie"; movieId: number }
@@ -97,6 +111,8 @@ export interface ReleaseSearchService {
   ): Promise<FoundRelease | undefined>;
   invalidateMovie(movieId: number): Promise<void>;
   invalidateSeries(seriesId: number): Promise<void>;
+  /** Make every search that already ran start again the next time it is opened. */
+  markIndexersChanged(): Promise<void>;
 }
 
 interface SearchMedia {
@@ -120,6 +136,8 @@ interface JobIndexer {
   state: ReleaseIndexerState;
   count: number;
   detail?: string;
+  /** Lists anime under its own category. */
+  anime?: boolean;
 }
 
 interface SearchJob {
@@ -128,6 +146,10 @@ interface SearchJob {
   media: SearchMedia;
   query: string;
   category: string;
+  /** Set for shows with the Anime genre; turns on the anime name rules. */
+  anime?: AnimeSeries;
+  /** Version of those rules the results went through. */
+  animeRules?: number;
   startedAt: string;
   completedAt?: string;
   error?: string;
@@ -149,6 +171,10 @@ interface Snapshot {
   movieId?: number;
   seriesId?: number;
   seasonNumber?: number;
+  /** Missing in snapshots written before indexers could be managed in churn. */
+  startedAt?: string;
+  /** Set when the anime name rules were applied; see `ANIME_RULES_VERSION`. */
+  animeRules?: number;
   fetchedAt: string;
   indexers: JobIndexer[];
   releases: RawIndexerRelease[];
@@ -171,6 +197,8 @@ export function createReleaseSearchService(
   const startingJobs = new Map<string, Promise<SearchJob>>();
   const seriesWarmQueues = new Map<number, SeriesWarmQueue>();
   const releaseParser = createReleaseParser(config);
+  const indexersChangedPath = path.join(cacheDir, INDEXERS_CHANGED_FILENAME);
+  let indexersChangedAt: Promise<string | undefined> | undefined;
 
   function completion(): Pick<SearchJob, "settled" | "settle"> {
     let settle: () => void = () => {};
@@ -246,9 +274,21 @@ export function createReleaseSearchService(
 
   async function ensureSeriesMedia(seriesId: number): Promise<SeriesMetadataCacheEntry> {
     const cached = await mediaCache.getSeries(seriesId);
-    if (cached?.title) {
+    if (cached?.title && cached.anime !== undefined) {
       return cached;
     }
+    try {
+      return await fetchSeriesMedia(seriesId);
+    } catch (error) {
+      // An entry from before churn kept the genre still works without it.
+      if (cached?.title) {
+        return cached;
+      }
+      throw error;
+    }
+  }
+
+  async function fetchSeriesMedia(seriesId: number): Promise<SeriesMetadataCacheEntry> {
     const service = config.services.sonarr;
     if (!service.apiKey) {
       throw new UpstreamError(
@@ -268,8 +308,33 @@ export function createReleaseSearchService(
     if (!entry) {
       throw new UpstreamError("sonarr", "invalid_response", "Sonarr returned a series without a title");
     }
-    await mediaCache.putSeries(entry);
+    // A cache that cannot be written must not cost the search its metadata.
+    await mediaCache.putSeries(entry).catch(() => undefined);
     return entry;
+  }
+
+  /** The episode list is only needed to read anime names, so fetch it for those. */
+  async function loadAnime(target: ReleaseSearchTarget): Promise<AnimeSeries | undefined> {
+    if (target.kind !== "series") {
+      return undefined;
+    }
+    const series = await ensureSeriesMedia(target.seriesId);
+    if (!series.anime) {
+      return undefined;
+    }
+    const client = createArrClient("sonarr", config.services.sonarr, config.requestTimeoutMs);
+    // Without it, names that count from the first episode cannot be placed.
+    const episodes = await client.getEpisodes(target.seriesId).catch(() => []);
+    return {
+      title: series.title,
+      ...(series.year !== undefined ? { year: series.year } : {}),
+      seasons: series.seasons,
+      episodes: episodes.flatMap(({ seasonNumber, episodeNumber, absoluteEpisodeNumber }) =>
+        seasonNumber === undefined || episodeNumber === undefined
+          ? []
+          : [{ seasonNumber, episodeNumber, absoluteEpisodeNumber }],
+      ),
+    };
   }
 
   function buildQuery(target: ReleaseSearchTarget, media: SearchMedia): string {
@@ -283,6 +348,7 @@ export function createReleaseSearchService(
     media: SearchMedia,
     prowlarrIndexers: ProwlarrIndexer[],
     snapshot?: Snapshot,
+    anime?: AnimeSeries,
   ): SearchJob {
     const key = targetKey(target);
     const seeded = new Map<number, RawIndexerRelease[]>();
@@ -306,7 +372,9 @@ export function createReleaseSearchService(
         name: indexer.name?.trim() || `Indexer ${indexer.id}`,
         state: "pending",
         count: seeded.get(indexer.id as number)?.length ?? 0,
+        ...(hasAnimeCategory(indexer.capabilities?.categories) ? { anime: true } : {}),
       })),
+      ...(anime ? { anime, animeRules: ANIME_RULES_VERSION } : {}),
       releasesByIndexer: seeded,
       ...completion(),
     };
@@ -361,9 +429,10 @@ export function createReleaseSearchService(
       return job;
     }
 
-    const [media, prowlarrCatalog] = await Promise.all([
+    const [media, prowlarrCatalog, anime] = await Promise.all([
       loadMedia(target),
       loadProwlarrIndexers(),
+      loadAnime(target),
     ]);
     if (prowlarrCatalog.error) {
       const job: SearchJob = {
@@ -385,11 +454,11 @@ export function createReleaseSearchService(
       return job;
     }
 
-    const job = newJob(target, media, prowlarrCatalog.indexers, seedSnapshot);
+    const job = newJob(target, media, prowlarrCatalog.indexers, seedSnapshot, anime);
     jobs.set(key, job);
     pruneJobs();
     if (job.indexers.length === 0) {
-      job.error = "Prowlarr has no enabled indexers.";
+      job.error = NO_INDEXERS_ERROR;
       const completedAt = now().toISOString();
       try {
         await persist(job, completedAt);
@@ -419,14 +488,14 @@ export function createReleaseSearchService(
   async function runIndexer(
     job: SearchJob,
     indexer: JobIndexer,
-    search: (id: number, query: string, options: { categories: string }) => Promise<unknown[]>,
+    search: (id: number, query: string, options: ProwlarrSearchOptions) => Promise<unknown[]>,
   ): Promise<void> {
     indexer.state = "searching";
     try {
-      const raw = await search(indexer.id, job.query, { categories: job.category });
+      const raw = await searchOne(job, indexer, search);
       const releases = (
         await mapWithConcurrency(raw, 8, (entry) =>
-          normalizeRelease(entry, job.target, job.media, indexer),
+          normalizeRelease(entry, job, indexer),
         )
       ).filter((entry): entry is RawIndexerRelease => entry !== null);
       job.releasesByIndexer.set(indexer.id, releases);
@@ -440,6 +509,38 @@ export function createReleaseSearchService(
     if (job.completedAt === undefined && job.indexers.every(isSettled)) {
       await finishJob(job);
     }
+  }
+
+  /**
+   * Anime is often released without a season in its name, which a search for
+   * "Title S02" cannot find. Ask for the bare title too, in the anime category.
+   */
+  async function searchOne(
+    job: SearchJob,
+    indexer: JobIndexer,
+    search: (id: number, query: string, options: ProwlarrSearchOptions) => Promise<unknown[]>,
+  ): Promise<unknown[]> {
+    const season = search(indexer.id, job.query, { categories: job.category });
+    if (!job.anime || !indexer.anime || job.query === job.anime.title) {
+      return season;
+    }
+    const results = await Promise.allSettled([
+      season,
+      search(indexer.id, job.anime.title, { categories: String(ANIME_CATEGORY) }),
+    ]);
+    if (results.every((result) => result.status === "rejected")) {
+      return season;
+    }
+    const byGuid = new Map<unknown, unknown>();
+    for (const result of results) {
+      for (const release of result.status === "fulfilled" ? result.value : []) {
+        const guid = isRecord(release) ? release.guid : undefined;
+        if (!byGuid.has(guid)) {
+          byGuid.set(guid, release);
+        }
+      }
+    }
+    return [...byGuid.values()];
   }
 
   async function finishJob(job: SearchJob): Promise<void> {
@@ -467,6 +568,8 @@ export function createReleaseSearchService(
       ...(job.target.kind === "movie"
         ? { movieId: job.target.movieId }
         : { seriesId: job.target.seriesId, seasonNumber: job.target.seasonNumber }),
+      startedAt: job.startedAt,
+      ...(job.animeRules !== undefined ? { animeRules: job.animeRules } : {}),
       fetchedAt,
       indexers: job.indexers,
       releases: [...job.releasesByIndexer.values()].flat(),
@@ -501,8 +604,9 @@ export function createReleaseSearchService(
       media,
       query: "",
       category: releaseSearchCategory(target.kind),
-      startedAt: snapshot.fetchedAt,
+      startedAt: snapshot.startedAt ?? snapshot.fetchedAt,
       completedAt: snapshot.fetchedAt,
+      ...(snapshot.animeRules !== undefined ? { animeRules: snapshot.animeRules } : {}),
       indexers: snapshot.indexers,
       releasesByIndexer: snapshotReleases(snapshot),
       ...completed,
@@ -513,16 +617,86 @@ export function createReleaseSearchService(
     const key = targetKey(target);
     const existing = jobs.get(key);
     if (existing) {
-      return existing;
+      return searchAgainIfOutdated(existing);
     }
     const snapshot = await loadSnapshot(target);
     if (snapshot) {
       const job = jobFromSnapshot(target, snapshot);
       jobs.set(key, job);
       pruneJobs();
-      return job;
+      return searchAgainIfOutdated(job);
     }
     return startJob(target);
+  }
+
+  /**
+   * A search that ran before an indexer was added, removed or switched no longer
+   * reflects what Prowlarr would return, and one for an anime show that predates
+   * the anime name rules threw away releases it should have kept. Replace it,
+   * seeded with the releases it found so they stay visible and grabbable while
+   * the new search runs.
+   */
+  async function searchAgainIfOutdated(job: SearchJob): Promise<SearchJob> {
+    if (job.completedAt === undefined) {
+      return job;
+    }
+    const changedAt = await loadIndexersChangedAt();
+    const indexersChanged = changedAt !== undefined && job.startedAt < changedAt;
+    if (!indexersChanged && !(await predatesAnimeRules(job))) {
+      return job;
+    }
+    const current = jobs.get(job.key);
+    if (current && current !== job) {
+      return current;
+    }
+    let next: SearchJob;
+    try {
+      next = await startJob(job.target, {
+        version: SNAPSHOT_VERSION,
+        kind: job.target.kind,
+        fetchedAt: job.completedAt,
+        indexers: job.indexers,
+        releases: [...job.releasesByIndexer.values()].flat(),
+      });
+    } catch {
+      return job;
+    }
+    if (next.error && next.error !== NO_INDEXERS_ERROR) {
+      // Prowlarr is down. Old results beat an error; try again on the next open.
+      if (jobs.get(job.key) === next) {
+        jobs.set(job.key, job);
+      }
+      return job;
+    }
+    return next;
+  }
+
+  async function predatesAnimeRules(job: SearchJob): Promise<boolean> {
+    // A job that failed before it could search has nothing to bring up to date.
+    if (job.target.kind !== "series" || job.error || job.animeRules === ANIME_RULES_VERSION) {
+      return false;
+    }
+    const series = await ensureSeriesMedia(job.target.seriesId).catch(() => undefined);
+    return series?.anime === true;
+  }
+
+  function loadIndexersChangedAt(): Promise<string | undefined> {
+    indexersChangedAt ??= readFile(indexersChangedPath, "utf8").then(
+      (raw) => (Number.isNaN(Date.parse(raw.trim())) ? undefined : raw.trim()),
+      () => undefined,
+    );
+    return indexersChangedAt;
+  }
+
+  async function markIndexersChanged(): Promise<void> {
+    const changedAt = now().toISOString();
+    indexersChangedAt = Promise.resolve(changedAt);
+    try {
+      await mkdir(cacheDir, { recursive: true });
+      await writeFile(indexersChangedPath, changedAt, "utf8");
+    } catch {
+      // This process still knows. After a restart, Search again is the fallback.
+    }
   }
 
   async function get(target: ReleaseSearchTarget): Promise<CachedReleasesResponse> {
@@ -872,6 +1046,7 @@ export function createReleaseSearchService(
     findRelease,
     invalidateMovie,
     invalidateSeries,
+    markIndexersChanged,
   };
 
   function snapshotReleases(snapshot: Snapshot | undefined): Map<number, RawIndexerRelease[]> {
@@ -889,8 +1064,7 @@ export function createReleaseSearchService(
 
   async function normalizeRelease(
     raw: unknown,
-    target: ReleaseSearchTarget,
-    media: { title: string; year?: number },
+    { target, media, anime }: Pick<SearchJob, "target" | "media" | "anime">,
     indexer: { id: number; name: string },
   ): Promise<RawIndexerRelease | null> {
     if (!isRecord(raw)) {
@@ -901,15 +1075,20 @@ export function createReleaseSearchService(
     if (!title || !guid) {
       return null;
     }
-    const parsed = await releaseParser.parse(target.kind, title);
-    if (!parsed) {
-      return null;
-    }
+    let parsed = await releaseParser.parse(target.kind, title);
     const matches =
-      target.kind === "movie"
+      parsed !== undefined &&
+      (target.kind === "movie"
         ? releaseMatchesMovie(parsed, media)
-        : releaseMatchesSeries(parsed, media, target.seasonNumber);
+        : releaseMatchesSeries(parsed, media, target.seasonNumber));
     if (!matches) {
+      // Looser rules, so both the show and the release must say they are anime.
+      parsed =
+        anime && target.kind === "series" && isAnimeRelease(raw.categories)
+          ? parseAnimeRelease(title, anime, target.seasonNumber, parsed)
+          : undefined;
+    }
+    if (!parsed) {
       return null;
     }
     return {
@@ -960,6 +1139,12 @@ export function findMatchingArrRelease(
 
 function normalizeTitle(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+function hasAnimeCategory(categories: ProwlarrCategory[] | undefined): boolean {
+  return (categories ?? []).some(
+    (category) => category.id === ANIME_CATEGORY || hasAnimeCategory(category.subCategories),
+  );
 }
 
 function isSettled(indexer: JobIndexer): boolean {
@@ -1013,6 +1198,8 @@ function parseSnapshot(value: unknown, target: ReleaseSearchTarget): Snapshot | 
     ...(target.kind === "movie"
       ? { movieId: target.movieId }
       : { seriesId: target.seriesId, seasonNumber: target.seasonNumber }),
+    ...(typeof value.startedAt === "string" ? { startedAt: value.startedAt } : {}),
+    ...(typeof value.animeRules === "number" ? { animeRules: value.animeRules } : {}),
     fetchedAt: value.fetchedAt,
     indexers,
     releases,

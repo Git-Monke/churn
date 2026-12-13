@@ -64,6 +64,11 @@ export type PlaybackReport = Schemas["PlaybackReport"];
 export type PlaybackQuality = PlaybackItem["quality"];
 export type PlaybackSegment = Schemas["IntroDbSegment"];
 
+export type ManagedIndexer = Schemas["ManagedIndexer"];
+export type CatalogIndexer = Schemas["CatalogIndexer"];
+export type IndexerContentType = CatalogIndexer["contentTypes"][number];
+export type AddIndexerInput = Schemas["AddIndexerRequest"];
+
 export type DiskShareSummary = Schemas["DiskShareSummary"];
 export type DiskShareUserShare = Schemas["DiskShareUserShare"];
 export type DeleteSuggestion = Schemas["DeleteSuggestion"];

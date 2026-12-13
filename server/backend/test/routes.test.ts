@@ -1713,7 +1713,18 @@ describe("cancel requested title", () => {
             state: "stalledUP",
           },
           {
+            // Anime names may not match; churn's own tag does.
+            hash: "tagged-hash",
+            name: "[Group] Rei no Bangumi [1080p]",
+            tags: "churn-direct, churn-series-42",
+            category: "tv",
+            progress: 1,
+            size: 1000,
+            state: "stalledUP",
+          },
+          {
             hash: "unrelated-hash",
+            tags: "churn-direct, churn-series-43",
             name: "Other.Show.S01.1080p",
             category: "tv",
             progress: 1,
@@ -1743,12 +1754,11 @@ describe("cancel requested title", () => {
     expect(calls.find((call) => call.url.includes("/api/v3/series/42"))?.method).toBe(
       "DELETE",
     );
-    const qbittorrentDelete = calls.find((call) =>
-      call.url.endsWith("/api/v2/torrents/delete"),
-    );
-    expect(qbittorrentDelete?.body).toContain("hashes=show-hash");
-    expect(qbittorrentDelete?.body).toContain("deleteFiles=true");
-    expect(qbittorrentDelete?.body).not.toContain("unrelated-hash");
+    const removed = calls
+      .filter((call) => call.url.endsWith("/api/v2/torrents/delete"))
+      .map((call) => new URLSearchParams(call.body));
+    expect(removed.map((body) => body.get("hashes")).sort()).toEqual(["show-hash", "tagged-hash"]);
+    expect(removed.every((body) => body.get("deleteFiles") === "true")).toBe(true);
     await app.close();
   });
 
@@ -5133,7 +5143,15 @@ describe("show releases", () => {
     await app.close();
   });
 
-  it("cancels an untracked qBittorrent episode download", async () => {
+  it.each([
+    { name: "Example.Show.S01E01.1080p", other: "Example.Show.S01E02.1080p" },
+    {
+      name: "[Group] Rei no Bangumi - 01 [1080p]",
+      tags: "churn-direct, churn-series-42, churn-covers-s1-e1",
+      other: "[Group] Rei no Bangumi - 02 [1080p]",
+      otherTags: "churn-direct, churn-series-42, churn-covers-s1-e2",
+    },
+  ])("cancels an untracked qBittorrent episode download: $name", async ({ name, tags, other, otherTags }) => {
     const calls: Array<{ body?: string }> = [];
     const config = makeConfig();
     config.qbittorrent.apiKey = "qbt-test-key";
@@ -5153,7 +5171,8 @@ describe("show releases", () => {
         return jsonResponse([
           {
             hash: "episode-hash",
-            name: "Example.Show.S01E01.1080p",
+            name,
+            tags,
             category: "tv",
             progress: 0.5,
             size: 1000,
@@ -5161,7 +5180,8 @@ describe("show releases", () => {
           },
           {
             hash: "other-hash",
-            name: "Example.Show.S01E02.1080p",
+            name: other,
+            tags: otherTags,
             category: "tv",
             progress: 0.5,
             size: 1000,

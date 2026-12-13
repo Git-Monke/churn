@@ -234,7 +234,7 @@ services:
       prowlarr:
         condition: service_started
     volumes:
-      - ./config/prowlarr:/prowlarr-config:ro
+      - ./config/prowlarr:/prowlarr-config    # writable: records which indexers were seeded
       - ./config/qbittorrent:/qbittorrent-config:ro
       # Same-machine wiring: the server stack writes Sonarr/Radarr API keys here.
       - ../server/config/sonarr:/sonarr-config:ro

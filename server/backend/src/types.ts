@@ -3,6 +3,7 @@ export type * from "./schemas/activity.js";
 export type * from "./schemas/auth.js";
 export type * from "./schemas/common.js";
 export type * from "./schemas/disk-share.js";
+export type * from "./schemas/indexers.js";
 export type * from "./schemas/library.js";
 export type * from "./schemas/movies.js";
 export type * from "./schemas/passkeys.js";

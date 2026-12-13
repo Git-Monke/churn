@@ -1561,6 +1561,159 @@
         },
         "description": "Result of a live VPN leak test."
       },
+      "ManagedIndexer": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "privacy",
+          "contentTypes"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "privacy": {
+            "type": "string",
+            "enum": [
+              "public",
+              "semiPrivate",
+              "private"
+            ]
+          },
+          "contentTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "movies",
+                "tv",
+                "anime"
+              ]
+            },
+            "description": "What churn can find there. Anime is also listed as `tv`."
+          },
+          "retryAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Set while Prowlarr is skipping this indexer after repeated failures."
+          }
+        },
+        "description": "An indexer set up in Prowlarr."
+      },
+      "CatalogIndexer": {
+        "type": "object",
+        "required": [
+          "definition",
+          "name",
+          "contentTypes",
+          "added"
+        ],
+        "properties": {
+          "definition": {
+            "type": "string",
+            "description": "Pass this to `POST /api/indexers`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "description": "Language tag such as `en-US`."
+          },
+          "contentTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "movies",
+                "tv",
+                "anime"
+              ]
+            },
+            "description": "What churn can find there. Anime is also listed as `tv`."
+          },
+          "added": {
+            "type": "boolean",
+            "description": "Already set up in Prowlarr."
+          }
+        },
+        "description": "A public indexer Prowlarr knows how to search."
+      },
+      "IndexerCatalog": {
+        "type": "object",
+        "required": [
+          "fetchedAt",
+          "indexers"
+        ],
+        "properties": {
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "indexers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogIndexer"
+            }
+          }
+        }
+      },
+      "AddIndexerRequest": {
+        "type": "object",
+        "required": [
+          "definition"
+        ],
+        "properties": {
+          "definition": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Add it without testing the connection first."
+          }
+        }
+      },
+      "UpdateIndexerRequest": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IndexerTestResult": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string",
+            "description": "Why the test failed."
+          }
+        }
+      },
       "MediaAddedBy": {
         "type": "object",
         "required": [
@@ -4414,6 +4567,250 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DiskShareLimitResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/indexers": {
+      "get": {
+        "operationId": "listIndexers",
+        "summary": "List the indexers set up in Prowlarr",
+        "tags": [
+          "indexers"
+        ],
+        "description": "Administrators only.",
+        "responses": {
+          "200": {
+            "description": "Enabled and disabled indexers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManagedIndexer"
+                  },
+                  "description": "Enabled and disabled indexers."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addIndexer",
+        "summary": "Add a public indexer",
+        "tags": [
+          "indexers"
+        ],
+        "description": "Administrators only. Prowlarr tests the connection first; a failed test answers 422 `indexer_test_failed` and adds nothing unless `force` is set.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddIndexerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "An indexer set up in Prowlarr.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedIndexer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/indexers/catalog": {
+      "get": {
+        "operationId": "listIndexerCatalog",
+        "summary": "List public indexers that can be added",
+        "tags": [
+          "indexers"
+        ],
+        "description": "Administrators only. Covers public torrent sites with movies or TV; trackers that need an account are set up in Prowlarr.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexerCatalog"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/indexers/{id}": {
+      "patch": {
+        "operationId": "updateIndexer",
+        "summary": "Turn an indexer on or off",
+        "tags": [
+          "indexers"
+        ],
+        "description": "Administrators only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIndexerRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^0*[1-9][0-9]*$",
+              "maxLength": 10
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Positive integer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An indexer set up in Prowlarr.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedIndexer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeIndexer",
+        "summary": "Remove an indexer from Prowlarr",
+        "tags": [
+          "indexers"
+        ],
+        "description": "Administrators only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^0*[1-9][0-9]*$",
+              "maxLength": 10
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Positive integer."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The indexer was removed."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/indexers/{id}/test": {
+      "post": {
+        "operationId": "testIndexer",
+        "summary": "Test the connection to an indexer",
+        "tags": [
+          "indexers"
+        ],
+        "description": "Administrators only. A passing test also ends Prowlarr's back-off.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^0*[1-9][0-9]*$",
+              "maxLength": 10
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Positive integer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexerTestResult"
                 }
               }
             }

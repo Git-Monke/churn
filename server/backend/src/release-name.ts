@@ -364,7 +364,7 @@ function sameTitle(releaseTokens: string[], titleTokens: string[]): boolean {
   );
 }
 
-function qualityFromResolution(
+export function qualityFromResolution(
   resolution: number | undefined,
 ): { tier: number; label: string } | undefined {
   if (resolution === undefined || !Number.isInteger(resolution) || resolution <= 0) {

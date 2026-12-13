@@ -97,6 +97,52 @@ describe("qBittorrent fallback for show downloads", () => {
     expect([...downloads.keys()]).toEqual(["s01e02"]);
   });
 
+  describe("downloads churn tagged for the show", () => {
+    const title = "Rurouni Kenshin: Trust & Betrayal";
+    const name =
+      "[philosophy-raws]Rurouni Kenshin - Tsuioku Hen/Samurai X: Trust & Betrayal][BDRIP][1080p 10bit][OVA 1-4+Director's Cut][three audio]";
+    const episodes = [
+      [1, 1],
+      [1, 2],
+      [2, 1],
+      [2, 2],
+    ].map(([seasonNumber = 0, episodeNumber = 0]) => ({
+      key: `${seasonNumber}x${episodeNumber}`,
+      seasonNumber,
+      episodeNumber,
+    }));
+    const keys = (overrides: Partial<QbittorrentTorrent>, seriesId = 10) => [
+      ...mapShowTorrentDownloads(
+        [torrent({ name, tags: "churn-direct, churn-series-10", ...overrides })],
+        title,
+        episodes,
+        { seriesId },
+      ).keys(),
+    ];
+
+    it("takes the season from the folder when the name has none", () => {
+      const save_path = "/data/media/tv/Rurouni Kenshin [tvdbid-406554]/Season 1";
+      expect(keys({ save_path })).toEqual(["1x1", "1x2"]);
+      // A magnet is named after its hash until its metadata arrives.
+      expect(keys({ save_path, name: undefined })).toEqual(["1x1", "1x2"]);
+      expect(keys({ save_path }, 11)).toEqual([]);
+    });
+
+    it("prefers what churn recorded about the release", () => {
+      const save_path = "/data/media/tv/Show/Season 2";
+      const tags = "churn-series-10, churn-covers-s2-e2";
+      expect(keys({ save_path, tags, name: "[G] Show - 30 [1080p]" })).toEqual(["2x2"]);
+      expect(keys({ save_path: "/data/media/tv/Show", tags: "churn-series-10, churn-covers-s1+2" }))
+        .toEqual(["1x1", "1x2", "2x1", "2x2"]);
+    });
+
+    it("still reads the episode of a release that names one", () => {
+      expect(keys({ save_path: "/data/media/tv/Show/Season 2", name: "Show.S02E01.1080p" })).toEqual([
+        "2x1",
+      ]);
+    });
+  });
+
   it("does not attach another show's torrent", () => {
     const episodes = [{ key: "s01e01", seasonNumber: 1, episodeNumber: 1 }];
     const downloads = mapShowTorrentDownloads(

@@ -80,6 +80,7 @@ export interface JellyfinMediaStream {
   CodecTag?: string;
   /** Codec profile as ffprobe names it, e.g. `High` or `Main 10`. */
   Profile?: string;
+  BitDepth?: number;
   Language?: string;
   /** Track name from the container tag, e.g. `English [SDH]`. */
   Title?: string;

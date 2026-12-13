@@ -148,12 +148,19 @@ commands.
 qBittorrent categories, registers qBittorrent in Prowlarr, adds enabled public
 indexers, connects FlareSolverr, and links Sonarr and Radarr. The default
 indexers are EZTV, YTS, The Pirate Bay, 1337x, LimeTorrents, Torrent Downloads
-and Uindex; override them with `PROWLARR_INDEXERS`. It reads
-their API keys from `../server/config`, so the current setup expects both
+and Uindex; override them with `PROWLARR_INDEXERS`. It reads the Sonarr and Radarr
+API keys from `../server/config`, so the current setup expects both
 stacks on the same host. The Sonarr/Radarr application sync categories only
 include normal TV and movie categories, excluding the adult XXX (`6000`-series)
 categories. Prowlarr's own Search page has no equivalent global filter.
 Filtering is by category, so miscategorised adult releases can still appear.
+
+Each default indexer is seeded once and recorded in
+`config/prowlarr/.churn-seeded-indexers`. Later runs do not add it back or turn it
+on again, so changes made on the dashboard's
+[Indexers page](web-ui.md#indexers) or in Prowlarr last. Delete the file and
+re-run `prowlarr-init` to restore the defaults. An install that predates the file
+has its defaults added and enabled one last time on the first run after updating.
 
 Indexer results also depend on where the VPN exits. Some countries have
 court-ordered blocks for sites such as EZTV, 1337x, YTS, The Pirate Bay and

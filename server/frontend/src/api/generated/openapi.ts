@@ -438,6 +438,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/indexers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the indexers set up in Prowlarr
+         * @description Administrators only.
+         */
+        get: operations["listIndexers"];
+        put?: never;
+        /**
+         * Add a public indexer
+         * @description Administrators only. Prowlarr tests the connection first; a failed test answers 422 `indexer_test_failed` and adds nothing unless `force` is set.
+         */
+        post: operations["addIndexer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/indexers/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List public indexers that can be added
+         * @description Administrators only. Covers public torrent sites with movies or TV; trackers that need an account are set up in Prowlarr.
+         */
+        get: operations["listIndexerCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/indexers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an indexer from Prowlarr
+         * @description Administrators only.
+         */
+        delete: operations["removeIndexer"];
+        options?: never;
+        head?: never;
+        /**
+         * Turn an indexer on or off
+         * @description Administrators only.
+         */
+        patch: operations["updateIndexer"];
+        trace?: never;
+    };
+    "/indexers/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test the connection to an indexer
+         * @description Administrators only. A passing test also ends Prowlarr's back-off.
+         */
+        post: operations["testIndexer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/status": {
         parameters: {
             query?: never;
@@ -1505,6 +1593,52 @@ export interface components {
             coverage: components["schemas"]["VpnCoverageEntry"][];
             dnsNameservers: string[];
             firewallException?: string;
+        };
+        /** @description An indexer set up in Prowlarr. */
+        ManagedIndexer: {
+            id: number;
+            name: string;
+            enabled: boolean;
+            /** @enum {string} */
+            privacy: "public" | "semiPrivate" | "private";
+            /** @description What churn can find there. Anime is also listed as `tv`. */
+            contentTypes: ("movies" | "tv" | "anime")[];
+            /**
+             * Format: date-time
+             * @description Set while Prowlarr is skipping this indexer after repeated failures.
+             */
+            retryAt?: string;
+        };
+        /** @description A public indexer Prowlarr knows how to search. */
+        CatalogIndexer: {
+            /** @description Pass this to `POST /api/indexers`. */
+            definition: string;
+            name: string;
+            description?: string;
+            /** @description Language tag such as `en-US`. */
+            language?: string;
+            /** @description What churn can find there. Anime is also listed as `tv`. */
+            contentTypes: ("movies" | "tv" | "anime")[];
+            /** @description Already set up in Prowlarr. */
+            added: boolean;
+        };
+        IndexerCatalog: {
+            /** Format: date-time */
+            fetchedAt: string;
+            indexers: components["schemas"]["CatalogIndexer"][];
+        };
+        AddIndexerRequest: {
+            definition: string;
+            /** @description Add it without testing the connection first. */
+            force?: boolean;
+        };
+        UpdateIndexerRequest: {
+            enabled: boolean;
+        };
+        IndexerTestResult: {
+            ok: boolean;
+            /** @description Why the test failed. */
+            detail?: string;
         };
         /** @description The Jellyfin user that requested a title through Churn. */
         MediaAddedBy: {
@@ -2830,6 +2964,195 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiskShareLimitResponse"];
+                };
+            };
+            /** @description The request failed. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listIndexers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enabled and disabled indexers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedIndexer"][];
+                };
+            };
+            /** @description The request failed. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    addIndexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddIndexerRequest"];
+            };
+        };
+        responses: {
+            /** @description An indexer set up in Prowlarr. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedIndexer"];
+                };
+            };
+            /** @description The request failed. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listIndexerCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerCatalog"];
+                };
+            };
+            /** @description The request failed. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    removeIndexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Positive integer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The indexer was removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request failed. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateIndexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Positive integer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIndexerRequest"];
+            };
+        };
+        responses: {
+            /** @description An indexer set up in Prowlarr. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedIndexer"];
+                };
+            };
+            /** @description The request failed. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    testIndexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Positive integer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerTestResult"];
                 };
             };
             /** @description The request failed. */

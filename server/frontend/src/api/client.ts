@@ -10,6 +10,7 @@ import { directFormatsParam } from "@/lib/playback-support";
 
 import type { components, paths } from "./generated/openapi";
 import type {
+  AddIndexerInput,
   CreateRequestInput,
   GrabMovieReleaseInput,
   GrabShowReleaseInput,
@@ -327,6 +328,24 @@ export const reportPlaybackProgress = (itemId: string, body: PlaybackReport) =>
 
 export const reportPlaybackStop = (itemId: string, body: PlaybackReport) =>
   unwrapEmpty(api.POST("/playback/items/{itemId}/stop", { params: { path: { itemId } }, body }));
+
+// Indexers
+
+export const fetchIndexers = () => unwrap(api.GET("/indexers"));
+
+export const fetchIndexerCatalog = () => unwrap(api.GET("/indexers/catalog"));
+
+export const addIndexer = (input: AddIndexerInput) =>
+  unwrap(api.POST("/indexers", { body: input }));
+
+export const setIndexerEnabled = (id: number, enabled: boolean) =>
+  unwrap(api.PATCH("/indexers/{id}", { params: { path: { id: String(id) } }, body: { enabled } }));
+
+export const testIndexer = (id: number) =>
+  unwrap(api.POST("/indexers/{id}/test", { params: { path: { id: String(id) } } }));
+
+export const removeIndexer = (id: number) =>
+  unwrapEmpty(api.DELETE("/indexers/{id}", { params: { path: { id: String(id) } } }));
 
 // Disk share
 

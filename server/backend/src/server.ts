@@ -17,6 +17,7 @@ import { createLibraryScanWatcher } from "./library-scan.js";
 import { createIntroDbCache } from "./introdb-cache.js";
 import { createIntroDbService } from "./introdb-warm.js";
 import { createDiskShareService } from "./disk-shares.js";
+import { createIndexerService } from "./indexers.js";
 import { createMediaAttributionStore } from "./media-attribution.js";
 import { createMediaCache } from "./media-cache.js";
 import { createPasskeyStore } from "./passkey-store.js";
@@ -29,6 +30,7 @@ import { registerAuthRoutes } from "./routes/auth.js";
 import { registerActivityRoutes } from "./routes/activity.js";
 import { registerDiskShareRoutes } from "./routes/disk-share.js";
 import { registerHealthRoutes } from "./routes/health.js";
+import { registerIndexerRoutes } from "./routes/indexers.js";
 import { registerLibraryRoutes } from "./routes/library.js";
 import { registerMovieRoutes } from "./routes/movies.js";
 import { registerPlaybackRoutes } from "./routes/playback.js";
@@ -105,6 +107,9 @@ export async function buildServer(
   });
   const releaseSearch = createReleaseSearchService(config, mediaCache, {
     cacheDir: path.join(cacheDir, "prowlarr"),
+  });
+  const indexers = createIndexerService(config, {
+    onChanged: () => releaseSearch.markIndexersChanged(),
   });
   const libraryScan = createLibraryScanWatcher(config);
   libraryScan.start();
@@ -235,6 +240,7 @@ export async function buildServer(
     diskShares,
   });
   registerDiskShareRoutes(app, { service: diskShares, sessions: sessionStore });
+  registerIndexerRoutes(app, indexers);
   registerStatusRoutes(app, config);
   registerStatsRoutes(app, config);
   registerVpnRoutes(app, config);

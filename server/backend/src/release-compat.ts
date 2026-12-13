@@ -32,6 +32,7 @@ const token = (body: string): RegExp => new RegExp(`${B}(?:${body})${E}`);
 const H264 = token("x[ .]?264|h[ .]?264|avc");
 const HEVC = token("x[ .]?265|h[ .]?265|hevc");
 const TEN_BIT = token("10[ .-]?bit|hi10p?");
+const HI10P = token("hi10p?");
 const DOLBY_VISION = token("dv|dovi|dolby[ .]?vision");
 const DOLBY_VISION_PROFILE_8 = token("p[ .-]?8(?:[ .-]?(?:1|4))?|profile[ .-]?8");
 const REMUX = token("remux");
@@ -61,7 +62,8 @@ export function releasePlayback(title: string | undefined): ReleasePlayback {
     return { rank: PLAYBACK_RANK.unlikely, codec: incompatible[0] };
   }
   // 10-bit is fine for HEVC; 10-bit H.264 (Hi10P) has no hardware decoder.
-  if (h264 && !hevc && TEN_BIT.test(name)) {
+  // Hi10P is an H.264 profile, so it names the codec too.
+  if (!hevc && (HI10P.test(name) || (h264 && TEN_BIT.test(name)))) {
     return { rank: PLAYBACK_RANK.unlikely, codec: "10-bit H.264" };
   }
   // Disc remuxes with Dolby Vision are usually profile 7, which Apple devices

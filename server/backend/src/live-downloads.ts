@@ -27,6 +27,8 @@ export interface ShowEpisodeIdentity {
 
 export interface ShowDownloadIdentity {
   title: string;
+  /** Sonarr id when the show is tracked, used to follow tagged torrents. */
+  sonarrId?: number;
   episodes: ShowEpisodeIdentity[];
 }
 
@@ -130,7 +132,9 @@ export async function showLiveDownloads(
   identity: ShowDownloadIdentity,
 ): Promise<Record<string, ShowDownload>> {
   const torrents = await loadQbittorrentTorrents(config);
-  const mapped = mapShowTorrentDownloads(torrents, identity.title, identity.episodes);
+  const mapped = mapShowTorrentDownloads(torrents, identity.title, identity.episodes, {
+    seriesId: identity.sonarrId,
+  });
   const episodes = new Map(identity.episodes.map((episode) => [episode.key, episode]));
   const downloads: Record<string, ShowDownload> = {};
   for (const [key, download] of mapped) {

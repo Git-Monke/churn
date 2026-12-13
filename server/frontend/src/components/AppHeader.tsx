@@ -1,4 +1,4 @@
-import { ChevronDownIcon, FingerprintIcon, KeyRoundIcon, LogOutIcon, UsersIcon } from "lucide-react";
+import { ChevronDownIcon, FingerprintIcon, KeyRoundIcon, LogOutIcon, RadarIcon, UsersIcon } from "lucide-react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -121,6 +121,12 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
                         <a href="#/people">
                           <UsersIcon />
                           People
+                        </a>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild>
+                        <a href="#/indexers">
+                          <RadarIcon />
+                          Indexers
                         </a>
                       </DropdownMenuItem>
                     </DropdownMenuGroup>

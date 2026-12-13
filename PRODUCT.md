@@ -62,8 +62,8 @@ Confirmed behaviour:
 prompt for agents, `churn update` (binary, dashboard image, compose reconcile),
 `churn migrate`, VPN leak checks, uninstall.
 - Dashboard pages: Services (Services and VPN tabs), Library (movies, shows,
-seasons, episodes, downloads), Search, plus movie, show, play, people and login
-routes.
+seasons, episodes, downloads), Search, plus movie, show, play, people, indexers
+(admin only: add, remove and switch public indexers) and login routes.
 - Release search is Prowlarr-first: one search per enabled indexer in parallel,
 results stream in per indexer with a `5/9 indexers finished` progress line, then
 group by quality tier and order them with releases that play without conversion

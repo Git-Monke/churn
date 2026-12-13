@@ -19,7 +19,8 @@ Two roles, one machine each (or both on the same box):
 - **One-command installer** — one command sets up every part of the stack,
   connects the services to each other, and leaves you with a working install.
 - **Integrated indexers** — Prowlarr is wired to public indexers out of the box,
-  with FlareSolverr behind Cloudflare-protected sites.
+  with FlareSolverr behind Cloudflare-protected sites. An admin can find and add
+  more, or turn any of them off, from the dashboard.
 - **Four layers of VPN leak protection** — checks at release time, on download,
   before startup and during runtime, plus a kill switch. Everything torrent-side
   is jailed behind the VPN.
@@ -538,7 +539,8 @@ Release-search snapshots persist in `server/cache/releases/prowlarr` (or
 directory is not writable); in the container that is the `churn-cache` volume,
 which a one-shot `cache-init` service hands to the dashboard's `PUID:PGID` so it
 survives restarts. Later opens show the snapshot until **Search again**
-starts a fresh search. When the best option in a tier has fewer than 50 seeders,
+starts a fresh search, or until an indexer is added, removed or switched on the
+Indexers page, which makes each title search again the next time it is opened. When the best option in a tier has fewer than 50 seeders,
 the chooser shows a “may be stale” warning and a refresh button instead of
 hiding the options.
 
@@ -601,7 +603,7 @@ The wiring is automatic on first `docker compose up`:
    - creates the qBittorrent categories `prowlarr`, `tv` and `movies`;
    - registers qBittorrent in Prowlarr as a download client (category `prowlarr`);
    - adds and enables the public indexers `EZTV`, `YTS`, `The Pirate Bay`,
-     `1337x`, `LimeTorrents`, `Torrent Downloads` and `Uindex`;
+     `1337x`, `LimeTorrents`, `Torrent Downloads` and `Uindex`, once each;
    - registers FlareSolverr as a Prowlarr indexer proxy and tags the managed
      indexers so Cloudflare-protected sites such as EZTV work;
    - registers Sonarr and Radarr as Prowlarr applications, so Prowlarr pushes
@@ -630,15 +632,34 @@ cd torrent
 docker compose down && docker compose up -d
 ```
 
-To re-apply the wiring after deleting something in the UIs (or after adding the
-server stack later), run just the one-shot — it is idempotent:
+To re-apply the wiring after deleting a download client, proxy or application in
+the UIs (or after adding the server stack later), run just the one-shot — it is
+idempotent, and it leaves your choice of indexers alone:
 
 ```bash
 docker compose run --rm prowlarr-init
 ```
 
 The default public indexers need no accounts and are enough to get started.
-Override them with a comma-separated list in `torrent/.env`:
+
+### Managing indexers
+
+An admin opens **Indexers** from the account menu to turn an indexer on or off,
+test it, remove it, or search Prowlarr's catalog of public sites and add one —
+an anime site, for example. churn tests the connection before adding a site and
+offers to add it anyway if the test fails. Trackers that need an account are
+still set up in Prowlarr; once there, they appear on the page too.
+
+On anime indexers that offer them, such as Nyaa, churn turns on the options that
+add season numbers and years to release names. Release search also reads anime
+names by looser rules, automatically, when Sonarr gives the show the `Anime` genre
+and the release is filed under TV/Anime. Releases that only use a Japanese title
+are not found yet.
+
+### Default indexers
+
+Choose what a new install starts with using a comma-separated list in
+`torrent/.env`:
 
 ```bash
 PROWLARR_INDEXERS=eztv,yts,thepiratebay,1337x,limetorrents,torrentdownloads,uindex
@@ -649,8 +670,17 @@ Supported keys are `1337x`, `eztv`, `yts`, `thepiratebay`, `limetorrents`,
 Indexers named in `PROWLARR_INDEXERS` are added to Prowlarr and tagged for
 FlareSolverr automatically. They are enabled even when Prowlarr's immediate
 connectivity test fails; Prowlarr can then back off that indexer until it
-responds. Re-run the one-shot to re-apply the enabled state and proxy tag after
-changing an indexer in the UI.
+responds.
+
+Each key is seeded once. `prowlarr-init` records it in
+`torrent/config/prowlarr/.churn-seeded-indexers`, and later runs only keep the
+FlareSolverr tag, so an indexer you turned off or removed stays that way. A key
+added to the list later is still seeded. To get a default back, add it from the
+Indexers page, or delete that file and re-run the one-shot to restore all of them.
+
+Installs from before this file existed have no record, so the first run after
+updating adds and enables the defaults one last time. Turn off or remove the ones
+you do not want again after that update.
 
 Indexer availability depends on the VPN exit country. Courts in some countries
 order blocks for specific sites, and Cloudflare answers those with **HTTP 451

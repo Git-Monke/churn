@@ -273,6 +273,12 @@ Jellyfin, sign in with your password and enroll again.
 | `POST /api/profiles` | Admin: create a person and their Jellyfin user |
 | `POST /api/profiles/:id/pin` | Admin: reset a person's PIN and sign out their sessions |
 | `DELETE /api/profiles/:id` | Admin: delete a person and their Jellyfin user |
+| `GET /api/indexers` | Admin: list the indexers set up in Prowlarr |
+| `GET /api/indexers/catalog` | Admin: list public indexers that can be added |
+| `POST /api/indexers` | Admin: test and add a public indexer |
+| `PATCH /api/indexers/:id` | Admin: turn an indexer on or off |
+| `POST /api/indexers/:id/test` | Admin: test the connection to an indexer |
+| `DELETE /api/indexers/:id` | Admin: remove an indexer from Prowlarr |
 | `POST /api/auth/logout` | Destroy the session and clear the cookie |
 | `GET /api/auth/session` | Current session state (200 even when signed out) |
 | `GET /api/status` | Jellyfin/Sonarr/Radarr health, version and latency |
@@ -334,6 +340,24 @@ In the dashboard, `frontend/src/api/types.ts` gives the generated types their
 local names, and `frontend/src/api/client.ts` checks every path, parameter and
 body against the contract. Do not write API types by hand.
 
+## Indexers
+
+An admin opens **Indexers** from the account menu. **Your indexers** lists what is
+set up in Prowlarr, with a switch, a connection test and a remove button, and says
+when Prowlarr is skipping a site that keeps failing. **Add an indexer** searches
+Prowlarr's catalog of public torrent sites that have movies or TV; trackers that
+need an account are set up in Prowlarr. Prowlarr stays the only store of indexers,
+and its tracker credentials never reach the browser.
+
+Adding a site tests it first. A failed test adds nothing and offers **Add anyway**,
+for sites that are temporarily down. Sites are tagged for FlareSolverr, and anime
+sites that offer options to add seasons and years to release names get them
+turned on.
+
+Any change makes titles that were already searched search again the next time they
+are opened. Their earlier releases stay visible meanwhile, except those from
+indexers that are now off or removed.
+
 ## Search and requests
 
 The Search section queries Sonarr and Radarr together with a debounced search.
@@ -382,11 +406,36 @@ already in the library.
 Release search snapshots persist under `server/cache/releases/prowlarr` (or
 `server/.churn-cache/releases/prowlarr` when the container-owned `cache/`
 directory is not writable). The first open of a title starts a search; later
-opens show the snapshot until **Search again** starts a fresh one. Automatic
+opens show the snapshot until **Search again** starts a fresh one or the set of
+indexers changes. Automatic
 seeders-aware picking and swarm re-picks are retired from the request path.
 
 Search stays usable when one app is down: the other app's results are still
 returned and an alert explains the unavailable service.
+
+### Anime
+
+Anime release names often carry the Japanese title first, count episodes from the
+start of the show, or give no season at all, so the usual matching drops them.
+Looser rules apply by themselves when **both** Sonarr gives the show the `Anime`
+genre and the indexer files the release under TV/Anime (`5070`). Every other show
+and release is matched as before.
+
+The rules accept any of several names in one release, ignore `OVA` and `and`/`&`,
+read ranges such as `1-4`, turn running numbers into seasons using Sonarr's episode
+list, and accept a release without a number when the show has one season. Sequels,
+spin-offs, films, remakes from another year and a TV show's bonus OVAs stay out.
+Indexers with an anime category are also searched for the bare title. Anime seasons
+searched before these rules existed search again when they are opened.
+
+A release that only uses a title Sonarr does not know, such as `Tsuiokuhen` for
+"Rurouni Kenshin: Trust & Betrayal", is still not found. Films are matched through
+Radarr and are not affected.
+
+Downloads churn starts are tagged in qBittorrent with the title's Sonarr or Radarr
+id (`churn-series-10`), so show progress, cancelling and deleting do not depend on
+the release name. The season comes from the `Season N` folder; a single episode or
+a multi-season pack also gets a tag such as `churn-covers-s2-e5`.
 
 ## Library and activity
 
@@ -494,7 +543,7 @@ dashboard origin. Playback is codec-aware:
   converted stream at the same position.
 - Other sources (for example HEVC video with AC3 audio in an MKV) use a
   same-origin `/api/playback/items/:itemId/hls.m3u8` URL. The backend requests
-  Jellyfin's HLS manifest with explicit H.264/AAC transcode parameters based on
+  Jellyfin's HLS manifest with explicit 8-bit H.264/AAC transcode parameters based on
   the source resolution and bitrate and rewrites every playlist URI to
   `/api/playback/items/:itemId/jellyfin/...`. The frontend plays it with
   `hls.js`, with native HLS only where `MediaSource` is missing (iPhone); child playlists and segments are

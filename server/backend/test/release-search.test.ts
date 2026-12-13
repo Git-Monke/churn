@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -413,6 +413,181 @@ describe("progressive Prowlarr release search", () => {
     expect(reloaded.state).toBe("ready");
     expect(reloaded.releaseCount).toBe(1);
     expect(searches).toBe(1);
+  });
+
+  it.each([
+    { genres: ["Animation", "Anime"], expected: ["[G] Example Show - 14 [1080p]", "[G] Example Show S02 [1080p]"] },
+    { genres: ["Animation"], expected: ["[G] Example Show S02 [1080p]"] },
+  ])("applies the anime rules to a show with genres $genres", async ({ genres, expected }) => {
+    const queries: string[] = [];
+    const release = (title: string, category: number) => ({
+      ...cachedRelease(title, 10),
+      categories: [{ id: category }],
+    });
+    installFetch((url) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname === "/api/v1/indexer") {
+        const categories = [{ id: 5000, subCategories: [{ id: 5070 }] }];
+        return json([
+          { id: 1, name: "Nyaa.si", enable: true, capabilities: { categories } },
+          { id: 2, name: "EZTV", enable: true, capabilities: { categories: [{ id: 5000 }] } },
+        ]);
+      }
+      if (pathname === "/api/v3/series/5") {
+        return json({ id: 5, title: "Example Show", genres, seasons: [{ seasonNumber: 1 }, { seasonNumber: 2 }] });
+      }
+      if (pathname === "/api/v3/episode") {
+        return json(
+          Array.from({ length: 24 }, (_, index) => ({
+            seasonNumber: index < 12 ? 1 : 2,
+            episodeNumber: (index % 12) + 1,
+            absoluteEpisodeNumber: index + 1,
+          })),
+        );
+      }
+      if (pathname === "/api/v3/parse") {
+        const title = searchParams.get("title") ?? "";
+        return title.includes("S02") ? parseResponse(title) : json({});
+      }
+      if (pathname === "/api/v1/search") {
+        const query = searchParams.get("query") ?? "";
+        queries.push(`${searchParams.get("indexerIds")} ${query} ${searchParams.get("categories")}`);
+        if (searchParams.get("indexerIds") === "2") {
+          return json([]);
+        }
+        return json([
+          release("[G] Example Show S02 [1080p]", 5070),
+          ...(query.endsWith("S02")
+            ? []
+            : [
+                release("[G] Example Show - 14 [1080p]", 5070),
+                // Not filed as anime, so it gets the usual strict rules.
+                release("[G] Example Show - 15 [1080p]", 5000),
+              ]),
+        ]);
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    // Cached before churn kept the genre, with a search that found nothing.
+    const media = createMediaCache({ cacheDir: path.join(root, "media") });
+    await media.putSeries({
+      version: 1,
+      kind: "series",
+      id: 5,
+      title: "Example Show",
+      seasons: [1, 2],
+      cachedAt: "2026-01-01T00:00:00Z",
+    });
+    const cacheDir = path.join(root, "prowlarr");
+    await mkdir(path.join(cacheDir, "series-5"), { recursive: true });
+    await writeFile(
+      path.join(cacheDir, "series-5", "s2.json"),
+      JSON.stringify({
+        version: 2,
+        kind: "series",
+        seriesId: 5,
+        seasonNumber: 2,
+        fetchedAt: "2026-01-01T00:00:00Z",
+        indexers: [{ id: 1, name: "Nyaa.si", state: "finished", count: 0 }],
+        releases: [],
+      }),
+    );
+
+    const service = createReleaseSearchService(config(), media, { cacheDir });
+    const titles = async () =>
+      (await service.getSeriesSeason(5, 2)).groups
+        .flatMap((group) => group.releases.map((entry) => entry.title))
+        .sort();
+    if (!genres.includes("Anime")) {
+      // Other shows keep their cached search and their single query.
+      expect(await titles()).toEqual([]);
+      expect(queries).toEqual([]);
+      await service.refreshSeriesSeason(5, 2);
+    }
+    await waitFor(async () => (await service.getSeriesSeason(5, 2)).state === "ready");
+    expect(await titles()).toEqual(expected);
+    expect(queries.sort()).toEqual([
+      ...(genres.includes("Anime") ? ["1 Example Show 5070"] : []),
+      "1 Example Show S02 5000",
+      "2 Example Show S02 5000",
+    ]);
+    const episode = await service.getSeriesEpisode(5, 2, 2);
+    expect(episode.groups.flatMap((group) => group.releases).map((entry) => entry.title).sort()).toEqual(expected);
+  });
+
+  it("searches again, once, after the indexers change", async () => {
+    let indexers = [
+      { id: 1, name: "EZTV", enable: true },
+      { id: 2, name: "The Pirate Bay", enable: true },
+    ];
+    let down = false;
+    const searched: string[] = [];
+    let hold: Promise<void> | undefined;
+    installFetch(async (url) => {
+      if (url.endsWith("/api/v1/indexer")) {
+        return down ? json({}, 500) : json(indexers);
+      }
+      if (url.includes("/api/v3/parse")) {
+        return parseResponse(new URL(url).searchParams.get("title") ?? "");
+      }
+      if (url.includes("/api/v1/search")) {
+        const id = new URL(url).searchParams.get("indexerIds") as string;
+        searched.push(id);
+        await hold;
+        return json([cachedRelease(`Dune.2021.1080p.${id}`, 80, Number(id))]);
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+    const media = createMediaCache({ cacheDir: path.join(root, "media") });
+    await media.putMovie({
+      version: 1,
+      kind: "movie",
+      id: 7,
+      title: "Dune",
+      year: 2021,
+      cachedAt: "2026-01-01T00:00:00Z",
+    });
+    const options = { cacheDir: path.join(root, "prowlarr") };
+    const titles = (response: { groups: { releases: { title: string }[] }[] }) =>
+      response.groups.flatMap((group) => group.releases.map((release) => release.title)).sort();
+
+    const first = createReleaseSearchService(config(), media, options);
+    await waitFor(async () => (await first.getMovie(7)).state === "ready");
+    const before = await first.getMovie(7);
+    const removed = before.groups
+      .flatMap((group) => group.releases)
+      .find((release) => release.title.endsWith(".2"));
+    expect(searched).toEqual(["1", "2"]);
+
+    // The Pirate Bay goes, Nyaa arrives, and churn restarts before anyone looks.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    indexers = [
+      { id: 1, name: "EZTV", enable: true },
+      { id: 3, name: "Nyaa.si", enable: true },
+    ];
+    await first.markIndexersChanged();
+    const second = createReleaseSearchService(config(), media, options);
+
+    // Prowlarr being down must not replace results that were already there.
+    down = true;
+    expect((await second.getMovie(7)).state).toBe("ready");
+    down = false;
+
+    let release: () => void = () => {};
+    hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    const during = await second.getMovie(7);
+    expect(during.state).toBe("searching");
+    expect(titles(during)).toEqual(["Dune.2021.1080p.1"]);
+    // Someone with the old picker open can still grab what it showed them.
+    expect(await second.findRelease({ kind: "movie", movieId: 7 }, removed?.id ?? "")).toBeDefined();
+
+    release();
+    await waitFor(async () => (await second.getMovie(7)).state === "ready");
+    expect(titles(await second.getMovie(7))).toEqual(["Dune.2021.1080p.1", "Dune.2021.1080p.3"]);
+    expect(searched).toEqual(["1", "2", "1", "3"]);
   });
 
   it("persists direct download sources and discards older snapshots", async () => {

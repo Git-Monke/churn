@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from "@/features/auth/AuthProvider";
 import { PasskeySettings } from "@/features/auth/PasskeySettings";
 import { PasswordSettings } from "@/features/auth/PasswordSettings";
 import { useLibraryPosterNavigation } from "@/features/library/use-library-poster-navigation";
+import { IndexersPage } from "@/pages/IndexersPage";
 import { LibraryPage } from "@/pages/LibraryPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { MoviePage } from "@/pages/MoviePage";
@@ -69,7 +70,7 @@ function Dashboard({ onManagePasskeys, onChangePassword }: {
   const isAdmin = session?.authenticated === true && session.user.isAdmin;
 
   useEffect(() => {
-    if (route.page === "people" && !isAdmin) {
+    if ((route.page === "people" || route.page === "indexers") && !isAdmin) {
       window.location.hash = "#/services";
     }
   }, [route.page, isAdmin]);
@@ -118,6 +119,7 @@ function Dashboard({ onManagePasskeys, onChangePassword }: {
         ) : null}
         {route.page === "search" ? <SearchPage /> : null}
         {route.page === "people" && isAdmin ? <PeoplePage /> : null}
+        {route.page === "indexers" && isAdmin ? <IndexersPage /> : null}
         {route.page === "play" ? (
           <PlayPage
             key={route.id}

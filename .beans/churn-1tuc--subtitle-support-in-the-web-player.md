@@ -9,7 +9,7 @@ tags:
     - playback
     - subtitles
 created_at: 2026-11-10T00:13:01Z
-updated_at: 2026-11-19T07:54:52Z
+updated_at: 2026-12-13T23:37:48Z
 ---
 
 ## Goal
@@ -78,3 +78,19 @@ probed directly against the live server and returns `text/vtt`.
 Still manual: with a text-subtitle file, pick each track, confirm cues render
 and seek correctly; switch quality with subtitles on, confirm they survive;
 confirm Off hides them.
+
+## Findings from an anime release (2026-12-13)
+
+Anime makes burn-in matter more than it did. The first one downloaded, "Rurouni
+Kenshin: Trust & Betrayal" (philosophy-raws, BDRip), has Japanese default audio and
+only PGS subtitles (stream 7 `jpn` default, stream 8 `eng`), so it plays in churn
+with no subtitles at all and has to be watched in Jellyfin's own player.
+
+- Jellyfin reports the codec as `PGSSUB`, not `hdmv_pgs_subtitle`.
+- Jellyfin's own web player burns it in: its ffmpeg command overlays `[0:7]` in a
+  `-filter_complex` and encodes with `libx264 -profile:v high`.
+- `CanStreamCopyVideo` in Jellyfin 10.11.11 refuses to copy video when
+  `SubtitleStreamIndex` is set with the `Encode` method, so adding both to
+  `buildJellyfinHlsUrl` is enough to force the encode.
+- A file that would direct-play has to switch to HLS while a bitmap track is on.
+- Related: churn-side audio track choice, tracked in its own bean.

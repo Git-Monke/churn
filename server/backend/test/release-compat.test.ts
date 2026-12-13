@@ -29,6 +29,7 @@ describe("release playback rank", () => {
     "Movie.2001.DVDRip.XviD-GROUP",
     "Movie.2001.DivX.AC3",
     "Anime.S01E01.1080p.Hi10P.x264",
+    "[Group] Anime - 01 [BDRIP][Hi10P FLAC][1440X1080]",
     "Movie.2001.1080p.BluRay.10bit.x264-GROUP",
     "Movie.2001.1080i.BluRay.REMUX.MPEG-2.DTS",
     "Movie.2001.1080p.BluRay.REMUX.VC-1.DTS-HD",

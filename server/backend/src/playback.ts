@@ -290,6 +290,15 @@ const HEVC_PROFILES: Record<string, string> = { main: "main", "main 10": "main10
 /** 8-bit 4:2:0 profiles. Browsers do not decode High 10 and above. */
 const MKV_H264_PROFILES = new Set(["constrained baseline", "baseline", "main", "high"]);
 
+/** 10-bit H.264 (Hi10P) is common in anime, and no browser decodes it. */
+function isHighBitDepthH264(stream: JellyfinMediaStream): boolean {
+  const codec = stream.Codec?.toLowerCase();
+  return (
+    (codec === "h264" || codec === "avc1") &&
+    ((stream.BitDepth ?? 8) > 8 || /^high (?:10|4:)/i.test(stream.Profile ?? ""))
+  );
+}
+
 /**
  * Name of the optional format a video stream needs the browser to support, as
  * sent in the `direct` query parameter. Undefined when no browser is expected
@@ -358,6 +367,9 @@ export function canBrowserDirectPlay(
 
   return (
     video.every((stream) => {
+      if (isHighBitDepthH264(stream)) {
+        return false;
+      }
       if (
         commonContainer &&
         stream.Codec !== undefined &&
@@ -401,6 +413,10 @@ export function buildJellyfinStreamUrl(
  * Build the upstream Jellyfin HLS manifest URL. Explicit codec/bitrate
  * parameters are required; without them Jellyfin picks its tiny default
  * transcode profile. The URL is fetched server-side and never handed out.
+ *
+ * Jellyfin copies video that already fits the request instead of encoding it.
+ * "h264" alone also fits 10-bit H.264, which browsers cannot decode, so name the
+ * profiles they can. The first one is what Jellyfin encodes to.
  */
 export function buildJellyfinHlsUrl(
   baseUrl: string,
@@ -416,6 +432,9 @@ export function buildJellyfinHlsUrl(
 
   const params = new URLSearchParams({
     VideoCodec: "h264",
+    // Jellyfin reads per-codec options only from keys that start in lower case.
+    "h264-profile": "high,main,baseline,constrainedbaseline,constrainedhigh,progressivehigh",
+    "h264-videobitdepth": "8",
     AudioCodec: "aac",
     MaxAudioChannels: "2",
     AudioBitrate: "192000",

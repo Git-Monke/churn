@@ -154,6 +154,12 @@ uses the signed-in user's Jellyfin session token rather than a static token in
 | `POST /api/profiles` | Admin: create a person and Jellyfin user |
 | `POST /api/profiles/:id/pin` | Admin: reset a PIN and sign out that profile |
 | `DELETE /api/profiles/:id` | Admin: delete a person and Jellyfin user |
+| `GET /api/indexers` | Admin: list the indexers set up in Prowlarr |
+| `GET /api/indexers/catalog` | Admin: list public indexers that can be added |
+| `POST /api/indexers` | Admin: test and add a public indexer |
+| `PATCH /api/indexers/:id` | Admin: turn an indexer on or off |
+| `POST /api/indexers/:id/test` | Admin: test the connection to an indexer |
+| `DELETE /api/indexers/:id` | Admin: remove an indexer from Prowlarr |
 | `POST /api/auth/logout` | Destroy the session and clear the cookie |
 | `GET /api/auth/session` | Current session state (200 when signed out) |
 | `GET /api/status` | Service health, version and latency |
@@ -220,6 +226,24 @@ cd torrent && docker compose up -d --no-deps --force-recreate vpn-status
 If Gluetun itself was recreated, recreate the whole torrent stack:
 `docker compose down && docker compose up -d`.
 
+## Indexers
+
+An admin opens **Indexers** from the account menu. **Your indexers** lists what is
+set up in Prowlarr, with a switch, a connection test and a remove button, and says
+when Prowlarr is skipping a site that keeps failing. **Add an indexer** searches
+Prowlarr's catalog of public torrent sites that have movies or TV; trackers that
+need an account are set up in Prowlarr. Prowlarr stays the only store of indexers,
+and its tracker credentials never reach the browser.
+
+Adding a site tests it first. A failed test adds nothing and offers **Add anyway**,
+for sites that are temporarily down. Sites are tagged for FlareSolverr, and anime
+sites that offer options to add seasons and years to release names get them
+turned on.
+
+Any change makes titles that were already searched search again the next time they
+are opened. Their earlier releases stay visible meanwhile, except those from
+indexers that are now off or removed.
+
 ## Search and requests
 
 Searching runs a debounced query against Sonarr and Radarr at the same time. Each
@@ -264,7 +288,8 @@ tagged `churn-direct` and saved into the existing show/movie folder under
 Snapshots persist in `server/cache/releases/prowlarr` (or
 `server/.churn-cache/releases/prowlarr` when the container-owned `cache/`
 directory is not writable) across backend restarts. Later opens show the
-snapshot until **Search again** starts a fresh search. A tier whose best release
+snapshot until **Search again** starts a fresh search or the set of
+[indexers](#indexers) changes. A tier whose best release
 has fewer than 50 seeders displays a stale-results warning and a **Search again**
 button.
 
@@ -289,6 +314,30 @@ for duplicates, validates the profile and root folder against the live arr APIs,
 then adds the title unmonitored with no search command. Movie adds use
 `released` minimum availability. When one app is unavailable, search and request
 options still work for the other.
+
+### Anime
+
+Anime release names often carry the Japanese title first, count episodes from the
+start of the show, or give no season at all, so the usual matching drops them.
+Looser rules apply by themselves when **both** Sonarr gives the show the `Anime`
+genre and the indexer files the release under TV/Anime (`5070`). Every other show
+and release is matched as before.
+
+The rules accept any of several names in one release, ignore `OVA` and `and`/`&`,
+read ranges such as `1-4`, turn running numbers into seasons using Sonarr's episode
+list, and accept a release without a number when the show has one season. Sequels,
+spin-offs, films, remakes from another year and a TV show's bonus OVAs stay out.
+Indexers with an anime category are also searched for the bare title. Anime seasons
+searched before these rules existed search again when they are opened.
+
+A release that only uses a title Sonarr does not know, such as `Tsuiokuhen` for
+"Rurouni Kenshin: Trust & Betrayal", is still not found. Films are matched through
+Radarr and are not affected.
+
+Downloads churn starts are tagged in qBittorrent with the title's Sonarr or Radarr
+id (`churn-series-10`), so show progress, cancelling and deleting do not depend on
+the release name. The season comes from the `Season N` folder; a single episode or
+a multi-season pack also gets a tag such as `churn-covers-s2-e5`.
 
 ## Library and activity
 
@@ -518,7 +567,8 @@ a file then fails or shows no picture, the player asks again without `direct` an
 continues from the same position. Sources the browser cannot decode (for example
 HEVC/AC3 in an MKV) use
 `/api/playback/items/:itemId/hls.m3u8`, which requests a Jellyfin HLS transcode
-with H.264 video and AAC stereo audio at the source resolution and rewrites
+with 8-bit H.264 video (10-bit H.264, common in anime, is converted) and AAC
+stereo audio at the source resolution and rewrites
 every playlist URI to `/api/playback/items/:itemId/jellyfin/...`; child
 playlists and segments are proxied by that route. The frontend plays HLS with
 `hls.js`, which buffers minutes ahead, and uses native HLS only where

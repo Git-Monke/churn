@@ -26,7 +26,7 @@ import {
 } from "../schemas/library.js";
 import { isMovieAvailable, isSeriesAvailable } from "../search.js";
 import { movieTitleMatches } from "../qbittorrent-activity.js";
-import { tokenize, torrentBelongsToShow } from "../qbittorrent-show.js";
+import { isTaggedForSeries, tokenize, torrentBelongsToShow } from "../qbittorrent-show.js";
 import { createQbittorrentClient } from "../upstream/qbittorrent.js";
 import {
   createArrClient,
@@ -309,7 +309,10 @@ async function findQbittorrentHashes(
     service === "sonarr"
       ? torrents.filter((torrent) => {
           const name = torrent.name?.trim();
-          return name !== undefined && torrentBelongsToShow(name, tokenize(title));
+          return (
+            isTaggedForSeries(torrent, id) ||
+            (name !== undefined && torrentBelongsToShow(name, tokenize(title)))
+          );
         })
       : torrents.filter(
           (torrent) =>

@@ -114,6 +114,7 @@ export function registerShowRoutes(
       if (detail.state === "ok") {
         downloads.rememberShow(showCacheKey(source, request.params.id), {
           title: detail.series.title,
+          ...(detail.sonarrId !== undefined ? { sonarrId: detail.sonarrId } : {}),
           episodes: detail.episodes.map((episode) => ({
             key: episode.key,
             seasonNumber: episode.seasonNumber,
@@ -374,6 +375,7 @@ async function loadJellyfinShow(
     jellyfinSeasons: seasons,
     jellyfinEpisodes: episodes,
     sonarrEpisodes,
+    sonarrId: sonarrSeries?.id,
     qbittorrentTorrents,
   });
   const recovering = sonarrSeries?.id === undefined
@@ -499,6 +501,7 @@ async function grabShowRelease(
         ...(found.media.year !== undefined ? { year: found.media.year } : {}),
         seasonNumber: searchSeasonNumber,
         multiSeason: found.release.parsed.seasonNumbers.length > 1,
+        coverage: found.release.parsed,
       },
       options,
     );
@@ -586,14 +589,13 @@ async function cancelEpisodeDownload(
     } catch {
       // qBittorrent fallback is best-effort when Sonarr metadata is unavailable.
     }
-    const removed = seriesTitle
-      ? await cancelUntrackedEpisodeDownload(
-          config,
-          seriesTitle,
-          seasonNumber,
-          episodeNumber,
-        )
-      : 0;
+    const removed = await cancelUntrackedEpisodeDownload(
+      config,
+      seriesId,
+      seriesTitle ?? "",
+      seasonNumber,
+      episodeNumber,
+    );
     if (removed === 0) {
       throw new ApiError(
         404,
@@ -645,6 +647,7 @@ async function cancelEpisodeDownload(
 
 async function cancelUntrackedEpisodeDownload(
   config: AppConfig,
+  seriesId: number,
   seriesTitle: string,
   seasonNumber: number,
   episodeNumber: number,
@@ -660,8 +663,7 @@ async function cancelUntrackedEpisodeDownload(
   const identity = { key: "target", seasonNumber, episodeNumber };
   const matched = torrents.filter(
     (torrent) =>
-      torrent.name !== undefined &&
-      mapShowTorrentDownloads([torrent], seriesTitle, [identity]).size > 0,
+      mapShowTorrentDownloads([torrent], seriesTitle, [identity], { seriesId }).size > 0,
   );
   const hashes = [
     ...new Set(
@@ -736,6 +738,7 @@ async function loadSonarrShow(
     source: "sonarr",
     series,
     sonarrEpisodes: episodesResult.status === "fulfilled" ? episodesResult.value : [],
+    sonarrId: seriesId,
     qbittorrentTorrents: torrents,
   });
 

@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { movieMetadata, seriesMetadata } from "./activity.js";
+import { isAnimeSeries } from "./anime-release.js";
 import type { ServarrMovieResource, ServarrSeriesResource } from "./upstream/servarr.js";
 
 export const MEDIA_CACHE_VERSION = 1;
@@ -39,6 +40,8 @@ export interface SeriesMetadataCacheEntry {
   seasons: number[];
   /** Seasons where Sonarr already has every episode file. */
   completeSeasons?: number[];
+  /** Sonarr's Anime genre. Missing in entries cached before churn kept it. */
+  anime?: boolean;
   cachedAt: string;
 }
 
@@ -224,6 +227,7 @@ export function seriesMetadataEntry(
     ...(metadata.imageUrl !== undefined ? { imageUrl: metadata.imageUrl } : {}),
     seasons: regularSeasons(series.seasons),
     ...(completeSeasons.length > 0 ? { completeSeasons } : {}),
+    anime: isAnimeSeries(series),
     cachedAt: new Date().toISOString(),
   };
 }
