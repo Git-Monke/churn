@@ -26,6 +26,7 @@ import {
 } from "./release-name.js";
 import { groupShowReleases } from "./releases.js";
 import { releasePlayback } from "./release-compat.js";
+import { isCamSource, releaseSource } from "./release-source.js";
 import type {
   CachedReleasesResponse,
   ReleaseGroup,
@@ -651,6 +652,10 @@ export function createReleaseSearchService(
         : {}),
       ...(downloadDetail ? { downloadDetail } : {}),
       playback: releasePlayback(release.title),
+      // Searches cached before sources were parsed fall back to the title.
+      ...(release.parsed.source
+        ? { source: release.parsed.source, cam: isCamSource(release.parsed.source) }
+        : releaseSource(release.title)),
     };
   }
 

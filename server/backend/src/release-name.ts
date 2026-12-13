@@ -1,5 +1,6 @@
 import type { AppConfig } from "./config.js";
 import { seasonRangeFromTitle } from "./activity.js";
+import { releaseSource, type ReleaseSource } from "./release-source.js";
 import {
   createArrClient,
   type ServarrParseResponse,
@@ -21,6 +22,8 @@ export interface ParsedReleaseName {
   /** 0 = 480p/SD, 1 = 720p, 2 = 1080p, 3 = 2160p. */
   tier?: number;
   quality?: string;
+  /** Disc, web, TV or cinema recording, from the arr's parse and the title. */
+  source?: ReleaseSource;
 }
 
 export interface ReleaseTitleParser {
@@ -103,9 +106,18 @@ export function mapArrParseResponse(
   rawTitle: string,
   response: ServarrParseResponse,
 ): ParsedReleaseName | undefined {
-  return kind === "movie"
-    ? mapMovieParse(response.parsedMovieInfo)
-    : mapSeriesParse(rawTitle, response.parsedEpisodeInfo);
+  const parsed =
+    kind === "movie"
+      ? mapMovieParse(response.parsedMovieInfo)
+      : mapSeriesParse(rawTitle, response.parsedEpisodeInfo);
+  if (!parsed) {
+    return undefined;
+  }
+  const arrQuality =
+    kind === "movie"
+      ? response.parsedMovieInfo?.quality?.quality
+      : response.parsedEpisodeInfo?.quality?.quality;
+  return { ...parsed, source: releaseSource(rawTitle, arrQuality).source };
 }
 
 function mapMovieParse(info: ServarrParsedMovieInfo | undefined): ParsedReleaseName | undefined {

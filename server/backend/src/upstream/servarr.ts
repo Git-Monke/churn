@@ -154,6 +154,8 @@ export interface ServarrReleaseQuality {
   id?: number;
   name?: string;
   source?: string;
+  /** Radarr only: remux, brdisk, rawhd, screener, regional or none. */
+  modifier?: string;
   resolution?: number;
 }
 

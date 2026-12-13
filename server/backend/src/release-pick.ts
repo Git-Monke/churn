@@ -1,4 +1,5 @@
 import { PLAYBACK_RANK, releasePlaybackRank } from "./release-compat.js";
+import { releaseSource } from "./release-source.js";
 import type { ServarrRelease } from "./upstream/servarr.js";
 import type { ReleasePickReason } from "./schemas/releases.js";
 
@@ -42,6 +43,8 @@ export interface ReleaseCandidate<T> {
    * `releasePlaybackRank`. Lower is better; missing means unknown.
    */
   playbackRank?: number;
+  /** Recorded in a cinema (cam/telesync/telecine); only picked when nothing else exists. */
+  cam?: boolean;
 }
 
 export interface ReleasePick<T> {
@@ -150,6 +153,7 @@ export function showReleaseCandidate(
     sizeBytes: release.size ?? 0,
     ageHours: release.ageHours,
     playbackRank: releasePlaybackRank(release.title),
+    cam: releaseSource(release.title ?? "", release.quality?.quality).cam,
   };
 }
 
@@ -169,6 +173,7 @@ export function movieReleaseCandidate(
     sizeBytes: release.size ?? 0,
     ageHours: release.ageHours,
     playbackRank: releasePlaybackRank(release.title),
+    cam: releaseSource(release.title ?? "", release.quality?.quality).cam,
   };
 }
 
@@ -195,10 +200,13 @@ export function pickRelease<T>(
     (preferredTier === undefined ? undefined : preferredTier + 1);
   const allowHigherTier = policy.allowHigherTier !== false;
 
-  const usable = candidates.filter((candidate) => candidate.grabAllowed);
-  if (usable.length === 0) {
+  const grabbable = candidates.filter((candidate) => candidate.grabAllowed);
+  if (grabbable.length === 0) {
     return undefined;
   }
+  // Cinema recordings are a last resort: only when every option is one.
+  const proper = grabbable.filter((candidate) => candidate.cam !== true);
+  const usable = proper.length > 0 ? proper : grabbable;
 
   const clears = (candidate: ReleaseCandidate<T>): boolean => {
     if (!candidate.torrent) {

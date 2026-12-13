@@ -16,6 +16,8 @@ function release(overrides: Partial<ShowRelease> = {}): ShowRelease {
     recommended: false,
     rejections: [],
     mappedEpisodeCount: 1,
+    source: "bluray",
+    cam: false,
     ...overrides,
   };
 }
@@ -56,5 +58,13 @@ describe("orderReleases", () => {
       "seeders",
     );
     expect(titles(ordered)).toEqual(["torrent", "usenet"]);
+  });
+
+  it("keeps cinema recordings last when sorting by seeders", () => {
+    const releases = [
+      release({ id: "ts", seeders: 900, source: "telesync", cam: true }),
+      release({ id: "web", seeders: 12, source: "webdl" }),
+    ];
+    expect(titles(orderReleases(releases, "seeders"))).toEqual(["web", "ts"]);
   });
 });

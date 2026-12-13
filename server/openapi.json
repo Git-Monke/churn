@@ -2146,7 +2146,9 @@
           "canGrab",
           "recommended",
           "rejections",
-          "mappedEpisodeCount"
+          "mappedEpisodeCount",
+          "source",
+          "cam"
         ],
         "properties": {
           "id": {
@@ -2238,6 +2240,28 @@
           },
           "playback": {
             "$ref": "#/components/schemas/ReleasePlayback"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "cam",
+              "telesync",
+              "telecine",
+              "workprint",
+              "screener",
+              "dvd",
+              "tv",
+              "webdl",
+              "webrip",
+              "bluray",
+              "remux",
+              "unknown"
+            ],
+            "description": "Where the video came from: `bluray`/`remux` (disc), `webdl`/`webrip` (streaming service), `tv`, `dvd`, or a pre-release copy (`cam`, `telesync`, `telecine`, `workprint`, `screener`). `unknown` when neither the arr nor the name says."
+          },
+          "cam": {
+            "type": "boolean",
+            "description": "Recorded in a cinema (cam, telesync or telecine): poor picture and sound. Sorted last within its quality."
           }
         }
       },

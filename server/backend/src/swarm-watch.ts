@@ -8,6 +8,7 @@ import {
   type ReleasePick,
 } from "./release-pick.js";
 import { mappedEpisodeIds, releaseId } from "./releases.js";
+import { releaseSource } from "./release-source.js";
 import type { QbittorrentTorrent } from "./upstream/qbittorrent.js";
 import type { ServarrQueueRecord, ServarrRelease } from "./upstream/servarr.js";
 
@@ -143,6 +144,11 @@ export function pickRepickRelease(
 ): ReleasePick<ServarrRelease> | undefined {
   const currentId = releaseId(options.current);
   const attempted = new Set(options.attempted);
+  // Never swap a proper rip for a cinema recording just because it seeds better.
+  const currentIsCam = releaseSource(
+    options.current.title ?? "",
+    options.current.quality?.quality,
+  ).cam;
   const currentSeeders = options.current.seeders ?? 0;
   const requiredSeeders = Math.max(
     options.minSeeders,
@@ -155,6 +161,9 @@ export function pickRepickRelease(
       return false;
     }
     if (!candidate.grabAllowed || !releaseIsTorrent(candidate.release)) {
+      return false;
+    }
+    if (candidate.cam === true && !currentIsCam) {
       return false;
     }
     if (!candidate.approved && !candidate.overrideAllowed) {

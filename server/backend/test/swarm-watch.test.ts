@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { movieReleaseCandidate, showReleaseCandidate } from "../src/release-pick.js";
+import { movieReleaseCandidate, pickRelease, showReleaseCandidate } from "../src/release-pick.js";
 import {
   findQueueRecord,
   findTorrent,
@@ -310,5 +310,44 @@ describe("swarm watch", () => {
         },
       ),
     ).toMatchObject({ release: { guid: betterPack.guid }, requiresOverride: true });
+  });
+});
+
+describe("cinema recordings", () => {
+  const camCopy = release({
+    guid: "magnet:?xt=urn:btih:seventh-seal-ts",
+    indexerId: 3,
+    title: "The.Seventh.Seal.1957.1080p.TELESYNC.x264",
+    quality: { quality: { id: 7, name: "Bluray-1080p" } },
+    seeders: 900,
+  });
+
+  it("never repicks a stalled proper rip into a telesync", () => {
+    const alternative = pickRepickRelease(
+      [dead720, camCopy].map((item) => movieReleaseCandidate(item)),
+      {
+        current: dead720,
+        attempted: [],
+        currentTier: 1,
+        preferredTier: 1,
+        maxTier: 2,
+        minSeeders: 5,
+        gainFactor: 1.5,
+      },
+    );
+    expect(alternative).toBeUndefined();
+  });
+
+  it("does not let a well-seeded telesync win the first pick", () => {
+    const pick = pickRelease(
+      [camCopy, dead720].map((item) => movieReleaseCandidate(item)),
+      { minSeeders: 5 },
+    );
+    expect(pick?.release.guid).toBe(dead720.guid);
+  });
+
+  it("still picks a cam when it is the only option", () => {
+    const pick = pickRelease([movieReleaseCandidate(camCopy)], { minSeeders: 5 });
+    expect(pick?.release.guid).toBe(camCopy.guid);
   });
 });

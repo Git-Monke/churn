@@ -1,5 +1,6 @@
 import { Type, type Static } from "typebox";
 
+import { RELEASE_SOURCES } from "../release-source.js";
 import { model, NonNegativeInteger, ref, stringEnum } from "./common.js";
 
 /** 0 plays directly, 1 converts audio, 2 is unknown, 3 converts video. See release-compat.ts. */
@@ -79,6 +80,14 @@ export const ShowRelease = model(
     ),
     // What the release name says about direct play; the picker shows it as a note.
     playback: Type.Optional(ref(ReleasePlayback)),
+    source: stringEnum(RELEASE_SOURCES, {
+      description:
+        "Where the video came from: `bluray`/`remux` (disc), `webdl`/`webrip` (streaming service), `tv`, `dvd`, or a pre-release copy (`cam`, `telesync`, `telecine`, `workprint`, `screener`). `unknown` when neither the arr nor the name says.",
+    }),
+    cam: Type.Boolean({
+      description:
+        "Recorded in a cinema (cam, telesync or telecine): poor picture and sound. Sorted last within its quality.",
+    }),
   }),
 );
 export type ShowRelease = Static<typeof ShowRelease>;

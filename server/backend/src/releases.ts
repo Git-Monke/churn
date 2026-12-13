@@ -9,6 +9,7 @@ import {
   type ReleaseCandidate,
 } from "./release-pick.js";
 import { releasePlayback, releasePlaybackRank } from "./release-compat.js";
+import { releaseSource } from "./release-source.js";
 import type { ReleaseGroup, ShowRelease } from "./types.js";
 import type { ServarrRelease, ServarrSeriesResource } from "./upstream/servarr.js";
 
@@ -204,6 +205,7 @@ function mapRelease(
     ageHours: release.ageHours,
     publishDate: release.publishDate,
     playback: releasePlayback(release.title),
+    ...releaseSource(release.title ?? "", release.quality?.quality),
   };
 }
 
@@ -408,12 +410,17 @@ function movieReleaseCanGrab(release: ServarrRelease): boolean {
 }
 
 /**
- * Healthy torrents likely to play directly first (see `healthyPlaybackRank`),
- * then seeders descending, size ascending, newest first. The first release in
+ * Cinema recordings (cam/telesync/telecine) last, then healthy torrents likely
+ * to play directly first (see `healthyPlaybackRank`), then seeders descending, size ascending, newest first. The first release in
  * each tier is the one the version picker offers, so this decides what a
  * one-click download fetches.
  */
 export function compareReleaseOptions(left: ShowRelease, right: ShowRelease): number {
+  // A cinema recording is never the first choice, however well seeded.
+  const cam = Number(left.cam === true) - Number(right.cam === true);
+  if (cam !== 0) {
+    return cam;
+  }
   const playback = showPlaybackRank(left) - showPlaybackRank(right);
   if (playback !== 0) {
     return playback;

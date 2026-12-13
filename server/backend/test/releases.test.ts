@@ -314,3 +314,34 @@ describe("release order within a tier", () => {
     ]);
   });
 });
+
+describe("cinema recordings in the chooser", () => {
+  it("tags them and sorts them after every proper rip in the tier", () => {
+    const groups = groupShowReleases(
+      toShowReleases([
+        release({
+          guid: "magnet:?xt=urn:btih:ts",
+          title: "Example.Show.S01.1080p.TELESYNC.x264",
+          quality: { quality: { id: 9, name: "HDTV-1080p", resolution: 1080 } },
+          seeders: 900,
+          approved: true,
+          rejected: false,
+        }),
+        release({
+          guid: "magnet:?xt=urn:btih:web",
+          title: "Example.Show.S01.1080p.WEB-DL.H264",
+          quality: { quality: { id: 3, name: "WEBDL-1080p", resolution: 1080 } },
+          seeders: 12,
+          approved: true,
+          rejected: false,
+        }),
+      ]),
+    );
+    const releases = groups.flatMap((group) => group.releases);
+    expect(releases.map((item) => [item.source, item.cam])).toEqual([
+      ["webdl", false],
+      ["telesync", true],
+    ]);
+    expect(releases.find((item) => item.recommended)?.cam).toBe(false);
+  });
+});

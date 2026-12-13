@@ -1719,6 +1719,13 @@ export interface components {
             /** @description Why a result is visible but cannot be sent to qBittorrent. */
             downloadDetail?: string;
             playback?: components["schemas"]["ReleasePlayback"];
+            /**
+             * @description Where the video came from: `bluray`/`remux` (disc), `webdl`/`webrip` (streaming service), `tv`, `dvd`, or a pre-release copy (`cam`, `telesync`, `telecine`, `workprint`, `screener`). `unknown` when neither the arr nor the name says.
+             * @enum {string}
+             */
+            source: "cam" | "telesync" | "telecine" | "workprint" | "screener" | "dvd" | "tv" | "webdl" | "webrip" | "bluray" | "remux" | "unknown";
+            /** @description Recorded in a cinema (cam, telesync or telecine): poor picture and sound. Sorted last within its quality. */
+            cam: boolean;
         };
         ReleaseGroup: {
             /** @description 0 = 480p/SD, 1 = 720p, 2 = 1080p, 3 = 2160p; 99 = unknown. */

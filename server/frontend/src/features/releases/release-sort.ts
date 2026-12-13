@@ -15,13 +15,20 @@ export const RELEASE_SORT_OPTIONS: ReadonlyArray<{ value: ReleaseSort; label: st
   { value: "seeders", label: "Most seeders" },
 ];
 
-/** Order a tier's releases for `sort`. Usenet releases have no seeders and sort last. */
+/**
+ * Order a tier's releases for `sort`. Usenet releases have no seeders and sort
+ * last; cinema recordings (cam/telesync) stay below every proper rip either way.
+ */
 export function orderReleases(releases: ShowRelease[], sort: ReleaseSort): ShowRelease[] {
   if (sort === "direct") {
     return releases;
   }
 
   return [...releases].sort((left, right) => {
+    const cam = Number(left.cam === true) - Number(right.cam === true);
+    if (cam !== 0) {
+      return cam;
+    }
     const seeders = (right.seeders ?? -1) - (left.seeders ?? -1);
     if (seeders !== 0) {
       return seeders;
