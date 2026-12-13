@@ -4,6 +4,7 @@ import { Type } from "typebox";
 
 import type { AppConfig, ServiceConfig } from "../config.js";
 import { movieMetadata, seriesMetadata } from "../activity.js";
+import { latestAddedAt } from "../added-at.js";
 import { ApiError, isUpstreamNotFound } from "../errors.js";
 import { refreshJellyfinLibrary } from "../library-scan.js";
 import {
@@ -501,6 +502,7 @@ export function requestedSeriesItem(series: ServarrSeriesResource): RequestedLib
     tmdbId: metadata.tmdbId,
     tvdbId: metadata.tvdbId,
     imdbId: metadata.imdbId,
+    addedAt: latestAddedAt(series.added),
     available: isSeriesAvailable(series),
   };
 }
@@ -529,6 +531,7 @@ export function requestedMovieItem(movie: ServarrMovieResource): RequestedLibrar
     imageUrl: metadata.imageUrl,
     tmdbId: metadata.tmdbId,
     imdbId: metadata.imdbId,
+    addedAt: latestAddedAt(movie.added),
     available: isMovieAvailable(movie),
   };
 }

@@ -33,11 +33,19 @@ export const LibraryItem = model(
     overview: Type.Optional(Type.String()),
     rating: Type.Optional(Type.Number()),
     officialRating: Type.Optional(Type.String()),
+    genres: Type.Optional(Type.Array(Type.String())),
     runtimeMinutes: Type.Optional(Type.Number()),
     imageUrl: Type.Optional(Type.String()),
     tmdbId: Type.Optional(Type.Integer()),
     tvdbId: Type.Optional(Type.Integer()),
     imdbId: Type.Optional(Type.String()),
+    addedAt: Type.Optional(
+      Type.String({
+        format: "date-time",
+        description:
+          "When Jellyfin added the title or, for a series, its newest episode if that is later.",
+      }),
+    ),
     addedBy: Type.Optional(ref(MediaAddedBy)),
   }),
 );
@@ -126,6 +134,12 @@ export const RequestedLibraryItem = model(
       tmdbId: Type.Optional(Type.Integer()),
       tvdbId: Type.Optional(Type.Integer()),
       imdbId: Type.Optional(Type.String()),
+      addedAt: Type.Optional(
+        Type.String({
+          format: "date-time",
+          description: "When the title was added to Sonarr/Radarr.",
+        }),
+      ),
       addedBy: Type.Optional(ref(MediaAddedBy)),
       available: Type.Boolean({
         description:

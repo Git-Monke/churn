@@ -98,6 +98,13 @@ export function mergeLibraryEntries(
     if (leftRank !== rightRank) {
       return leftRank - rightRank;
     }
+    // Newest first. ISO timestamps from the backend compare as strings, and
+    // undated titles ("") go last.
+    const leftAdded = entryAddedAt(left);
+    const rightAdded = entryAddedAt(right);
+    if (leftAdded !== rightAdded) {
+      return leftAdded > rightAdded ? -1 : 1;
+    }
     return entryTitle(left).localeCompare(entryTitle(right));
   });
 }
@@ -237,14 +244,17 @@ export function entryHref(entry: LibraryEntry): string | undefined {
   return undefined;
 }
 
+/** Active downloads lead; everything else is ordered by when it was added. */
 function entryRank(entry: LibraryEntry): number {
-  if (entry.activity) {
-    return 0;
-  }
-  if (entry.library) {
-    return 1;
-  }
-  return 2;
+  return entry.activity ? 0 : 1;
+}
+
+/**
+ * Jellyfin's date wins once it has the title: it says when there was something
+ * to watch, while the arr's only says when the title was requested.
+ */
+function entryAddedAt(entry: LibraryEntry): string {
+  return entry.library?.addedAt ?? entry.requested?.addedAt ?? "";
 }
 
 function entryStatus(entry: LibraryEntry): void {

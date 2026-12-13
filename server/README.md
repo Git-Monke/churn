@@ -409,7 +409,8 @@ local arr catalog) and `/api/activity` (qBittorrent):
 - **Requested** means the title is in the arr catalog but not Jellyfin/qBittorrent;
 - **Scanning** is a non-playable transition while the arr has imported files and
   Jellyfin has not indexed them;
-- active downloads sort before available titles;
+- active downloads sort first, then the most recently added titles; a new episode
+  moves its show up, and a title not in Jellyfin yet uses its Sonarr/Radarr date;
 - qBittorrent failures only show a download notice; arr failures only affect
   release search/request actions.
 

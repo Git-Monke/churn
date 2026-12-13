@@ -1612,6 +1612,12 @@
           "officialRating": {
             "type": "string"
           },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "runtimeMinutes": {
             "type": "number"
           },
@@ -1626,6 +1632,11 @@
           },
           "imdbId": {
             "type": "string"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When Jellyfin added the title or, for a series, its newest episode if that is later."
           },
           "addedBy": {
             "$ref": "#/components/schemas/MediaAddedBy"
@@ -1828,6 +1839,11 @@
           },
           "imdbId": {
             "type": "string"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the title was added to Sonarr/Radarr."
           },
           "addedBy": {
             "$ref": "#/components/schemas/MediaAddedBy"

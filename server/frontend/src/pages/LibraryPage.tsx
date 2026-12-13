@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRightLeftIcon,
@@ -37,6 +37,7 @@ import { useAuth } from "@/features/auth/AuthProvider";
 import { ContinueWatching } from "@/features/library/ContinueWatching";
 import { LibraryGrid, LibraryGridSkeleton } from "@/features/library/LibraryGrid";
 import { OnTheWay } from "@/features/library/OnTheWay";
+import { filterByGenres, genreColor, libraryGenres } from "@/features/library/library-genres";
 import { searchLibraryEntries } from "@/features/library/library-search";
 import { LibraryStateNotice } from "@/features/library/LibraryStateNotice";
 import { mergeLibraryEntries, type LibraryEntryStatus } from "@/features/library/library-entries";
@@ -52,6 +53,7 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [addedByMe, setAddedByMe] = useState(false);
+  const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [dismissedRepicks, setDismissedRepicks] = useState<number[]>([]);
   const [scanActive, setScanActive] = useState(false);
   const [activityActive, setActivityActive] = useState(false);
@@ -117,12 +119,22 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
         : searched,
     [currentUserId, mineActive, searched],
   );
+  const genres = useMemo(() => libraryGenres(browseable), [browseable]);
+  // Ignore a selection whose last title has left the library: its chip is gone.
+  const activeGenres = useMemo(
+    () => genres.filter((genre) => selectedGenres.includes(genre)),
+    [genres, selectedGenres],
+  );
+  const inGenre = useMemo(
+    () => filterByGenres(scoped, activeGenres),
+    [activeGenres, scoped],
+  );
   const filtered = useMemo(
     () =>
       filter === "all"
-        ? scoped
-        : scoped.filter((entry) => entry.type === filter),
-    [filter, scoped],
+        ? inGenre
+        : inGenre.filter((entry) => entry.type === filter),
+    [filter, inGenre],
   );
   const searching = query.trim().length > 0;
   const loading =
@@ -280,6 +292,36 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
           </div>
         </div>
 
+        {genres.length > 0 ? (
+          <div role="group" aria-label="Filter by genre" className="flex flex-wrap gap-2">
+            {genres.map((genre) => {
+              const active = activeGenres.includes(genre);
+              return (
+                <Toggle
+                  key={genre}
+                  variant="outline"
+                  size="sm"
+                  pressed={active}
+                  onPressedChange={(pressed) =>
+                    setSelectedGenres((current) =>
+                      pressed
+                        ? [...current, genre]
+                        : current.filter((selected) => selected !== genre),
+                    )
+                  }
+                  style={{ "--genre-color": genreColor(genre) } as CSSProperties}
+                  className={cn(
+                    "rounded-full border-[color:var(--genre-color)]/50 text-muted-foreground data-[state=on]:bg-[color:var(--genre-color)]/15",
+                    active && "border-[color:var(--genre-color)] text-foreground",
+                  )}
+                >
+                  {genre}
+                </Toggle>
+              );
+            })}
+          </div>
+        ) : null}
+
         {loading ? <LibraryGridSkeleton /> : null}
 
         {!loading && filtered.length > 0 ? (
@@ -290,8 +332,10 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
           <NoMatches
             query={searching ? query.trim() : undefined}
             mine={mineActive}
+            genres={activeGenres}
             filter={filter}
             onClearSearch={() => setQuery("")}
+            onClearGenres={() => setSelectedGenres([])}
             onShowEveryone={() => setAddedByMe(false)}
           />
         ) : null}
@@ -394,17 +438,22 @@ function Alerts({
 function NoMatches({
   query,
   mine,
+  genres,
   filter,
   onClearSearch,
+  onClearGenres,
   onShowEveryone,
 }: {
   query?: string;
   mine: boolean;
+  genres: string[];
   filter: Filter;
   onClearSearch: () => void;
+  onClearGenres: () => void;
   onShowEveryone: () => void;
 }) {
   const typeLabel = filter === "Movie" ? "movies" : filter === "Series" ? "shows" : "titles";
+  const genre = genres.length > 1 ? "the selected genres" : genres[0];
   return (
     <Empty>
       <EmptyHeader>
@@ -412,11 +461,17 @@ function NoMatches({
           <FilmIcon />
         </EmptyMedia>
         <EmptyTitle>
-          {query ? `No matches for “${query}”` : mine ? "Nothing added by you" : "Nothing here yet"}
+          {query
+            ? `No matches for “${query}”`
+            : genre
+              ? `No ${typeLabel} in ${genre}`
+              : mine
+                ? "Nothing added by you"
+                : "Nothing here yet"}
         </EmptyTitle>
         <EmptyDescription>
           {query
-            ? `No ${typeLabel} match your search${mine ? " in your additions" : ""}.`
+            ? `No ${typeLabel}${genre ? ` in ${genre}` : ""} match your search${mine ? " in your additions" : ""}.`
             : mine
               ? "Nothing in this view was added by you."
               : `No ${typeLabel} match this view.`}
@@ -426,6 +481,12 @@ function NoMatches({
         <EmptyContent>
           <Button variant="outline" size="sm" onClick={onClearSearch}>
             Clear search
+          </Button>
+        </EmptyContent>
+      ) : genre ? (
+        <EmptyContent>
+          <Button variant="outline" size="sm" onClick={onClearGenres}>
+            Show all genres
           </Button>
         </EmptyContent>
       ) : mine ? (

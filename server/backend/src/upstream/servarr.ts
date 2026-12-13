@@ -76,6 +76,8 @@ export interface ServarrMovieStatistics {
 
 export interface ServarrLookupBase {
   id?: number;
+  /** When the title was added to the arr; year 0001 on lookup results. */
+  added?: string;
   title?: string;
   year?: number;
   overview?: string;

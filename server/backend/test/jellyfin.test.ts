@@ -17,6 +17,7 @@ describe("Jellyfin item mapping", () => {
         RunTimeTicks: 7_200_000_000,
         CommunityRating: 8.2,
         OfficialRating: "PG-13",
+        Genres: ["Drama", "Science Fiction"],
         Overview: "A film.",
         ImageTags: { Primary: "tag-1" },
       }),
@@ -28,6 +29,7 @@ describe("Jellyfin item mapping", () => {
       overview: "A film.",
       rating: 8.2,
       officialRating: "PG-13",
+      genres: ["Drama", "Science Fiction"],
       runtimeMinutes: 12,
       imageUrl: "/api/library/images/abc123?tag=tag-1",
     });
@@ -36,6 +38,17 @@ describe("Jellyfin item mapping", () => {
   it("omits the image URL when there is no primary image", () => {
     const item = mapJellyfinItem({ Id: "x", Name: "Show", Type: "Series" });
     expect(item?.imageUrl).toBeUndefined();
+  });
+
+  it("dates a series by its newest episode and ignores .NET's empty date", () => {
+    const series = { Id: "x", Name: "Show", Type: "Series", DateCreated: "2026-01-01T00:00:00.0000000Z" };
+    expect(
+      mapJellyfinItem({ ...series, DateLastMediaAdded: "2026-02-01T00:00:00.0000000Z" })?.addedAt,
+    ).toBe("2026-02-01T00:00:00.000Z");
+    expect(
+      mapJellyfinItem({ ...series, DateLastMediaAdded: "0001-01-01T00:00:00.0000000Z" })?.addedAt,
+    ).toBe("2026-01-01T00:00:00.000Z");
+    expect(mapJellyfinItem({ Id: "x", Name: "Show", Type: "Series" })?.addedAt).toBeUndefined();
   });
 
   it("drops unsupported or incomplete items", () => {

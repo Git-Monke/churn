@@ -683,6 +683,8 @@ describe("library", () => {
               Name: "Example Movie",
               Type: "Movie",
               ProductionYear: 2020,
+              Genres: ["Drama", "Thriller"],
+              DateCreated: "2026-01-02T03:04:05.0000000Z",
               ProviderIds: { Tmdb: "12345", Tvdb: "6789", Imdb: "tt12345" },
               ImageTags: { Primary: "poster-tag" },
             },
@@ -707,6 +709,8 @@ describe("library", () => {
       year: 2020,
       tmdbId: 12345,
       tvdbId: 6789,
+      genres: ["Drama", "Thriller"],
+      addedAt: "2026-01-02T03:04:05.000Z",
       imdbId: "tt12345",
       imageUrl: "/api/library/images/movie-1?tag=poster-tag",
     });

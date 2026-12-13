@@ -309,7 +309,8 @@ arr catalog) and `/api/activity` (qBittorrent):
   qBittorrent yet;
 - **Scanning** is only a transitional, non-playable state while the arr has
   imported files and Jellyfin has not indexed them yet;
-- active downloads sort before available titles;
+- active downloads sort first, then the most recently added titles; a new episode
+  moves its show up, and a title not in Jellyfin yet uses its Sonarr/Radarr date;
 - qBittorrent failures show a download notice without hiding Jellyfin, and arr
   failures only affect release search/request actions.
 
@@ -343,6 +344,13 @@ and any word can instead hit the year, network, content rating, score or
 overview, so `2021`, `hbo` or `spiders` work. Title hits are listed before
 metadata-only hits, the type tabs and their counts follow the search, and
 Escape or the clear button resets it.
+
+A row of **genre chips** under the Library heading lists every genre Jellyfin
+reports for the titles in the library. Each chip toggles on and off; with several
+on, the grid shows titles in any of them. The chips compose with the search, the
+type tabs and **Added by me**. Shows that Jellyfin has not indexed yet have no
+genre, so they are hidden while a chip is on. Each chip's color is derived from
+the genre's name, so it stays the same across restarts and devices.
 
 **Added by me** is a separate toolbar toggle that composes with the search and
 the type tabs. Requesting a title records the signed-in Jellyfin user as its

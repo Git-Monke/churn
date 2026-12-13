@@ -1522,11 +1522,17 @@ export interface components {
             overview?: string;
             rating?: number;
             officialRating?: string;
+            genres?: string[];
             runtimeMinutes?: number;
             imageUrl?: string;
             tmdbId?: number;
             tvdbId?: number;
             imdbId?: string;
+            /**
+             * Format: date-time
+             * @description When Jellyfin added the title or, for a series, its newest episode if that is later.
+             */
+            addedAt?: string;
             addedBy?: components["schemas"]["MediaAddedBy"];
         };
         /** @description The signed-in person's library. Upstream problems are reported in `state`, not as an error. */
@@ -1587,6 +1593,11 @@ export interface components {
             tmdbId?: number;
             tvdbId?: number;
             imdbId?: string;
+            /**
+             * Format: date-time
+             * @description When the title was added to Sonarr/Radarr.
+             */
+            addedAt?: string;
             addedBy?: components["schemas"]["MediaAddedBy"];
             /** @description Arr import hint: the arr has a file, but only Jellyfin can say whether the title is playable. Used for scan-state and release-prefetch decisions, never for the Available badge or play links. */
             available: boolean;

@@ -1,3 +1,4 @@
+import { latestAddedAt } from "../added-at.js";
 import type { ServiceConfig } from "../config.js";
 import { UpstreamError } from "../errors.js";
 import { fetchJson, fetchWithTimeout, upstreamResponseError } from "../http.js";
@@ -40,10 +41,13 @@ export interface JellyfinItem {
   RunTimeTicks?: number;
   CommunityRating?: number;
   OfficialRating?: string;
+  Genres?: string[];
   Overview?: string;
   PremiereDate?: string;
   /** When Jellyfin added the file; only returned when the query asks for it. */
   DateCreated?: string;
+  /** When a series last gained an episode; only returned when asked for. */
+  DateLastMediaAdded?: string;
   ParentIndexNumber?: number;
   IndexNumber?: number;
   SeriesName?: string;
@@ -168,7 +172,8 @@ const LIBRARY_QUERY = new URLSearchParams({
   IncludeItemTypes: "Movie,Series",
   SortBy: "SortName",
   SortOrder: "Ascending",
-  Fields: "ProductionYear,RunTimeTicks,CommunityRating,OfficialRating,Genres,Overview,ProviderIds",
+  Fields:
+    "ProductionYear,RunTimeTicks,CommunityRating,OfficialRating,Genres,Overview,ProviderIds,DateCreated,DateLastMediaAdded",
   ImageTypeLimit: "1",
   EnableImageTypes: "Primary",
 });
@@ -760,6 +765,7 @@ export function mapJellyfinItem(item: JellyfinItem): LibraryItem | null {
     overview: item.Overview,
     rating: item.CommunityRating,
     officialRating: item.OfficialRating,
+    genres: item.Genres,
     runtimeMinutes:
       item.RunTimeTicks === undefined ? undefined : Math.round(item.RunTimeTicks / 600_000_000),
     imageUrl: tag
@@ -768,6 +774,7 @@ export function mapJellyfinItem(item: JellyfinItem): LibraryItem | null {
     tmdbId: providerNumber(item, "tmdb"),
     tvdbId: providerNumber(item, "tvdb"),
     imdbId: providerString(item, "imdb"),
+    addedAt: latestAddedAt(item.DateCreated, item.DateLastMediaAdded),
   };
 }
 
