@@ -252,6 +252,62 @@ churn, and to verify the VPN afterwards with `churn verify-vpn`.
 churn show --json
 ```
 
+## Use churn from the terminal (or let an agent)
+
+`churn-cli` is a separate, unprivileged client for a running churn server. Install
+it on any Linux or macOS machine — your laptop, not just the server — and you
+(or an AI agent acting for you) can do everything the dashboard does for
+getting media: browse the library, check your disk space, search, request,
+compare download options and start a download.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Git-Monke/churn/main/install-cli.sh | sh
+churn-cli set-server http://media.local:8080   # once; checks /api/health
+churn-cli login jacob                          # prompts for the password; caches a session
+churn-cli search "the matrix" --limit 3        # tmdb:603 ... (--year 1999 to narrow)
+churn-cli request movie 603                    # prints the Radarr id
+churn-cli releases movie 42 --wait             # download options, grouped by quality
+churn-cli releases movie 42 --quality 1080p --no-cam --max-size 15GB --limit 5
+churn-cli grab movie 42 <releaseId>
+churn-cli progress movie 42
+churn-cli space                                # your share of the disk
+```
+
+Every command takes `--json`. Errors are actionable and have stable exit codes:
+no server configured exits 3 and says to run `churn-cli set-server`, an
+unreachable server exits 4, and a missing or expired session exits 5 with
+`The server responded, but you are logged out … Run: churn-cli login <user>`.
+Destructive commands (`cancel`, `delete`, admin changes) do nothing without
+`--yes`. Sessions are the same ones the dashboard uses, so they expire after
+the same period of inactivity (`CHURN_SESSION_TTL_MS`, 12 hours by default).
+The config lives in `~/.config/churn-cli/config.json`
+(`~/Library/Application Support/churn-cli/` on macOS, or `CHURN_CLI_CONFIG`),
+mode 600; it holds the session cookie, never the password.
+
+For an agent, point it at the brief:
+
+```bash
+churn-cli agent-brief                # markdown; --format json for structured
+```
+
+Every release carries its `source` (`bluray`, `remux`, `webdl`, `webrip`,
+`tv`, `dvd`, or a pre-release `cam`/`telesync`/`telecine`/`screener`/`workprint`)
+and `cam: true` for recordings made in a cinema; cams sort last in their
+quality tier, in the dashboard too, and are never chosen automatically while a
+proper rip exists. `releases` can narrow the list with `--quality`, `--source`,
+`--no-cam`, `--max-size`, `--min-seeders` and `--limit` (per quality), and
+reports how many it hid in `filters.hidden`.
+
+It explains how to sign in (password on stdin, never echoed), the
+search → request → releases → grab workflow (narrow first with `--limit`,
+widen only when needed), and how to pick a release: the first of the chosen
+quality, never a cam or screener unless asked, 1080p before 720p and 4K, direct
+play over transcoding, healthy seeders, no oversized files (over 15 GB per movie, 4 GB
+per episode or 40 GB per season pack) without the user's OK, and never more
+than the space left. The command list in the brief is generated from the
+binary, so it cannot describe a command that doesn't exist. `churn-cli help`
+lists every command.
+
 ## Service URLs
 
 `churn show` prints the exact URL for every installed service, using the host
@@ -713,7 +769,7 @@ same host.
 ## Development
 
 ```bash
-cargo test
+cargo test --workspace     # installer (churn) and client (cli/, churn-cli)
 ```
 
 ### Releasing
@@ -730,7 +786,8 @@ scripts/release.sh 0.2.0           # exact version
 scripts/release.sh --dry-run       # show the plan without changing anything
 ```
 
-That updates `Cargo.toml` and `Cargo.lock`, commits `Release vX.Y.Z`, creates
+That updates `Cargo.toml`, `cli/Cargo.toml` and `Cargo.lock` (churn-cli ships
+from the same tag, for Linux and macOS), commits `Release vX.Y.Z`, creates
 the annotated tag and pushes the branch and tag. Before it touches the
 version it runs the VPN release gate (see below); if that fails, nothing is
 tagged or pushed. If the newest tag is
@@ -742,7 +799,7 @@ script itself before using it. The published assets are what `install.sh` and
 check the files without releasing:
 
 ```bash
-scripts/check-version.sh          # Cargo.toml <-> Cargo.lock
+scripts/check-version.sh          # Cargo.toml <-> cli/Cargo.toml <-> Cargo.lock
 scripts/check-version.sh v0.1.4   # ...and the tag
 ```
 

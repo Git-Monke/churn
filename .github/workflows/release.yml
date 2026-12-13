@@ -58,24 +58,67 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
-      - name: Build static binary
-        run: cross build --locked --release --target ${{ matrix.target }}
+      - name: Build static binaries
+        run: cross build --locked --release --target ${{ matrix.target }} -p churn -p churn-cli
 
       - name: Package and checksum
         run: |
           mkdir -p dist
-          asset="churn-${{ matrix.target }}"
-          cp "target/${{ matrix.target }}/release/churn" "dist/$asset"
-          (cd dist && sha256sum "$asset" > "$asset.sha256")
+          for bin in churn churn-cli; do
+            asset="$bin-${{ matrix.target }}"
+            cp "target/${{ matrix.target }}/release/$bin" "dist/$asset"
+            (cd dist && sha256sum "$asset" > "$asset.sha256")
+          done
 
       - uses: actions/upload-artifact@v4
         with:
           name: churn-${{ matrix.target }}
           path: dist/*
 
+  # churn-cli is the client people install on their own machines, so it also
+  # ships for macOS. The installer (`churn`) stays Linux-only.
+  cli-macos:
+    name: churn-cli (${{ matrix.target }})
+    needs: vpn-gate
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - aarch64-apple-darwin
+          - x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check release tag matches the Cargo version
+        run: scripts/check-version.sh "$GITHUB_REF_NAME"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --locked --release --target ${{ matrix.target }} -p churn-cli
+
+      - name: Package and checksum
+        run: |
+          mkdir -p dist
+          asset="churn-cli-${{ matrix.target }}"
+          cp "target/${{ matrix.target }}/release/churn-cli" "dist/$asset"
+          (cd dist && shasum -a 256 "$asset" > "$asset.sha256")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: churn-cli-${{ matrix.target }}
+          path: dist/*
+
   publish:
     name: Publish release
-    needs: [binaries, vpn-gate]
+    needs: [binaries, cli-macos, vpn-gate]
     # `binaries` already depends on `vpn-gate`, but listing both keeps the
     # security precondition visible at the job that actually publishes.
     runs-on: ubuntu-latest

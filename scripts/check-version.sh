@@ -29,6 +29,18 @@ if [ "$cargo_version" != "$lock_version" ]; then
   exit 1
 fi
 
+# churn-cli ships from the same tag, so its crate version moves in lockstep.
+cli_version=$(sed -n 's/^version = "\(.*\)"/\1/p' cli/Cargo.toml | head -n 1)
+cli_lock_version=$(awk '
+  $0 == "name = \"churn-cli\"" { found = 1; next }
+  found && $1 == "version" { gsub(/"/, "", $3); print $3; exit }
+' Cargo.lock)
+if [ "$cli_version" != "$cargo_version" ] || [ "$cli_lock_version" != "$cargo_version" ]; then
+  echo "::error::churn-cli is ${cli_version:-missing} (Cargo.lock ${cli_lock_version:-missing}) but churn is $cargo_version" >&2
+  echo "Keep cli/Cargo.toml in lockstep, or use scripts/release.sh." >&2
+  exit 1
+fi
+
 if [ "${1:-}" != "" ]; then
   tag=$1
   if [ "v$cargo_version" != "$tag" ]; then

@@ -1,0 +1,18 @@
+[package]
+name = "churn-cli"
+# Kept in lockstep with the installer by scripts/release.sh and
+# scripts/check-version.sh.
+version = "0.3.7"
+edition = "2024"
+license = "MIT"
+description = "Drive a churn server from the terminal, or let an agent do it for you"
+
+[[bin]]
+name = "churn-cli"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2.12", default-features = false, features = ["json", "tls"] }

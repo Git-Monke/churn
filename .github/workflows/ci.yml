@@ -30,12 +30,13 @@ jobs:
       # the runner needs a Docker CLI. Ubuntu runners ship one.
       - name: docker compose is available
         run: docker compose version
+      # --workspace/--all cover both the installer and cli/ (churn-cli).
       - name: format
-        run: cargo fmt --check
+        run: cargo fmt --all --check
       - name: clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: tests
-        run: cargo test --locked
+        run: cargo test --locked --workspace
 
   # The VPN gate only judges the torrent stack, so a PR that touches nothing it
   # covers skips both jobs below. `--check-changed` is the same code the release

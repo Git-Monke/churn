@@ -100,3 +100,53 @@ Its instructions are the behaviour the user asked for:
   that conversation is the only confirmation there is.
 - Do not touch ports, do not put secrets in `argv`, do not destroy data to
   recover from a failure, then verify with `churn verify-vpn`.
+
+# Driving a churn server with `churn-cli`
+
+The installer automates *setting up* churn. `churn-cli` automates *using* it:
+it is an unprivileged client (Linux and macOS, installed with `install-cli.sh`)
+that talks to the dashboard API with the same session a browser gets.
+
+```bash
+churn-cli set-server http://media.local:8080
+printf '%s\n' "$PASSWORD" | churn-cli login jacob --password-stdin
+churn-cli search "dune" --movie --year 2021 --limit 5 --json
+churn-cli request movie 438631 --json
+churn-cli releases movie <radarrId> --wait --quality 1080p --no-cam --max-size 15GB --limit 5 --json
+churn-cli grab movie <radarrId> <releaseId> --json
+```
+
+## Errors
+
+| exit | meaning | next step printed |
+|---|---|---|
+| 1 | the server refused (quota, validation, not found) | — |
+| 2 | bad arguments, or a destructive command without `--yes` | the same command with `--yes` |
+| 3 | no server configured | `churn-cli set-server <url>` |
+| 4 | server unreachable or not churn | `churn-cli set-server <url>` |
+| 5 | logged out or session expired | `churn-cli login <user> --password-stdin` |
+| 6 | needs an administrator | — |
+| 7 | too many sign-in attempts | — |
+
+With `--json`, errors are one object on stdout:
+`{"ok":false,"code":"session_expired","exit":5,"message":"…","next":"churn-cli login jacob --password-stdin"}`.
+
+## Narrowing results
+
+`search` takes `--limit <n>` (top n, best match first) and `--year`; the JSON
+adds `matched`, the count before the limit. `releases` takes `--quality
+1080p,720p`, `--source bluray,webdl,webrip` (or `web`, `disc`), `--no-cam`,
+`--max-size 15GB`, `--min-seeders <n>` and `--limit <n>` per quality group, and
+adds `filters: {applied, hidden}`. Every release reports its `source` and
+`cam`; the server sorts cinema recordings last in each quality and never picks
+one automatically while anything else exists.
+
+## `churn-cli agent-brief`
+
+Prints the instructions an agent needs: sign-in rules, the full download
+workflow, how to choose a release (recommended first, 1080p preferred, direct
+play, healthy seeders, size limits unless the user agrees, never beyond the
+remaining disk share), and when to ask the user. The command reference inside
+it is generated from the binary's command table, and a test fails if the
+prose names a command that does not exist. A second test fails if any API path
+the CLI calls is missing from `server/openapi.json`.

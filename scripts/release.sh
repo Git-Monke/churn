@@ -16,7 +16,7 @@
 #   scripts/release.sh --no-push       # commit and tag locally only
 #   scripts/release.sh --dry-run       # show what would happen
 #
-# The release commit contains only Cargo.toml and Cargo.lock. The script
+# The release commit contains only Cargo.toml, cli/Cargo.toml and Cargo.lock. The script
 # refuses to run with any other uncommitted changes, so commit feature work
 # before releasing.
 #
@@ -198,13 +198,15 @@ if [ "$dry_run" -eq 1 ]; then
   exit 0
 fi
 
-# Only change the package version at the top of Cargo.toml.
+# Only change the package version at the top of Cargo.toml (and of
+# cli/Cargo.toml: churn-cli is released from the same tag).
 sed -i -E '0,/^version = "[^"]+"/s//version = "'"$target"'"/' Cargo.toml
+sed -i -E '0,/^version = "[^"]+"/s//version = "'"$target"'"/' cli/Cargo.toml
 
 # Update only the churn package entry in Cargo.lock. Running plain `cargo
 # check` here could silently update unrelated locked dependencies.
 awk -v version="$target" '
-  $0 == "name = \"churn\"" { in_churn = 1; print; next }
+  $0 == "name = \"churn\"" || $0 == "name = \"churn-cli\"" { in_churn = 1; print; next }
   in_churn && $1 == "version" {
     sub(/version = "[^"]*"/, "version = \"" version "\"")
     in_churn = 0
@@ -216,7 +218,7 @@ mv Cargo.lock.tmp Cargo.lock
 scripts/check-version.sh "$tag"
 cargo check --locked --quiet
 
-git add Cargo.toml Cargo.lock
+git add Cargo.toml cli/Cargo.toml Cargo.lock
 if git diff --cached --quiet; then
   echo "Cargo.toml and Cargo.lock already had $target; tagging HEAD"
 else
