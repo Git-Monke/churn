@@ -218,8 +218,9 @@ function parseSearchQuery(value: unknown): string {
     throw new ApiError(400, "invalid_query", "Search query is required");
   }
   const query = value.trim();
-  if (query.length < 2) {
-    throw new ApiError(400, "invalid_query", "Search query must be at least 2 characters");
+  // One character is enough: "9" and "M" are real titles.
+  if (query.length === 0) {
+    throw new ApiError(400, "invalid_query", "Search query is required");
   }
   if (query.length > 120) {
     throw new ApiError(400, "invalid_query", "Search query must be 120 characters or fewer");

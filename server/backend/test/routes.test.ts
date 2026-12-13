@@ -2224,9 +2224,23 @@ describe("search", () => {
     await app.close();
   });
 
+  it("searches for a one-character title", async () => {
+    installFetch((url) => {
+      if (url.includes("/movie/lookup?term=9")) {
+        return jsonResponse([{ title: "9", year: 2009, tmdbId: 12244 }]);
+      }
+      return jsonResponse([]);
+    });
+    const app = await buildAuthedServer(makeConfig());
+    const response = await app.inject({ method: "GET", url: "/api/search?q=9" });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().results).toMatchObject([{ key: "movie:12244", title: "9" }]);
+    await app.close();
+  });
+
   it("validates the query", async () => {
     const app = await buildAuthedServer(makeConfig());
-    expect((await app.inject({ method: "GET", url: "/api/search?q=a" })).statusCode).toBe(400);
+    expect((await app.inject({ method: "GET", url: "/api/search?q=%20" })).statusCode).toBe(400);
     expect((await app.inject({ method: "GET", url: "/api/search" })).statusCode).toBe(400);
     expect(
       (await app.inject({ method: "GET", url: `/api/search?q=${"x".repeat(121)}` })).statusCode,

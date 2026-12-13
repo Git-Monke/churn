@@ -43,7 +43,7 @@ export function SearchSection() {
   const [showNiche, setShowNiche] = useState(false);
   const debounced = useDebouncedValue(query, 350);
   const term = debounced.trim();
-  const searchEnabled = term.length >= 2;
+  const searchEnabled = term.length > 0;
   const queryClient = useQueryClient();
   const [requestErrors, setRequestErrors] = useState<Record<string, string>>({});
   const [requestLinks, setRequestLinks] = useState(() =>
