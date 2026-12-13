@@ -3046,6 +3046,8 @@ export interface operations {
         parameters: {
             query?: {
                 quality?: "max" | "high" | "medium" | "low";
+                /** @description Comma-separated formats this player can decode beyond the common ones: `mp4-hvc1-main`, `mp4-hvc1-main10`, `mp4-hev1-main`, `mp4-hev1-main10`, `mkv-h264`, `mkv-hevc-main`, `mkv-hevc-main10`. Matching files are streamed as they are instead of converted. Unknown names are ignored. */
+                direct?: string;
             };
             header?: never;
             path: {

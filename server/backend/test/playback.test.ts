@@ -156,6 +156,49 @@ describe("browser direct play compatibility", () => {
     ).toBe(false);
   });
 
+  const source = (
+    Container: string,
+    video: Record<string, string>,
+    ...audio: string[]
+  ) => ({
+    Id: "source-1",
+    Container,
+    SupportsDirectPlay: true,
+    MediaStreams: [
+      { Type: "Video", ...video },
+      ...audio.map((Codec) => ({ Type: "Audio", Codec })),
+    ],
+  });
+  const hevc10 = { Codec: "hevc", Profile: "Main 10" };
+
+  it.each([
+    ["mp4-hvc1-main", source("mp4", { Codec: "hevc", Profile: "Main", CodecTag: "hvc1" }, "aac")],
+    ["mp4-hev1-main10", source("mov,mp4,m4a", { ...hevc10, CodecTag: "hev1" }, "aac")],
+    ["mkv-hevc-main10", source("mkv", hevc10, "aac")],
+    ["mkv-h264", source("mkv", { Codec: "h264", Profile: "High" }, "aac")],
+  ])("direct-plays %s only when the browser reports it", (format, file) => {
+    expect(canBrowserDirectPlay(file)).toBe(false);
+    expect(canBrowserDirectPlay(file, new Set(["something-else"]))).toBe(false);
+    expect(canBrowserDirectPlay(file, new Set([format]))).toBe(true);
+  });
+
+  it.each([
+    ["AC3 audio", source("mkv", hevc10, "ac3")],
+    ["one unsupported audio track", source("mkv", hevc10, "aac", "eac3")],
+    ["DTS audio", source("mkv", { Codec: "h264", Profile: "High" }, "dts")],
+    ["10-bit H.264", source("mkv", { Codec: "h264", Profile: "High 10" }, "aac")],
+    ["an unknown HEVC profile", source("mkv", { Codec: "hevc", Profile: "Rext" }, "aac")],
+    ["an unknown MP4 tag", source("mp4", hevc10, "aac")],
+    ["Dolby Vision only", source("mkv", { ...hevc10, VideoRangeType: "DOVI" }, "aac")],
+    ["another container", source("avi", hevc10, "aac")],
+  ])("converts %s whatever the browser reports", (_name, file) => {
+    const everything = new Set([
+      "mp4-hvc1-main", "mp4-hvc1-main10", "mp4-hev1-main", "mp4-hev1-main10",
+      "mkv-h264", "mkv-hevc-main", "mkv-hevc-main10",
+    ]);
+    expect(canBrowserDirectPlay(file, everything)).toBe(false);
+  });
+
   it("accepts MP4 with H.264 and AAC", () => {
     expect(
       canBrowserDirectPlay({

@@ -487,12 +487,16 @@ dashboard origin. Playback is codec-aware:
   fetches Jellyfin's `static=true` stream with the user's access token in an
   `X-Emby-Token` header, and forwards the bytes, status and `Range` handling.
   No Jellyfin address or token reaches the browser.
+- HEVC in MP4, and H.264 or HEVC in MKV, stream the same way when the browser
+  reports support in the `direct` query parameter and the audio is one browsers
+  decode. If such a file fails or shows no picture, the player switches to the
+  converted stream at the same position.
 - Other sources (for example HEVC video with AC3 audio in an MKV) use a
   same-origin `/api/playback/items/:itemId/hls.m3u8` URL. The backend requests
   Jellyfin's HLS manifest with explicit H.264/AAC transcode parameters based on
   the source resolution and bitrate and rewrites every playlist URI to
   `/api/playback/items/:itemId/jellyfin/...`. The frontend plays it with
-  `hls.js`, with native HLS as a fallback; child playlists and segments are
+  `hls.js`, with native HLS only where `MediaSource` is missing (iPhone); child playlists and segments are
   proxied byte-for-byte by that same asset route.
 - The upstream transfer is aborted when the browser seeks away or closes the
   tab, so a paused or abandoned stream does not keep pulling from Jellyfin.

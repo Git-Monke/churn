@@ -6,6 +6,8 @@ import type {
 } from "@simplewebauthn/browser";
 import createClient from "openapi-fetch";
 
+import { directFormatsParam } from "@/lib/playback-support";
+
 import type { components, paths } from "./generated/openapi";
 import type {
   CreateRequestInput,
@@ -305,7 +307,13 @@ export const grabShowRelease = (source: "sonarr", id: string, input: GrabShowRel
 export const fetchPlayback = (itemId: string, quality?: PlaybackQuality) =>
   unwrap(
     api.GET("/playback/items/{itemId}", {
-      params: { path: { itemId }, query: { quality: quality === "max" ? undefined : quality } },
+      params: {
+        path: { itemId },
+        query:
+          quality === undefined || quality === "max"
+            ? { direct: directFormatsParam(itemId) }
+            : { quality },
+      },
     }),
   );
 

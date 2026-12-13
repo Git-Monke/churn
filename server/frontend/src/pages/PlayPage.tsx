@@ -49,6 +49,7 @@ import {
   writePlaybackQuality,
 } from "@/lib/playback-preferences";
 import { isInsideSegment } from "@/lib/playback-segments";
+import { disableDirectFormats, shouldUseNativeHls } from "@/lib/playback-support";
 
 // One report per second keeps Jellyfin's resume point within a second of the
 // playhead, so a killed tab or crashed browser does not lose the last minutes
@@ -112,6 +113,8 @@ export function PlayPage({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
+  // Direct stream already being replaced; one failure can fire several events.
+  const directFallbackRef = useRef<string | null>(null);
   const itemRef = useRef<PlaybackItem | undefined>(undefined);
   const positionRef = useRef(0);
   const startedRef = useRef(false);
@@ -556,7 +559,7 @@ export function PlayPage({
       qualitySwitchRef.current = null;
     }
 
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    if (shouldUseNativeHls((type) => video.canPlayType(type), "MediaSource" in window)) {
       video.src = item.streamUrl;
       let disposed = false;
       const seekAndPlay = () => {
@@ -718,6 +721,12 @@ export function PlayPage({
   function handleLoadedMetadata() {
     const video = videoRef.current;
     if (!video) {
+      return;
+    }
+    // A browser that cannot decode the video track of a direct stream may play
+    // its audio over a black frame without ever firing `error`.
+    if (item?.playbackMethod === "direct" && video.videoWidth === 0) {
+      void fallBackFromDirectPlay(item);
       return;
     }
     const pendingSwitch = qualitySwitchRef.current;
@@ -1065,7 +1074,75 @@ export function PlayPage({
       recoverStream();
       return;
     }
+    if (current) {
+      void fallBackFromDirectPlay(current);
+      return;
+    }
     setMediaIssue("codec");
+  }
+
+  /**
+   * The browser claimed support for a direct stream it could not play. Ask once
+   * more without the optional formats, which normally returns a transcode, and
+   * continue from the same position.
+   */
+  async function fallBackFromDirectPlay(failed: PlaybackItem) {
+    if (directFallbackRef.current === failed.streamUrl) {
+      return;
+    }
+    directFallbackRef.current = failed.streamUrl;
+    if (!disableDirectFormats(failed.id)) {
+      videoRef.current?.pause();
+      setSwitchingQuality(false);
+      setMediaIssue("codec");
+      return;
+    }
+    const video = videoRef.current;
+    const pending = qualitySwitchRef.current;
+    qualitySwitchRef.current = null;
+    // Before the first load is applied the playhead is still at 0, not at the
+    // resume point.
+    const ticks =
+      pending?.ticks ??
+      (resumeAppliedRef.current
+        ? currentTicks()
+        : Math.round(
+            resumeStartSeconds(failed, {
+              restart: startAtBeginningRef.current,
+              durationSec:
+                failed.runtimeTicks !== undefined
+                  ? failed.runtimeTicks / TICKS_PER_SECOND
+                  : undefined,
+            }) * TICKS_PER_SECOND,
+          ));
+    const paused =
+      pending?.paused ?? (resumeAppliedRef.current ? (video?.paused ?? false) : false);
+    const superseded = () =>
+      itemRef.current?.streamUrl !== failed.streamUrl || qualitySwitchRef.current !== null;
+    video?.pause();
+    setSwitchingQuality(true);
+    try {
+      const response = await fetchPlayback(failed.id, quality);
+      if (superseded()) {
+        return;
+      }
+      if (response.state !== "ok" || !response.item) {
+        throw new Error(response.detail ?? "Could not prepare this stream");
+      }
+      positionRef.current = ticks;
+      qualitySwitchRef.current = {
+        quality: response.item.quality,
+        ticks,
+        paused,
+        previous: failed,
+      };
+      queryClient.setQueryData(["playback", failed.id, quality], response);
+    } catch {
+      if (!superseded()) {
+        setSwitchingQuality(false);
+        setMediaIssue("codec");
+      }
+    }
   }
 
   function handleEnded() {

@@ -502,13 +502,19 @@ Playback is codec-aware and fully proxied, so the browser only talks to the
 dashboard origin. Browser-compatible sources use a same-origin
 `/api/playback/items/:itemId/stream` URL; the backend validates the session,
 fetches Jellyfin's `static=true` stream with the user's token in a header and
-streams the bytes back, preserving status and `Range` handling. Sources the
-browser cannot decode (for example HEVC/AC3 in an MKV) use
+streams the bytes back, preserving status and `Range` handling. MP4 and WebM
+with common codecs always qualify. HEVC in MP4, and H.264 or HEVC in MKV, qualify
+when the browser lists the format in the `direct` query parameter of
+`GET /api/playback/items/:itemId`; the audio must be one browsers decode. If such
+a file then fails or shows no picture, the player asks again without `direct` and
+continues from the same position. Sources the browser cannot decode (for example
+HEVC/AC3 in an MKV) use
 `/api/playback/items/:itemId/hls.m3u8`, which requests a Jellyfin HLS transcode
 with H.264 video and AAC stereo audio at the source resolution and rewrites
 every playlist URI to `/api/playback/items/:itemId/jellyfin/...`; child
 playlists and segments are proxied by that route. The frontend plays HLS with
-`hls.js` and falls back to native HLS when available.
+`hls.js`, which buffers minutes ahead, and uses native HLS only where
+`MediaSource` is missing (iPhone).
 
 The player has a **Quality** picker for slow connections.
 `GET /api/playback/items/:itemId?quality=` accepts `max` (default), `high`

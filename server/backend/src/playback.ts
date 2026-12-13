@@ -9,6 +9,7 @@ import type {
 import type {
   JellyfinItem,
   JellyfinMediaSource,
+  JellyfinMediaStream,
   PlaybackInfoResponse,
   PlaybackProgressInfo,
   PlaybackStartInfo,
@@ -283,14 +284,53 @@ export function pickNextEpisode(
   );
 }
 
+const MATROSKA_CONTAINERS = new Set(["mkv", "matroska"]);
+const MP4_CONTAINERS = new Set(["mp4", "m4v", "mov"]);
+const HEVC_PROFILES: Record<string, string> = { main: "main", "main 10": "main10" };
+/** 8-bit 4:2:0 profiles. Browsers do not decode High 10 and above. */
+const MKV_H264_PROFILES = new Set(["constrained baseline", "baseline", "main", "high"]);
+
+/**
+ * Name of the optional format a video stream needs the browser to support, as
+ * sent in the `direct` query parameter. Undefined when no browser is expected
+ * to play it. Keep the names in step with `playback-support.ts` in the frontend.
+ */
+function directPlayFormat(
+  containers: string[],
+  stream: JellyfinMediaStream,
+): string | undefined {
+  const codec = stream.Codec?.toLowerCase();
+  const profile = stream.Profile?.toLowerCase() ?? "";
+  const matroska = containers.some((container) => MATROSKA_CONTAINERS.has(container));
+  if (codec === "h264") {
+    return matroska && MKV_H264_PROFILES.has(profile) ? "mkv-h264" : undefined;
+  }
+  const hevcProfile = HEVC_PROFILES[profile];
+  if (codec !== "hevc" || !hevcProfile || stream.VideoRangeType === "DOVI") {
+    return undefined;
+  }
+  if (matroska) {
+    return `mkv-hevc-${hevcProfile}`;
+  }
+  const tag = stream.CodecTag?.toLowerCase();
+  return containers.some((container) => MP4_CONTAINERS.has(container)) &&
+    (tag === "hvc1" || tag === "hev1")
+    ? `mp4-${tag}-${hevcProfile}`
+    : undefined;
+}
+
 /**
  * Jellyfin's direct-play flag only means the server can serve the original
  * file. It does not mean a browser can decode it (for example HEVC video with
  * AC3 audio inside an MKV). Only use direct play for containers/codecs that
- * browsers reliably support.
+ * browsers reliably support, plus the optional `formats` this browser reported.
+ *
+ * Audio is always checked here: browsers play a file with an unsupported audio
+ * track silently, without an error the player could react to.
  */
 export function canBrowserDirectPlay(
   source: JellyfinMediaSource | undefined,
+  formats: ReadonlySet<string> = new Set(),
 ): boolean {
   if (!source || source.SupportsDirectPlay !== true) {
     return false;
@@ -300,17 +340,14 @@ export function canBrowserDirectPlay(
     .split(",")
     .map((part) => part.trim().toLowerCase())
     .filter(Boolean);
-  if (
-    containers.length > 0 &&
-    !containers.some((container) => DIRECT_CONTAINERS.has(container))
-  ) {
-    return false;
-  }
+  const commonContainer =
+    containers.length === 0 ||
+    containers.some((container) => DIRECT_CONTAINERS.has(container));
 
   const streams = source.MediaStreams ?? [];
   if (streams.length === 0) {
     // Older Jellyfin responses may omit streams; trust SupportsDirectPlay.
-    return true;
+    return commonContainer;
   }
 
   const video = streams.filter((stream) => stream.Type === "Video");
@@ -320,11 +357,17 @@ export function canBrowserDirectPlay(
   }
 
   return (
-    video.every(
-      (stream) =>
+    video.every((stream) => {
+      if (
+        commonContainer &&
         stream.Codec !== undefined &&
-        DIRECT_VIDEO_CODECS.has(stream.Codec.toLowerCase()),
-    ) &&
+        DIRECT_VIDEO_CODECS.has(stream.Codec.toLowerCase())
+      ) {
+        return true;
+      }
+      const format = directPlayFormat(containers, stream);
+      return format !== undefined && formats.has(format);
+    }) &&
     audio.every(
       (stream) =>
         stream.Codec !== undefined &&

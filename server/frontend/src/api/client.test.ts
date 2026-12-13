@@ -128,6 +128,22 @@ describe("requests", () => {
     expect(sentPath()).toBe("/api/playback/items/item?quality=low");
   });
 
+  it("reports extra direct-play formats only for the original quality", async () => {
+    vi.stubGlobal("document", {
+      createElement: () => ({
+        canPlayType: (type: string) => (type.includes("hvc1.1.") ? "probably" : ""),
+      }),
+    });
+    await client.fetchPlayback("item", "max");
+    expect(new URL(sentRequest().url).searchParams.get("direct")).toBe(
+      "mp4-hvc1-main,mkv-hevc-main",
+    );
+
+    fetchMock.mockClear();
+    await client.fetchPlayback("item", "low");
+    expect(sentPath()).toBe("/api/playback/items/item?quality=low");
+  });
+
   it("sends JSON bodies", async () => {
     await client.setDiskShareLimit("p1", null);
     expect(sentRequest().method).toBe("PUT");

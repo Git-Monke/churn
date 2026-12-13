@@ -53,7 +53,20 @@ const SubtitleParams = Type.Object({
   index: Type.String({ pattern: "^[0-9]{1,4}$", description: "The track's `index`." }),
 });
 
-const QualityQuery = Type.Object({ quality: Type.Optional(PlaybackQuality) });
+const ItemQuery = Type.Object({
+  quality: Type.Optional(PlaybackQuality),
+  direct: Type.Optional(
+    Type.String({
+      pattern: "^[a-z0-9-]+(,[a-z0-9-]+)*$",
+      maxLength: 256,
+      description:
+        "Comma-separated formats this player can decode beyond the common ones: " +
+        "`mp4-hvc1-main`, `mp4-hvc1-main10`, `mp4-hev1-main`, `mp4-hev1-main10`, " +
+        "`mkv-h264`, `mkv-hevc-main`, `mkv-hevc-main10`. Matching files are streamed " +
+        "as they are instead of converted. Unknown names are ignored.",
+    }),
+  ),
+});
 const DownloadQuery = Type.Object({ mediaSourceId: Type.Optional(PlaybackIdParam) });
 const SubtitleQuery = Type.Object({ mediaSourceId: PlaybackIdParam });
 const StreamQuery = Type.Object({
@@ -105,7 +118,7 @@ export function registerPlaybackRoutes(
         tags: ["playback"],
         summary: "Get how to play a movie or episode",
         params: ItemParams,
-        querystring: QualityQuery,
+        querystring: ItemQuery,
         response: {
           200: ref(PlaybackItemResponse),
           default: ref(ErrorResponse),
@@ -157,7 +170,10 @@ export function registerPlaybackRoutes(
       const directPlay =
         appliedQuality === "max" &&
         picked.directPlay &&
-        canBrowserDirectPlay(picked.source);
+        canBrowserDirectPlay(
+          picked.source,
+          new Set(request.query.direct?.split(",")),
+        );
       const streamUrl = directPlay
         ? playbackStreamPath(itemId, picked.source?.Id, picked.playSessionId)
         : playbackHlsPath(

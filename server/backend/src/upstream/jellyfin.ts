@@ -72,6 +72,10 @@ export interface JellyfinMediaStream {
   /** Jellyfin/ffmpeg stream index; subtitle delivery addresses tracks by it. */
   Index?: number;
   Codec?: string;
+  /** Container sample entry, e.g. `hvc1` or `hev1`; absent in Matroska. */
+  CodecTag?: string;
+  /** Codec profile as ffprobe names it, e.g. `High` or `Main 10`. */
+  Profile?: string;
   Language?: string;
   /** Track name from the container tag, e.g. `English [SDH]`. */
   Title?: string;
@@ -82,6 +86,8 @@ export interface JellyfinMediaStream {
   Height?: number;
   Channels?: number;
   VideoRange?: string;
+  /** `DOVI` means Dolby Vision without a base layer other players can show. */
+  VideoRangeType?: string;
 }
 
 export interface JellyfinMediaSource {
