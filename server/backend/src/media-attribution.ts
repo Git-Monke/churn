@@ -1,17 +1,12 @@
 import { readFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { MediaAddedBy } from "./schemas/library.js";
+
+export type { MediaAddedBy };
 
 export const MEDIA_ATTRIBUTION_VERSION = 1;
 export const MEDIA_ATTRIBUTION_FILENAME = "media-attribution.json";
-
-/** The Jellyfin user that requested a title through Churn. */
-export interface MediaAddedBy {
-  /** Jellyfin user id; stable across renames. */
-  id: string;
-  /** Display name captured when the title was added. */
-  name: string;
-}
 
 export interface MediaIdentity {
   kind: "movie" | "series";

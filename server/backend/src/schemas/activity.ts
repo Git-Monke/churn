@@ -36,7 +36,9 @@ export const ActivityItem = model(
     sizeBytes: Type.Optional(Type.Number()),
     sizeLeftBytes: Type.Optional(Type.Number()),
     downloadSpeedBytes: Type.Optional(
-      Type.Number({ description: "Sum of live qBittorrent download speeds over unique downloads." }),
+      Type.Number({
+        description: "Sum of live qBittorrent download speeds over unique downloads.",
+      }),
     ),
     connectedSeeders: Type.Optional(
       Type.Number({ description: "Seeds currently connected to the torrents in this item." }),

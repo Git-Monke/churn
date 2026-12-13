@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import swagger from "@fastify/swagger";
+import type { OpenAPIV3_1 } from "openapi-types";
 
 import { SESSION_COOKIE_NAME } from "../src/auth.js";
 import { loadConfig } from "../src/config.js";
@@ -16,6 +17,33 @@ export const OPENAPI_PATH = fileURLToPath(new URL("../../openapi.json", import.m
  * release number here would leave the committed document stale every time.
  */
 const API_VERSION = "1";
+
+/** Correct two things the swagger plugin cannot express. */
+function tidy(document: Partial<OpenAPIV3_1.Document>): Partial<OpenAPIV3_1.Document> {
+  const paths: OpenAPIV3_1.PathsObject = {};
+  for (const [url, item] of Object.entries(document.paths ?? {})) {
+    for (const operation of Object.values(item ?? {}) as OpenAPIV3_1.OperationObject[]) {
+      // Fastify's wildcard needs a real parameter name.
+      for (const parameter of operation.parameters ?? []) {
+        if ("name" in parameter && parameter.name === "*") {
+          parameter.name = "path";
+        }
+      }
+      // A body that may be null may also be left out.
+      const body = operation.requestBody;
+      if (body && "content" in body) {
+        const schema = body.content["application/json"]?.schema;
+        if (schema && "anyOf" in schema) {
+          body.required = !schema.anyOf?.some(
+            (option) => "type" in option && option.type === "null",
+          );
+        }
+      }
+    }
+    paths[url.replace("{*}", "{path}")] = item;
+  }
+  return { ...document, paths };
+}
 
 /** Build the OpenAPI document from the routes the server registers. */
 export async function buildOpenApi(): Promise<string> {
@@ -52,6 +80,10 @@ export async function buildOpenApi(): Promise<string> {
             buildLocalReference: (json, _baseUri, _fragment, index) =>
               typeof json.$id === "string" ? json.$id : `def-${index}`,
           },
+          transformObject: (document) =>
+            "openapiObject" in document
+              ? tidy(document.openapiObject as Partial<OpenAPIV3_1.Document>)
+              : document.swaggerObject,
           transform: ({ schema, url }) => ({
             schema: schema?.operationId ? schema : { ...schema, hide: true },
             url,

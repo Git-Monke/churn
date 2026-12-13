@@ -1,4 +1,6 @@
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
+import { Type } from "typebox";
 
 import type { AppConfig, ServiceConfig } from "../config.js";
 import { requireAuth, type AuthContext } from "../auth.js";
@@ -9,7 +11,8 @@ import {
   mapSeriesResource,
   rankSearchResults,
 } from "../search.js";
-import type { SearchResponse, SearchResult, SearchServiceState } from "../types.js";
+import { ErrorResponse, fileContent, ref } from "../schemas/common.js";
+import { SearchResponse, type SearchResult, type SearchServiceState } from "../schemas/search.js";
 import { createJellyfinClient, mapJellyfinItem } from "../upstream/jellyfin.js";
 import { createArrClient, type ArrServiceId } from "../upstream/servarr.js";
 import { errorMessage, stateForError } from "../upstream/states.js";
@@ -20,7 +23,20 @@ interface ServiceSearch {
 }
 
 export function registerSearchRoutes(app: FastifyInstance, config: AppConfig): void {
-  app.get<{ Querystring: { q?: unknown } }>("/api/search", async (request, reply) => {
+  const api = app.withTypeProvider<TypeBoxTypeProvider>();
+
+  api.get("/api/search", {
+    schema: {
+      operationId: "search",
+      tags: ["search"],
+      summary: "Search for movies and series to request",
+      querystring: Type.Object({ q: Type.String({ description: "1–120 characters after trimming." }) }),
+      response: {
+        200: ref(SearchResponse),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     const auth = requireAuth(request);
     const query = parseSearchQuery(request.query.q);
@@ -40,8 +56,27 @@ export function registerSearchRoutes(app: FastifyInstance, config: AppConfig): v
     return response;
   });
 
-  app.get<{ Params: { service: string }; Querystring: { url?: unknown } }>(
+  app.get<{ Params: { service: string }; Querystring: { url: string } }>(
     "/api/search/images/:service",
+    {
+      schema: {
+        operationId: "getSearchImage",
+        tags: ["search"],
+        summary: "Get artwork for a search result",
+        description: "Use the `imageUrl` of a search result; it already points here.",
+        params: Type.Object({
+          // Unknown services are a 404 from the handler, so this is not an enum.
+          service: Type.String({ description: "`sonarr` or `radarr`." }),
+        }),
+        querystring: Type.Object({
+          url: Type.String({ description: "Artwork address on a host churn allows." }),
+        }),
+        response: {
+          200: fileContent("image/*", "The image."),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       const service = parseImageService(request.params.service);
       const url = parseImageUrl(request.query.url);
@@ -213,17 +248,14 @@ async function loadJellyfinAvailability(
   }
 }
 
-function parseSearchQuery(value: unknown): string {
-  if (typeof value !== "string") {
-    throw new ApiError(400, "invalid_query", "Search query is required");
-  }
+function parseSearchQuery(value: string): string {
   const query = value.trim();
   // One character is enough: "9" and "M" are real titles.
   if (query.length === 0) {
-    throw new ApiError(400, "invalid_query", "Search query is required");
+    throw new ApiError(400, "invalid_request", "Search query is required");
   }
   if (query.length > 120) {
-    throw new ApiError(400, "invalid_query", "Search query must be 120 characters or fewer");
+    throw new ApiError(400, "invalid_request", "Search query must be 120 characters or fewer");
   }
   return query;
 }
@@ -248,8 +280,8 @@ function parseImageService(value: string): ArrServiceId {
   return value;
 }
 
-function parseImageUrl(value: unknown): string {
-  if (typeof value !== "string" || !isAllowedArtworkUrl(value)) {
+function parseImageUrl(value: string): string {
+  if (!isAllowedArtworkUrl(value)) {
     throw new ApiError(400, "invalid_url", "Invalid image URL");
   }
   return value;

@@ -1,4 +1,6 @@
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
+import { Type } from "typebox";
 
 import type { AppConfig, ServiceConfig } from "../config.js";
 import { isActiveQueueRecord, isSeasonPack, queueRecordSeasons } from "../activity.js";
@@ -29,16 +31,27 @@ import type { ReleaseSearchService } from "../release-search.js";
 import { mediaCoverUrl } from "../search.js";
 import { buildShowDetail } from "../shows.js";
 import { mapShowTorrentDownloads } from "../qbittorrent-show.js";
-import type {
-  ArrServiceState,
-  CancelEpisodeDownloadResponse,
+import {
+  ArrIdParam,
+  EpisodeNumberParam,
+  ErrorResponse,
+  JellyfinIdParam,
+  ref,
+  stringEnum,
+  type ArrServiceState,
+} from "../schemas/common.js";
+import {
   CachedReleasesResponse,
+  GrabShowReleaseRequest,
   GrabShowReleaseResponse,
+} from "../schemas/releases.js";
+import {
+  CancelEpisodeDownloadResponse,
   ShowDetailResponse,
   ShowDownloadsResponse,
-  ShowSeriesSummary,
   ShowSource,
-} from "../types.js";
+  type ShowSeriesSummary,
+} from "../schemas/shows.js";
 import { createJellyfinClient, type JellyfinItem } from "../upstream/jellyfin.js";
 import { createQbittorrentClient, type QbittorrentTorrent } from "../upstream/qbittorrent.js";
 import {
@@ -48,6 +61,20 @@ import {
 } from "../upstream/servarr.js";
 import { errorMessage, stateForError } from "../upstream/states.js";
 
+const ShowParams = Type.Object({
+  source: ShowSource,
+  // A Jellyfin item id or a Sonarr number, depending on `source`.
+  id: JellyfinIdParam,
+});
+
+// Releases and episode cancellation need Sonarr's episode data.
+const SonarrParams = Type.Object({ source: stringEnum(["sonarr"]), id: ArrIdParam });
+
+const ReleaseQuery = Type.Object({
+  season: EpisodeNumberParam,
+  episode: Type.Optional(EpisodeNumberParam),
+});
+
 export function registerShowRoutes(
   app: FastifyInstance,
   config: AppConfig,
@@ -56,18 +83,31 @@ export function registerShowRoutes(
   diskShares: DiskShareService,
   attribution: MediaAttributionStore,
 ): void {
+  const api = app.withTypeProvider<TypeBoxTypeProvider>();
   const downloads = createLiveDownloadStore();
 
-  app.get<{ Params: { source: string; id: string } }>(
+  api.get(
     "/api/library/shows/:source/:id",
+    {
+      schema: {
+        operationId: "getShow",
+        tags: ["shows"],
+        summary: "Get a show with its seasons and episodes",
+        params: ShowParams,
+        response: {
+          200: ref(ShowDetailResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      const source = parseSource(request.params.source);
+      const { source } = request.params;
       const detail =
         source === "jellyfin"
           ? await loadJellyfinShow(
               config,
-              parseJellyfinId(request.params.id),
+              request.params.id,
               requireAuth(request),
             )
           : await loadSonarrShow(config, parseSonarrId(request.params.id));
@@ -87,11 +127,24 @@ export function registerShowRoutes(
     },
   );
 
-  app.get<{ Params: { source: string; id: string } }>(
+  api.get(
     "/api/library/shows/:source/:id/downloads",
+    {
+      schema: {
+        operationId: "getShowDownloads",
+        tags: ["shows"],
+        summary: "Get live download progress per episode",
+        description: "Call getShow first; until then `ready` is false.",
+        params: ShowParams,
+        response: {
+          200: ref(ShowDownloadsResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      const source = parseSource(request.params.source);
+      const { source } = request.params;
       const identity = downloads.show(showCacheKey(source, request.params.id));
       if (!identity) {
         return {
@@ -109,40 +162,54 @@ export function registerShowRoutes(
     },
   );
 
-  app.get<{
-    Params: { source: string; id: string };
-    Querystring: { season?: unknown; episode?: unknown };
-  }>(
+  api.get(
     "/api/library/shows/:source/:id/releases",
+    {
+      schema: {
+        operationId: "getShowReleases",
+        tags: ["releases"],
+        summary: "Search for releases of a season or episode",
+        params: SonarrParams,
+        querystring: ReleaseQuery,
+        response: {
+          200: ref(CachedReleasesResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      const source = parseSource(request.params.source);
-      if (source !== "sonarr") {
-        throw new ApiError(400, "invalid_source", "Releases are only available for Sonarr-backed shows");
-      }
-      const seriesId = parseSonarrId(request.params.id);
-      const seasonNumber = parseSeasonNumber(request.query.season);
-      const episodeNumber = parseOptionalEpisodeNumber(request.query.episode);
+      const seriesId = Number(request.params.id);
+      const seasonNumber = Number(request.query.season);
+      const episodeNumber =
+        request.query.episode === undefined ? undefined : Number(request.query.episode);
       return loadShowReleases(config, releaseSearch, seriesId, seasonNumber, {
         episodeNumber,
       });
     },
   );
 
-  app.post<{
-    Params: { source: string; id: string };
-    Querystring: { season?: unknown; episode?: unknown };
-  }>(
+  api.post(
     "/api/library/shows/:source/:id/releases/refresh",
+    {
+      schema: {
+        operationId: "refreshShowReleases",
+        tags: ["releases"],
+        summary: "Start a fresh search for a season or episode",
+        params: SonarrParams,
+        querystring: ReleaseQuery,
+        response: {
+          200: ref(CachedReleasesResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      const source = parseSource(request.params.source);
-      if (source !== "sonarr") {
-        throw new ApiError(400, "invalid_source", "Releases are only available for Sonarr-backed shows");
-      }
-      const seriesId = parseSonarrId(request.params.id);
-      const seasonNumber = parseSeasonNumber(request.query.season);
-      const episodeNumber = parseOptionalEpisodeNumber(request.query.episode);
+      const seriesId = Number(request.params.id);
+      const seasonNumber = Number(request.query.season);
+      const episodeNumber =
+        request.query.episode === undefined ? undefined : Number(request.query.episode);
       return refreshShowReleases(
         config,
         releaseSearch,
@@ -153,47 +220,63 @@ export function registerShowRoutes(
     },
   );
 
-  app.post<{ Params: { source: string; id: string }; Body: unknown }>(
+  api.post(
     "/api/library/shows/:source/:id/releases/grab",
+    {
+      schema: {
+        operationId: "grabShowRelease",
+        tags: ["releases"],
+        summary: "Download a release of a season or episode",
+        params: SonarrParams,
+        body: ref(GrabShowReleaseRequest),
+        response: {
+          200: ref(GrabShowReleaseResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      const source = parseSource(request.params.source);
-      if (source !== "sonarr") {
-        throw new ApiError(400, "invalid_source", "Releases are only available for Sonarr-backed shows");
-      }
       const auth = requireAuth(request);
-      const seriesId = parseSonarrId(request.params.id);
+      const seriesId = Number(request.params.id);
       return grabShowRelease(
         config,
         releaseSearch,
         introDb,
         seriesId,
-        parseGrabReleaseInput(request.body),
+        request.body,
         { actor: auth.user, quota: diskShares },
         attribution,
       );
     },
   );
 
-  app.delete<{
-    Params: { source: string; id: string; season: string; episode: string };
-  }>(
+  api.delete(
     "/api/library/shows/:source/:id/episodes/:season/:episode/download",
+    {
+      schema: {
+        operationId: "cancelEpisodeDownload",
+        tags: ["shows"],
+        summary: "Cancel an episode's active download",
+        params: Type.Object({
+          source: stringEnum(["sonarr"]),
+          id: ArrIdParam,
+          season: EpisodeNumberParam,
+          episode: EpisodeNumberParam,
+        }),
+        response: {
+          200: ref(CancelEpisodeDownloadResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      const source = parseSource(request.params.source);
-      if (source !== "sonarr") {
-        throw new ApiError(
-          400,
-          "invalid_source",
-          "Episode downloads can only be cancelled for Sonarr-backed shows",
-        );
-      }
       return cancelEpisodeDownload(
         config,
-        parseSonarrId(request.params.id),
-        parseSeasonNumber(request.params.season),
-        parseSeasonNumber(request.params.episode),
+        Number(request.params.id),
+        Number(request.params.season),
+        Number(request.params.episode),
       );
     },
   );
@@ -388,7 +471,7 @@ async function grabShowRelease(
   releaseSearch: ReleaseSearchService,
   introDb: IntroDbService,
   seriesId: number,
-  input: ReturnType<typeof parseGrabReleaseInput>,
+  input: GrabShowReleaseRequest,
   options: DirectGrabOptions,
   attribution: MediaAttributionStore,
 ): Promise<GrabShowReleaseResponse> {
@@ -725,75 +808,17 @@ function providerString(item: JellyfinItem, key: string): string | undefined {
   return entry?.[1]?.trim() || undefined;
 }
 
-function parseSource(value: string): ShowSource {
-  if (value !== "jellyfin" && value !== "sonarr") {
-    throw new ApiError(400, "invalid_source", "Show source must be jellyfin or sonarr");
-  }
-  return value;
-}
-
 function showCacheKey(source: ShowSource, id: string): string {
-  return `${source}:${
-    source === "jellyfin" ? parseJellyfinId(id) : String(parseSonarrId(id))
-  }`;
+  return `${source}:${source === "jellyfin" ? id : String(parseSonarrId(id))}`;
 }
 
-function parseJellyfinId(value: string): string {
-  if (!/^[A-Za-z0-9-]{1,64}$/.test(value)) {
-    throw new ApiError(400, "invalid_item_id", "Invalid Jellyfin item id");
-  }
-  return value;
-}
-
+/** Routes that accept either source can only check a Sonarr id here. */
 function parseSonarrId(value: string): number {
-  if (!/^\d{1,10}$/.test(value)) {
-    throw new ApiError(400, "invalid_series_id", "Invalid Sonarr series id");
-  }
-  const id = Number.parseInt(value, 10);
-  if (!Number.isSafeInteger(id) || id < 1) {
-    throw new ApiError(400, "invalid_series_id", "Invalid Sonarr series id");
+  const id = /^\d{1,10}$/.test(value) ? Number(value) : 0;
+  if (id < 1) {
+    throw new ApiError(400, "invalid_request", "id must be a positive integer for sonarr");
   }
   return id;
-}
-
-function parseSeasonNumber(value: unknown): number {
-  const season =
-    typeof value === "number"
-      ? value
-      : typeof value === "string" && /^\d{1,3}$/.test(value)
-        ? Number.parseInt(value, 10)
-        : Number.NaN;
-  if (!Number.isSafeInteger(season) || season < 0) {
-    throw new ApiError(400, "invalid_season", "season must be a non-negative integer");
-  }
-  return season;
-}
-
-function parseGrabReleaseInput(value: unknown): {
-  seasonNumber: number;
-  episodeNumber?: number;
-  searchSeasonNumber?: number;
-  releaseId: string;
-} {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new ApiError(400, "invalid_request", "Request body must be an object");
-  }
-  const body = value as Record<string, unknown>;
-  const seasonNumber = parseSeasonNumber(body.seasonNumber);
-  const episodeNumber = parseOptionalEpisodeNumber(body.episodeNumber);
-  const searchSeasonNumber = parseOptionalSeasonNumber(body.searchSeasonNumber);
-  if (typeof body.releaseId !== "string" || !/^[a-f0-9]{24}$/.test(body.releaseId)) {
-    throw new ApiError(400, "invalid_release_id", "releaseId is invalid");
-  }
-  return { seasonNumber, episodeNumber, searchSeasonNumber, releaseId: body.releaseId };
-}
-
-function parseOptionalEpisodeNumber(value: unknown): number | undefined {
-  return value === undefined ? undefined : parseSeasonNumber(value);
-}
-
-function parseOptionalSeasonNumber(value: unknown): number | undefined {
-  return value === undefined ? undefined : parseSeasonNumber(value);
 }
 
 function emptyShow(source: ShowSource, state: ArrServiceState, detail: string): ShowDetailResponse {

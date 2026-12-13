@@ -1755,14 +1755,14 @@ describe("cancel requested title", () => {
       url: "/api/library/requested/foo/1",
     });
     expect(badService.statusCode).toBe(400);
-    expect(badService.json().error.code).toBe("invalid_service");
+    expect(badService.json().error.code).toBe("invalid_request");
 
     const badId = await app.inject({
       method: "DELETE",
       url: "/api/library/requested/radarr/not-a-number",
     });
     expect(badId.statusCode).toBe(400);
-    expect(badId.json().error.code).toBe("invalid_id");
+    expect(badId.json().error.code).toBe("invalid_request");
     await app.close();
   });
 });
@@ -1805,14 +1805,14 @@ describe("library images", () => {
     const app = await buildAuthedServer(makeConfig());
     const badId = await app.inject({ method: "GET", url: "/api/library/images/bad!id" });
     expect(badId.statusCode).toBe(400);
-    expect(badId.json().error.code).toBe("invalid_item_id");
+    expect(badId.json().error.code).toBe("invalid_request");
 
     const badTag = await app.inject({
       method: "GET",
       url: "/api/library/images/movie-1?tag=not%20allowed",
     });
     expect(badTag.statusCode).toBe(400);
-    expect(badTag.json().error.code).toBe("invalid_query");
+    expect(badTag.json().error.code).toBe("invalid_request");
 
     const badSize = await app.inject({
       method: "GET",
@@ -2729,7 +2729,7 @@ describe("create requests", () => {
       payload: { kind: "book" },
     });
     expect(badKind.statusCode).toBe(400);
-    expect(badKind.json().error.code).toBe("invalid_kind");
+    expect(badKind.json().error.code).toBe("invalid_request");
 
     const badId = await app.inject({
       method: "POST",
@@ -5803,7 +5803,7 @@ describe("playback", () => {
     });
 
     expect(response.statusCode).toBe(400);
-    expect(response.json().error.code).toBe("invalid_quality");
+    expect(response.json().error.code).toBe("invalid_request");
     await app.close();
   });
 
@@ -6017,7 +6017,7 @@ describe("playback", () => {
       url: "/api/playback/items/bad%20id",
     });
     expect(invalidId.statusCode).toBe(400);
-    expect(invalidId.json().error.code).toBe("invalid_item_id");
+    expect(invalidId.json().error.code).toBe("invalid_request");
 
     const invalidTicks = await app.inject({
       method: "POST",
@@ -6025,14 +6025,14 @@ describe("playback", () => {
       payload: { positionTicks: -1 },
     });
     expect(invalidTicks.statusCode).toBe(400);
-    expect(invalidTicks.json().error.code).toBe("invalid_playback_report");
+    expect(invalidTicks.json().error.code).toBe("invalid_request");
 
     const invalidSession = await app.inject({
       method: "GET",
       url: "/api/playback/items/item-1/stream?playSessionId=bad%20id",
     });
     expect(invalidSession.statusCode).toBe(400);
-    expect(invalidSession.json().error.code).toBe("invalid_query");
+    expect(invalidSession.json().error.code).toBe("invalid_request");
     await app.close();
   });
 });

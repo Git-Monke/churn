@@ -2,7 +2,9 @@ import "@fastify/cookie";
 
 import { randomUUID } from "node:crypto";
 
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { Type } from "typebox";
 
 import type { AppConfig } from "../config.js";
 import {
@@ -18,22 +20,22 @@ import {
   type SessionStore,
 } from "../auth.js";
 import { ApiError, isUnauthorized, UpstreamError } from "../errors.js";
+import {
+  ChangePasswordRequest,
+  ChangePasswordResponse,
+  LoginRequest,
+  PasswordSetupRequired,
+  ProfileLoginRequest,
+  ProfileSummary,
+  Session,
+  SignedOut,
+} from "../schemas/auth.js";
+import { ErrorResponse, noContent, ref } from "../schemas/common.js";
 import { createJellyfinClient } from "../upstream/jellyfin.js";
 
 export interface AuthDependencies {
   store: SessionStore;
   throttle: LoginThrottle;
-}
-
-interface LoginBody {
-  username: string;
-  password: string;
-}
-
-interface ProfileLoginBody {
-  profileId: string;
-  password: string;
-  newPassword?: string;
 }
 
 const PASSWORD_MIN_LENGTH = 12;
@@ -57,7 +59,21 @@ export function registerAuthRoutes(
   config: AppConfig,
   deps: AuthDependencies,
 ): void {
-  app.post<{ Body: unknown }>("/api/auth/login", async (request, reply) => {
+  const api = app.withTypeProvider<TypeBoxTypeProvider>();
+
+  api.post("/api/auth/login", {
+    schema: {
+      operationId: "login",
+      tags: ["auth"],
+      summary: "Sign in with a Jellyfin account",
+      security: [],
+      body: ref(LoginRequest),
+      response: {
+        200: ref(Session),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     const body = parseLoginBody(request.body);
     const throttleKey = `${request.ip}|${body.username.toLowerCase()}`;
@@ -108,16 +124,37 @@ export function registerAuthRoutes(
     return sessionPayload(config, user, kind, record);
   });
 
-  app.get("/api/auth/profiles", async (_request, reply) => {
+  api.get("/api/auth/profiles", {
+    schema: {
+      operationId: "listSignInProfiles",
+      tags: ["auth"],
+      summary: "List people who can sign in",
+      security: [],
+      response: {
+        200: Type.Array(ref(ProfileSummary), { description: "Everyone on the sign-in screen." }),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (_request, reply) => {
     reply.header("cache-control", "no-store");
-    return deps.store.listProfiles().map((profile) => ({
-      id: profile.id,
-      name: profile.name,
-      passwordSet: profile.initialPin === null,
-    }));
+    return deps.store.listProfiles().map(publicProfile);
   });
 
-  app.post<{ Body: unknown }>("/api/auth/profile-login", async (request, reply) => {
+  api.post("/api/auth/profile-login", {
+    schema: {
+      operationId: "profileLogin",
+      tags: ["auth"],
+      summary: "Sign in as a person",
+      security: [],
+      body: ref(ProfileLoginRequest),
+      response: {
+        200: Type.Union([ref(Session), ref(PasswordSetupRequired)], {
+          description: "Signed in, or a PIN was used and a new password is needed.",
+        }),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     const body = parseProfileLoginBody(request.body);
     const throttleKey = `profile:${request.ip}|${body.profileId}`;
@@ -166,7 +203,7 @@ export function registerAuthRoutes(
     if (pendingPin && body.newPassword === undefined) {
       await bestEffortLogout(service, config.requestTimeoutMs, result.AccessToken, deviceId);
       deps.throttle.reset(throttleKey);
-      return { passwordSetupRequired: true, profile: publicProfile(profile) };
+      return { passwordSetupRequired: true as const, profile: publicProfile(profile) };
     }
     if (!pendingPin && body.newPassword !== undefined) {
       throw new ApiError(
@@ -233,7 +270,18 @@ export function registerAuthRoutes(
     return sessionPayload(config, user, "profile", session.record, profile.id);
   });
 
-  app.post<{ Body: unknown }>("/api/auth/profile-password", async (request, reply) => {
+  api.post("/api/auth/profile-password", {
+    schema: {
+      operationId: "changeProfilePassword",
+      tags: ["auth"],
+      summary: "Change the signed-in person's password",
+      body: ref(ChangePasswordRequest),
+      response: {
+        200: ref(ChangePasswordResponse),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     const auth = requireAuth(request);
     const profile = auth.profileId ? deps.store.getProfile(auth.profileId) : undefined;
@@ -283,10 +331,21 @@ export function registerAuthRoutes(
       sameSite: "lax",
       secure: sessionCookieOptions(request, config.cookieSecure).secure,
     });
-    return { updated: true };
+    return { updated: true as const };
   });
 
-  app.post("/api/auth/logout", async (request, reply) => {
+  api.post("/api/auth/logout", {
+    schema: {
+      operationId: "logout",
+      tags: ["auth"],
+      summary: "Sign out",
+      security: [],
+      response: {
+        204: noContent("Signed out."),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     const cookieValue = request.cookies[SESSION_COOKIE_NAME];
     const record = cookieValue ? deps.store.destroy(cookieValue) : undefined;
@@ -313,12 +372,25 @@ export function registerAuthRoutes(
     return reply.code(204).send();
   });
 
-  app.get("/api/auth/session", async (request, reply) => {
+  api.get("/api/auth/session", {
+    schema: {
+      operationId: "getSession",
+      tags: ["auth"],
+      summary: "Get the current session",
+      security: [],
+      response: {
+        200: Type.Union([ref(Session), ref(SignedOut)], {
+          description: "The session, or that nobody is signed in.",
+        }),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     const cookieValue = request.cookies[SESSION_COOKIE_NAME];
     const record = cookieValue ? deps.store.get(cookieValue) : undefined;
     if (!record) {
-      return { authenticated: false };
+      return { authenticated: false as const };
     }
     return sessionPayload(
       config,
@@ -330,13 +402,9 @@ export function registerAuthRoutes(
   });
 }
 
-function parseLoginBody(body: unknown): LoginBody {
-  if (typeof body !== "object" || body === null) {
-    throw new ApiError(400, "invalid_request", "Username and password are required");
-  }
-  const record = body as Record<string, unknown>;
-  const username = typeof record.username === "string" ? record.username.trim() : "";
-  const password = typeof record.password === "string" ? record.password : "";
+function parseLoginBody(body: LoginRequest): LoginRequest {
+  const username = body.username.trim();
+  const { password } = body;
   if (!username || !password) {
     throw new ApiError(400, "invalid_request", "Username and password are required");
   }
@@ -349,18 +417,8 @@ function parseLoginBody(body: unknown): LoginBody {
   return { username, password };
 }
 
-interface PasswordChangeBody {
-  currentPassword: string;
-  newPassword: string;
-}
-
-function parsePasswordChangeBody(body: unknown): PasswordChangeBody {
-  if (typeof body !== "object" || body === null) {
-    throw new ApiError(400, "invalid_request", "Enter your current and new password");
-  }
-  const record = body as Record<string, unknown>;
-  const currentPassword = typeof record.currentPassword === "string" ? record.currentPassword : "";
-  const newPassword = typeof record.newPassword === "string" ? record.newPassword : "";
+function parsePasswordChangeBody(body: ChangePasswordRequest): ChangePasswordRequest {
+  const { currentPassword, newPassword } = body;
   if (!currentPassword || !newPassword) {
     throw new ApiError(400, "invalid_request", "Enter your current and new password");
   }
@@ -370,13 +428,9 @@ function parsePasswordChangeBody(body: unknown): PasswordChangeBody {
   return { currentPassword, newPassword };
 }
 
-function parseProfileLoginBody(body: unknown): ProfileLoginBody {
-  if (typeof body !== "object" || body === null) {
-    throw new ApiError(400, "invalid_request", "Person and password are required");
-  }
-  const record = body as Record<string, unknown>;
-  const profileId = typeof record.profileId === "string" ? record.profileId.trim() : "";
-  const password = typeof record.password === "string" ? record.password : "";
+function parseProfileLoginBody(body: ProfileLoginRequest): ProfileLoginRequest {
+  const profileId = body.profileId.trim();
+  const { password, newPassword } = body;
   if (!profileId || !password) {
     throw new ApiError(400, "invalid_request", "Person and password are required");
   }
@@ -386,24 +440,17 @@ function parseProfileLoginBody(body: unknown): ProfileLoginBody {
   if (password.length > 1024) {
     throw new ApiError(400, "invalid_request", "Password is too long");
   }
-  if (record.newPassword === undefined) {
+  if (newPassword === undefined) {
     return { profileId, password };
   }
-  if (typeof record.newPassword !== "string") {
-    throw new ApiError(400, "invalid_password", "Choose a stronger password");
-  }
-  const problem = passwordProblem(record.newPassword, password);
+  const problem = passwordProblem(newPassword, password);
   if (problem) {
     throw new ApiError(400, "invalid_password", problem);
   }
-  return { profileId, password, newPassword: record.newPassword };
+  return { profileId, password, newPassword };
 }
 
-function publicProfile(profile: ProfileRecord): {
-  id: string;
-  name: string;
-  passwordSet: boolean;
-} {
+function publicProfile(profile: ProfileRecord): ProfileSummary {
   return {
     id: profile.id,
     name: profile.name,
@@ -430,13 +477,7 @@ export function sessionPayload(
   kind: AuthSessionKind,
   record: SessionRecord,
   profileId?: string,
-): {
-  authenticated: true;
-  user: AuthUser;
-  kind: AuthSessionKind;
-  profileId?: string;
-  expiresAt: string;
-} {
+): Session {
   return {
     authenticated: true,
     user,

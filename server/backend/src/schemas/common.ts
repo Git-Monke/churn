@@ -39,6 +39,45 @@ export function stringEnum<const T extends readonly string[]>(
   return Type.Unsafe<T[number]>({ type: "string", enum: [...values], ...options });
 }
 
+/** A success response with no body. */
+export function noContent(description: string) {
+  return Type.Unsafe<void>({ type: "null", description });
+}
+
+/** A success response that is a file or stream rather than JSON. */
+export function fileContent(contentType: string, description: string) {
+  return {
+    description,
+    content: { [contentType]: { schema: { type: "string", format: "binary" } } },
+  };
+}
+
+export const PositiveInteger = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
+export const NonNegativeInteger = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+
+// Path and query values are validated as the strings they arrive as.
+
+/** A Sonarr or Radarr id in a path or query. */
+export const ArrIdParam = Type.String({
+  pattern: "^0*[1-9][0-9]*$",
+  maxLength: 10,
+  description: "Positive integer.",
+});
+
+/** A season or episode number in a path or query. Season 0 is Specials. */
+export const EpisodeNumberParam = Type.String({
+  pattern: "^[0-9]{1,3}$",
+  description: "Non-negative integer.",
+});
+
+export const JellyfinIdParam = Type.String({
+  pattern: "^[A-Za-z0-9-]{1,64}$",
+  description: "Jellyfin item id.",
+});
+
+/** Jellyfin's media source and play session ids. */
+export const PlaybackIdParam = Type.String({ pattern: "^[A-Za-z0-9._~-]{1,128}$" });
+
 /** A timestamp churn produced itself with `toISOString()`. */
 export const Timestamp = Type.String({ format: "date-time" });
 

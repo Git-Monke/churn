@@ -307,7 +307,26 @@ Jellyfin, sign in with your password and enroll again.
 
 Errors use `{ "error": { "code": "...", "message": "..." } }`. Protected API
 routes return `401 unauthenticated` without a session and `401 session_expired`
-when Jellyfin rejects the stored user token.
+when Jellyfin rejects the stored user token. A request that does not match its
+route's schema returns `400 invalid_request`, with a message naming the field.
+
+### OpenAPI description
+
+`openapi.json` describes every route: parameters, bodies, responses and which
+routes work signed out. It is generated from the TypeBox schemas in
+`backend/src/schemas/` and the `schema` on each route, which also validate
+requests and type the handlers. After changing either, regenerate and commit it:
+
+```bash
+cd server
+npm run openapi
+```
+
+Response schemas do not filter what is sent, so an undeclared field still
+reaches the client. Tests catch that instead: route tests build the server with
+`backend/test/support/build-server.ts`, which fails on any JSON response that
+does not match its schema. Other tests fail when `openapi.json` is out of date or
+a route is missing from it.
 
 ## Search and requests
 

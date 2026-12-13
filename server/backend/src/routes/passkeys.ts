@@ -1,5 +1,6 @@
 import "@fastify/cookie";
 import { createHash, randomUUID } from "node:crypto";
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   generateAuthenticationOptions,
@@ -9,6 +10,7 @@ import {
   type AuthenticationResponseJSON,
   type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
+import { Type } from "typebox";
 
 import {
   requireAuth,
@@ -21,6 +23,17 @@ import {
 import type { AppConfig } from "../config.js";
 import { ApiError, isUnauthorized } from "../errors.js";
 import type { PasskeyRecord, PasskeyStore } from "../passkey-store.js";
+import { Session } from "../schemas/auth.js";
+import { ErrorResponse, noContent, ref } from "../schemas/common.js";
+import {
+  Passkey,
+  PasskeyAuthenticationOptions,
+  PasskeyAuthenticationResult,
+  PasskeyAvailability,
+  PasskeyRegistrationOptions,
+  PasskeyRegistrationRequest,
+  PasskeyRegistrationResult,
+} from "../schemas/passkeys.js";
 import { createJellyfinClient } from "../upstream/jellyfin.js";
 import { mapAuthUser, sessionPayload, setSessionCookie } from "./auth.js";
 
@@ -28,6 +41,12 @@ const TTL = 5 * 60_000;
 const MAX_CHALLENGES = 256;
 const MAX_CHALLENGES_PER_CLIENT = 16;
 const MAX_KEYS = 20;
+
+/**
+ * The verify routes describe their body but do not validate it up front. A
+ * challenge is spent on any attempt, and SimpleWebAuthn judges the response.
+ */
+const skipValidation = () => () => true;
 
 interface PendingRegistration {
   label: string;
@@ -78,6 +97,7 @@ export function registerPasskeyRoutes(
   sessions: SessionStore,
   throttle: LoginThrottle,
 ) {
+  const api = app.withTypeProvider<TypeBoxTypeProvider>();
   const origin = config.passkeyOrigin;
   const challenges = new Map<string, Challenge>();
 
@@ -192,12 +212,33 @@ export function registerPasskeyRoutes(
     await Promise.all(records.map(revoke));
   }
 
-  app.get("/api/auth/passkeys/available", async (_request, reply) => {
+  api.get("/api/auth/passkeys/available", {
+    schema: {
+      operationId: "getPasskeyAvailability",
+      tags: ["passkeys"],
+      summary: "Check whether passkeys can be used",
+      security: [],
+      response: {
+        200: ref(PasskeyAvailability),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (_request, reply) => {
     reply.header("cache-control", "no-store");
     return { origin: origin ?? null };
   });
 
-  app.get("/api/auth/passkeys", async (request, reply) => {
+  api.get("/api/auth/passkeys", {
+    schema: {
+      operationId: "listPasskeys",
+      tags: ["passkeys"],
+      summary: "List the signed-in person's passkeys",
+      response: {
+        200: Type.Array(ref(Passkey), { description: "Their passkeys." }),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     const auth = requireAuth(request);
     return store
@@ -206,21 +247,33 @@ export function registerPasskeyRoutes(
       .map(publicKey);
   });
 
-  app.post("/api/auth/passkeys/register/options", async (request, reply) => {
+  api.post("/api/auth/passkeys/register/options", {
+    schema: {
+      operationId: "startPasskeyRegistration",
+      tags: ["passkeys"],
+      summary: "Start adding a passkey",
+      description: "Only from churn's configured origin.",
+      security: [],
+      body: ref(PasskeyRegistrationRequest),
+      response: {
+        200: ref(PasskeyRegistrationOptions),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     const expectedOrigin = requireOrigin(request, reply);
-    const { profileId, username, password, label } = jsonObject(request.body);
-    if (typeof password !== "string" || !password || password.length > 1024 ||
-        typeof label !== "string" || !label.trim() || label.trim().length > 50 ||
-        (typeof profileId === "string") === (typeof username === "string")) {
+    const { profileId, username, password, label } = request.body;
+    if (!password || password.length > 1024 || !label.trim() || label.trim().length > 50 ||
+        (profileId === undefined) === (username === undefined)) {
       throw new ApiError(400, "invalid_request", "Enter your password and a name for the passkey.");
     }
-    const accountName = typeof profileId === "string" ? "" : (username as string).trim();
-    if (!accountName && typeof profileId !== "string") {
+    const accountName = username?.trim() ?? "";
+    if (!accountName && profileId === undefined) {
       throw new ApiError(400, "invalid_request", "Enter your username.");
     }
-    const key = `passkey-register:${request.ip}|${typeof profileId === "string" ? profileId : accountName.toLowerCase()}`;
+    const key = `passkey-register:${request.ip}|${profileId ?? accountName.toLowerCase()}`;
     limit(key, reply);
-    const profile = typeof profileId === "string" ? enrollableProfile(profileId) : undefined;
+    const profile = profileId !== undefined ? enrollableProfile(profileId) : undefined;
     ensureRoom(request.ip);
     const previous = take(request, reply, true);
     if (previous?.registration) void revoke(previous.registration);
@@ -267,14 +320,40 @@ export function registerPasskeyRoutes(
     }
   });
 
-  app.post("/api/auth/passkeys/register/cancel", async (request, reply) => {
+  api.post("/api/auth/passkeys/register/cancel", {
+    schema: {
+      operationId: "cancelPasskeyRegistration",
+      tags: ["passkeys"],
+      summary: "Abandon adding a passkey",
+      description: "Only from churn's configured origin.",
+      security: [],
+      response: {
+        204: noContent("Cancelled."),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     requireOrigin(request, reply);
     const challenge = take(request, reply, true);
     if (challenge?.registration) void revoke(challenge.registration);
     return reply.code(204).send();
   });
 
-  app.post("/api/auth/passkeys/register/verify", async (request, reply) => {
+  app.post("/api/auth/passkeys/register/verify", {
+    validatorCompiler: skipValidation,
+    schema: {
+      operationId: "finishPasskeyRegistration",
+      tags: ["passkeys"],
+      summary: "Finish adding a passkey and sign in",
+      description: "Only from churn's configured origin.",
+      security: [],
+      body: ref(PasskeyRegistrationResult),
+      response: {
+        200: ref(Session),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     const expectedOrigin = requireOrigin(request, reply);
     const challenge = take(request, reply, true);
     const pending = challenge?.registration;
@@ -319,7 +398,19 @@ export function registerPasskeyRoutes(
     }
   });
 
-  app.post("/api/auth/passkeys/authenticate/options", async (request, reply) => {
+  api.post("/api/auth/passkeys/authenticate/options", {
+    schema: {
+      operationId: "startPasskeySignIn",
+      tags: ["passkeys"],
+      summary: "Start signing in with a passkey",
+      description: "Only from churn's configured origin.",
+      security: [],
+      response: {
+        200: ref(PasskeyAuthenticationOptions),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     const expectedOrigin = requireOrigin(request, reply);
     limit(`passkey-auth:${request.ip}`, reply);
     take(request, reply, false);
@@ -330,7 +421,21 @@ export function registerPasskeyRoutes(
     return options;
   });
 
-  app.post("/api/auth/passkeys/authenticate/verify", async (request, reply) => {
+  app.post("/api/auth/passkeys/authenticate/verify", {
+    validatorCompiler: skipValidation,
+    schema: {
+      operationId: "finishPasskeySignIn",
+      tags: ["passkeys"],
+      summary: "Finish signing in with a passkey",
+      description: "Only from churn's configured origin.",
+      security: [],
+      body: ref(PasskeyAuthenticationResult),
+      response: {
+        200: ref(Session),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     const expectedOrigin = requireOrigin(request, reply);
     const key = `passkey-auth:${request.ip}`;
     limit(key, reply);
@@ -389,7 +494,19 @@ export function registerPasskeyRoutes(
     return sessionPayload(config, user, kind, session.record, profileId);
   });
 
-  app.delete<{ Params: { id: string } }>("/api/auth/passkeys/:id", async (request, reply) => {
+  api.delete("/api/auth/passkeys/:id", {
+    schema: {
+      operationId: "deletePasskey",
+      tags: ["passkeys"],
+      summary: "Remove a passkey",
+      description: "Only from churn's configured origin.",
+      params: Type.Object({ id: Type.String() }),
+      response: {
+        204: noContent("Removed, along with its sessions."),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     const expectedOrigin = requireOrigin(request, reply);
     const auth = requireAuth(request);
     const record = store.get(request.params.id);

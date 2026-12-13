@@ -1,5 +1,11 @@
-import { ApiError } from "./errors.js";
-import type { IntroDbSegments } from "./introdb.js";
+import type {
+  PlaybackItem,
+  PlaybackNextEpisode,
+  PlaybackQuality,
+  PlaybackQualityOption,
+  PlaybackReport,
+  PlaybackSubtitle,
+} from "./schemas/playback.js";
 import type {
   JellyfinItem,
   JellyfinMediaSource,
@@ -9,28 +15,10 @@ import type {
   PlaybackStopInfo,
 } from "./upstream/jellyfin.js";
 
-export type PlaybackState = "ok" | "unauthorized" | "unreachable";
-
-export type PlaybackQuality = "max" | "high" | "medium" | "low";
-
-export interface PlaybackQualityOption {
-  id: PlaybackQuality;
-  label: string;
-  /** Pre-formatted caps, e.g. "720p · 5 Mbps". */
-  detail: string;
-}
-
 export interface QualityTranscodeCaps {
   height: number;
   bitrate: number;
 }
-
-export const PLAYBACK_QUALITIES: readonly PlaybackQuality[] = [
-  "max",
-  "high",
-  "medium",
-  "low",
-];
 
 /**
  * Transcode presets offered in the player. `max` is the original file: direct
@@ -54,84 +42,12 @@ const MAX_TRANSCODE_BITRATE = 20_000_000;
 const MIN_TRANSCODE_HEIGHT = 240;
 const MAX_TRANSCODE_HEIGHT = 2160;
 
-export interface PlaybackItem {
-  id: string;
-  type: "Movie" | "Episode";
-  name: string;
-  seriesName?: string;
-  seriesId?: string;
-  seasonNumber?: number;
-  episodeNumber?: number;
-  year?: number;
-  /** Content rating such as `TV-PG`; movies only in practice. */
-  officialRating?: string;
-  /** ISO air date for episodes (`2009-04-16T00:00:00.0000000Z`). */
-  premiereDate?: string;
-  overview?: string;
-  runtimeTicks?: number;
-  positionTicks?: number;
-  played?: boolean;
-  imageUrl?: string;
-  /** Same-origin redirect endpoint; never contains the Jellyfin token. */
-  streamUrl: string;
-  /** Same-origin download of the original file; never contains the token. */
-  downloadUrl: string;
-  playSessionId?: string;
-  mediaSourceId?: string;
-  directPlay: boolean;
-  playbackMethod: "direct" | "hls";
-  quality: PlaybackQuality;
-  /** Selectable presets for this source; always contains `max`. */
-  qualities: PlaybackQualityOption[];
-  /** Text subtitle tracks the browser can render as WebVTT overlays. */
-  subtitles: PlaybackSubtitle[];
-  /** The next episode in Jellyfin's list, when this item is an episode. */
-  nextEpisode?: PlaybackNextEpisode;
-  /**
-   * Intro/recap/credits ranges warmed from IntroDB when the season or episode
-   * was grabbed. Absent when there is no cached data for this episode.
-   */
-  segments?: IntroDbSegments;
-}
-
-export interface PlaybackNextEpisode {
-  id: string;
-  name: string;
-  seasonNumber: number;
-  episodeNumber: number;
-}
-
-export interface PlaybackSubtitle {
-  /** Jellyfin stream index; stable per item, not across episodes. */
-  index: number;
-  /** Container track name such as `English [SDH]`, when tagged. */
-  title?: string;
-  language?: string;
-  /** Same-origin WebVTT proxy; never contains the Jellyfin token. */
-  url: string;
-}
-
-export interface PlaybackItemResponse {
-  state: PlaybackState;
-  detail?: string;
-  item?: PlaybackItem;
-}
-
-export interface PlaybackReportInput {
-  positionTicks?: number;
-  playSessionId?: string;
-  mediaSourceId?: string;
-  isPaused?: boolean;
-  playbackMethod?: "direct" | "hls";
-}
-
 export interface PlaybackReportBodies {
   start: PlaybackStartInfo;
   progress: PlaybackProgressInfo;
   stop: PlaybackStopInfo;
 }
 
-const ID_PATTERN = /^[A-Za-z0-9._~-]{1,128}$/;
 const DIRECT_CONTAINERS = new Set(["mp4", "m4v", "mov", "webm"]);
 const DIRECT_VIDEO_CODECS = new Set(["h264", "avc1", "vp8", "vp9", "av1"]);
 const DIRECT_AUDIO_CODECS = new Set([
@@ -217,24 +133,6 @@ export function subtitleTrackPath(
 ): string {
   const params = new URLSearchParams({ mediaSourceId });
   return `/api/playback/items/${encodeURIComponent(itemId)}/subtitles/${index}?${params.toString()}`;
-}
-
-/** Validate a `quality` query value; missing means the original stream. */
-export function parsePlaybackQuality(value: unknown): PlaybackQuality {
-  if (value === undefined) {
-    return "max";
-  }
-  if (
-    typeof value === "string" &&
-    (PLAYBACK_QUALITIES as readonly string[]).includes(value)
-  ) {
-    return value as PlaybackQuality;
-  }
-  throw new ApiError(
-    400,
-    "invalid_quality",
-    "quality must be max, high, medium or low",
-  );
 }
 
 function sourceBitrate(source: JellyfinMediaSource | undefined): number {
@@ -645,65 +543,9 @@ export function mapPlaybackItem(
   return playback;
 }
 
-/** Validate a report body; unknown keys are ignored. */
-export function parsePlaybackReport(body: unknown): PlaybackReportInput {
-  if (body === undefined || body === null) {
-    return {};
-  }
-  if (typeof body !== "object" || Array.isArray(body)) {
-    throw new ApiError(400, "invalid_playback_report", "Playback report must be an object");
-  }
-  const input = body as Record<string, unknown>;
-  const report: PlaybackReportInput = {};
-
-  if (input.positionTicks !== undefined) {
-    const ticks = input.positionTicks;
-    if (
-      typeof ticks !== "number" ||
-      !Number.isSafeInteger(ticks) ||
-      ticks < 0
-    ) {
-      throw new ApiError(
-        400,
-        "invalid_playback_report",
-        "positionTicks must be a non-negative integer",
-      );
-    }
-    report.positionTicks = ticks;
-  }
-  if (input.playSessionId !== undefined) {
-    report.playSessionId = validateId(input.playSessionId, "playSessionId");
-  }
-  if (input.mediaSourceId !== undefined) {
-    report.mediaSourceId = validateId(input.mediaSourceId, "mediaSourceId");
-  }
-  if (input.isPaused !== undefined) {
-    if (typeof input.isPaused !== "boolean") {
-      throw new ApiError(
-        400,
-        "invalid_playback_report",
-        "isPaused must be a boolean",
-      );
-    }
-    report.isPaused = input.isPaused;
-  }
-  if (input.playbackMethod !== undefined) {
-    if (input.playbackMethod !== "direct" && input.playbackMethod !== "hls") {
-      throw new ApiError(
-        400,
-        "invalid_playback_report",
-        "playbackMethod must be direct or hls",
-      );
-    }
-    report.playbackMethod = input.playbackMethod;
-  }
-
-  return report;
-}
-
 export function playbackReportBodies(
   itemId: string,
-  input: PlaybackReportInput,
+  input: PlaybackReport,
 ): PlaybackReportBodies {
   const base = {
     ItemId: itemId,
@@ -731,13 +573,6 @@ export function playbackReportBodies(
       Failed: false,
     },
   };
-}
-
-function validateId(value: unknown, name: string): string {
-  if (typeof value !== "string" || !ID_PATTERN.test(value)) {
-    throw new ApiError(400, "invalid_playback_report", `Invalid ${name}`);
-  }
-  return value;
 }
 
 function assignIfDefined<T extends object, K extends keyof T>(

@@ -1,6 +1,8 @@
 import "@fastify/cookie";
 
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
+import { Type } from "typebox";
 
 import {
   generatePin,
@@ -11,6 +13,8 @@ import {
 import type { AppConfig } from "../config.js";
 import type { DiskShareService } from "../disk-shares.js";
 import { ApiError, isUnauthorized, UpstreamError } from "../errors.js";
+import { CreateProfileRequest, ManagedProfile, ProfilePinResponse } from "../schemas/auth.js";
+import { ErrorResponse, noContent, ref } from "../schemas/common.js";
 import { createJellyfinClient } from "../upstream/jellyfin.js";
 
 export interface ProfileDependencies {
@@ -19,29 +23,48 @@ export interface ProfileDependencies {
   diskShares: Pick<DiskShareService, "removeOverride">;
 }
 
-interface ProfileParams {
-  id: string;
-}
-
-interface CreateProfileBody {
-  name: string;
-}
+const ProfileParams = Type.Object({ id: Type.String() });
 
 export function registerProfileRoutes(
   app: FastifyInstance,
   config: AppConfig,
   deps: ProfileDependencies,
 ): void {
-  app.get("/api/profiles", async (request, reply) => {
+  const api = app.withTypeProvider<TypeBoxTypeProvider>();
+
+  api.get("/api/profiles", {
+    schema: {
+      operationId: "listProfiles",
+      tags: ["profiles"],
+      summary: "List people and any PINs still pending",
+      description: "Administrators only.",
+      response: {
+        200: Type.Array(ref(ManagedProfile), { description: "Everyone churn manages." }),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     requireAdmin(request);
     return deps.store.listProfiles().map(managedProfile);
   });
 
-  app.post<{ Body: unknown }>("/api/profiles", async (request, reply) => {
+  api.post("/api/profiles", {
+    schema: {
+      operationId: "createProfile",
+      tags: ["profiles"],
+      summary: "Add a person and their Jellyfin user",
+      description: "Administrators only.",
+      body: ref(CreateProfileRequest),
+      response: {
+        201: ref(ProfilePinResponse),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     requireAdmin(request);
-    const name = parseProfileName(request.body);
+    const name = parseProfileName(request.body.name);
     if (deps.store.getProfileByName(name)) {
       throw new ApiError(409, "profile_exists", "A person with that name already exists");
     }
@@ -86,8 +109,21 @@ export function registerProfileRoutes(
     return { profile: managedProfile(profile), pin };
   });
 
-  app.post<{ Params: ProfileParams }>(
+  api.post(
     "/api/profiles/:id/pin",
+    {
+      schema: {
+        operationId: "resetProfilePin",
+        tags: ["profiles"],
+        summary: "Reset a person's PIN and sign them out",
+        description: "Administrators only.",
+        params: ProfileParams,
+        response: {
+          200: ref(ProfilePinResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
       requireAdmin(request);
@@ -113,7 +149,19 @@ export function registerProfileRoutes(
     },
   );
 
-  app.delete<{ Params: ProfileParams }>("/api/profiles/:id", async (request, reply) => {
+  api.delete("/api/profiles/:id", {
+    schema: {
+      operationId: "deleteProfile",
+      tags: ["profiles"],
+      summary: "Delete a person and their Jellyfin user",
+      description: "Administrators only.",
+      params: ProfileParams,
+      response: {
+        204: noContent("The person was deleted."),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     requireAdmin(request);
     const profile = requireProfile(deps.store, request.params.id);
@@ -142,13 +190,7 @@ export function registerProfileRoutes(
   });
 }
 
-function managedProfile(profile: ProfileRecord): {
-  id: string;
-  name: string;
-  initialPin: string | null;
-  passwordSet: boolean;
-  createdAt: number;
-} {
+function managedProfile(profile: ProfileRecord): ManagedProfile {
   return {
     id: profile.id,
     name: profile.name,
@@ -158,14 +200,7 @@ function managedProfile(profile: ProfileRecord): {
   };
 }
 
-function parseProfileName(body: unknown): string {
-  if (typeof body !== "object" || body === null) {
-    throw new ApiError(400, "invalid_request", "A name is required");
-  }
-  const name = (body as Partial<CreateProfileBody>).name;
-  if (typeof name !== "string") {
-    throw new ApiError(400, "invalid_request", "A name is required");
-  }
+function parseProfileName(name: string): string {
   const trimmed = name.trim();
   if (!trimmed) {
     throw new ApiError(400, "invalid_request", "A name is required");

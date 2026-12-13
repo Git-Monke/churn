@@ -1,19 +1,9 @@
 import type { IntroDbConfig } from "./config.js";
 import { isUpstreamNotFound, UpstreamError } from "./errors.js";
 import { fetchJson } from "./http.js";
+import type { IntroDbSegment, IntroDbSegments } from "./schemas/playback.js";
 
-/** One intro/recap/outro range, in seconds from the start of the item. */
-export interface IntroDbSegment {
-  startSec: number;
-  endSec: number;
-}
-
-export interface IntroDbSegments {
-  intro?: IntroDbSegment;
-  recap?: IntroDbSegment;
-  outro?: IntroDbSegment;
-  postCredits?: IntroDbSegment;
-}
+export type { IntroDbSegment, IntroDbSegments };
 
 const IMDB_ID_PATTERN = /^tt\d{7,8}$/;
 const MAX_SEGMENT_MS = 24 * 60 * 60 * 1000;

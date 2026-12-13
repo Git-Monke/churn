@@ -19,6 +19,7 @@ let generated: string;
 let operations: Array<{ method: string; url: string; operation: Operation }>;
 let app: FastifyInstance;
 let serverDir: string;
+const registered = new Set<string>();
 
 beforeAll(async () => {
   generated = await buildOpenApi();
@@ -33,6 +34,17 @@ beforeAll(async () => {
   serverDir = mkdtempSync(path.join(tmpdir(), "churn-openapi-test-"));
   app = await buildServer(
     loadConfig({ serverDir, env: {}, readDotEnv: false, detectLan: () => undefined }),
+    {
+      beforeRoutes: (instance) => {
+        instance.addHook("onRoute", (route) => {
+          for (const method of [route.method].flat()) {
+            if (method !== "HEAD" && route.url.startsWith("/api/")) {
+              registered.add(`${method} ${route.url.replace(/:\w+|\*/g, "x")}`);
+            }
+          }
+        });
+      },
+    },
   );
 });
 
@@ -44,6 +56,12 @@ afterAll(async () => {
 describe("OpenAPI document", () => {
   it("is up to date; run `npm run openapi` in server/ if this fails", () => {
     expect(readFileSync(OPENAPI_PATH, "utf8") === generated).toBe(true);
+  });
+
+  it("describes every API route", () => {
+    expect(operations.map(({ method, url }) => `${method} ${url}`).sort()).toEqual(
+      [...registered].sort(),
+    );
   });
 
   it("gives every operation a unique id and a success response", () => {

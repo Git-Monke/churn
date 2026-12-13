@@ -1,3 +1,7 @@
+import type { ReleasePlayback } from "./schemas/releases.js";
+
+export type { ReleasePlayback };
+
 /**
  * How likely a release is to play directly (without Jellyfin converting it as
  * it plays) on common clients, judged from its name alone.
@@ -20,17 +24,6 @@ export const PLAYBACK_RANK = {
 } as const;
 
 export type PlaybackRank = (typeof PLAYBACK_RANK)[keyof typeof PLAYBACK_RANK];
-
-export interface ReleasePlayback {
-  rank: PlaybackRank;
-  /**
-   * Video format the name states, e.g. `AV1` (usually needs converting) or
-   * `HEVC` (plays directly). Absent when the name does not say.
-   */
-  codec?: string;
-  /** Audio that usually needs converting, e.g. `DTS`. Set even when the codec is unknown. */
-  audio?: string;
-}
 
 const B = "(?:^|[^a-z0-9])";
 const E = "(?:[^a-z0-9]|$)";

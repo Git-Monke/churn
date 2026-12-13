@@ -1,4 +1,6 @@
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
+import { Type } from "typebox";
 
 import type { AppConfig, ServiceConfig } from "../config.js";
 import { movieMetadata, seriesMetadata } from "../activity.js";
@@ -14,12 +16,13 @@ import {
   type MediaCache,
 } from "../media-cache.js";
 import type { ReleaseSearchService } from "../release-search.js";
-import type {
+import { ArrIdParam, ErrorResponse, ref, stringEnum } from "../schemas/common.js";
+import {
   CancelLibraryItemResponse,
-  RequestedLibraryItem,
   RequestedLibraryResponse,
-  RequestedLibraryServiceState,
-} from "../types.js";
+  type RequestedLibraryItem,
+  type RequestedLibraryServiceState,
+} from "../schemas/library.js";
 import { isMovieAvailable, isSeriesAvailable } from "../search.js";
 import { movieTitleMatches } from "../qbittorrent-activity.js";
 import { tokenize, torrentBelongsToShow } from "../qbittorrent-show.js";
@@ -44,7 +47,19 @@ export function registerRequestedLibraryRoutes(
   releaseSearch: ReleaseSearchService,
   mediaAttribution: MediaAttributionStore,
 ): void {
-  app.get("/api/library/requested", async (_request, reply) => {
+  const api = app.withTypeProvider<TypeBoxTypeProvider>();
+
+  api.get("/api/library/requested", {
+    schema: {
+      operationId: "getRequestedLibrary",
+      tags: ["library"],
+      summary: "List titles tracked by Sonarr and Radarr",
+      response: {
+        200: ref(RequestedLibraryResponse),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (_request, reply) => {
     reply.header("cache-control", "no-store");
     const [sonarr, radarr] = await Promise.all([
       loadRequestedLibrary(
@@ -73,13 +88,24 @@ export function registerRequestedLibraryRoutes(
     return response;
   });
 
-  app.delete<{ Params: { service: string; id: string } }>(
+  api.delete(
     "/api/library/requested/:service/:id",
+    {
+      schema: {
+        operationId: "deleteRequestedTitle",
+        tags: ["library"],
+        summary: "Delete a tracked title, its downloads and its files",
+        params: Type.Object({ service: stringEnum(["sonarr", "radarr"]), id: ArrIdParam }),
+        response: {
+          200: ref(CancelLibraryItemResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      const service = parseArrService(request.params.service);
-      const id = parsePositiveId(request.params.id);
-      return cancelRequestedTitle(config, service, id, releaseSearch, mediaAttribution);
+      const { service, id } = request.params;
+      return cancelRequestedTitle(config, service, Number(id), releaseSearch, mediaAttribution);
     },
   );
 }
@@ -381,24 +407,6 @@ function scheduleJellyfinRefresh(config: AppConfig): void {
     void refreshJellyfinLibrary(config).catch(() => undefined);
   }, 1_500);
   timer.unref?.();
-}
-
-function parseArrService(value: string): ArrServiceId {
-  if (value === "sonarr" || value === "radarr") {
-    return value;
-  }
-  throw new ApiError(400, "invalid_service", "service must be sonarr or radarr");
-}
-
-function parsePositiveId(value: string): number {
-  if (!/^\d{1,10}$/.test(value)) {
-    throw new ApiError(400, "invalid_id", "id must be a positive integer");
-  }
-  const id = Number.parseInt(value, 10);
-  if (!Number.isSafeInteger(id) || id < 1) {
-    throw new ApiError(400, "invalid_id", "id must be a positive integer");
-  }
-  return id;
 }
 
 async function loadRequestedLibrary(

@@ -1,6 +1,8 @@
 import { Readable } from "node:stream";
 
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { Type, type Static } from "typebox";
 
 import { expireSession, requireAuth } from "../auth.js";
 import type { AppConfig } from "../config.js";
@@ -12,18 +14,24 @@ import {
   buildJellyfinStreamUrl,
   canBrowserDirectPlay,
   mapPlaybackItem,
-  parsePlaybackQuality,
-  parsePlaybackReport,
   pickMediaSource,
   pickNextEpisode,
   playbackHlsPath,
   playbackReportBodies,
   playbackStreamPath,
   rewriteHlsPlaylist,
-  type PlaybackItemResponse,
 } from "../playback.js";
 import type { IntroDbService } from "../introdb-warm.js";
 import { createNextEpisodeLookup } from "../next-episode.js";
+import {
+  ErrorResponse,
+  fileContent,
+  JellyfinIdParam,
+  noContent,
+  PlaybackIdParam,
+  ref,
+} from "../schemas/common.js";
+import { PlaybackItemResponse, PlaybackQuality, PlaybackReport } from "../schemas/playback.js";
 import {
   createJellyfinClient,
   providerString,
@@ -33,36 +41,40 @@ import { errorMessage } from "../upstream/states.js";
 
 type ReportKind = "start" | "progress" | "stop";
 
-interface PlaybackParams {
-  itemId: string;
-}
+const ItemParams = Type.Object({ itemId: JellyfinIdParam });
 
-interface StreamQuery {
-  mediaSourceId?: unknown;
-  playSessionId?: unknown;
-  quality?: unknown;
-}
+const HlsAssetParams = Type.Object({
+  itemId: JellyfinIdParam,
+  "*": Type.String({ description: "Path taken from the playlist." }),
+});
 
-interface HlsAssetParams {
-  itemId: string;
-  "*": string;
-}
+const SubtitleParams = Type.Object({
+  itemId: JellyfinIdParam,
+  index: Type.String({ pattern: "^[0-9]{1,4}$", description: "The track's `index`." }),
+});
 
-interface ItemQuery {
-  quality?: unknown;
-}
+const QualityQuery = Type.Object({ quality: Type.Optional(PlaybackQuality) });
+const DownloadQuery = Type.Object({ mediaSourceId: Type.Optional(PlaybackIdParam) });
+const SubtitleQuery = Type.Object({ mediaSourceId: PlaybackIdParam });
+const StreamQuery = Type.Object({
+  mediaSourceId: Type.Optional(PlaybackIdParam),
+  playSessionId: Type.Optional(PlaybackIdParam),
+});
+const HlsQuery = Type.Object({
+  mediaSourceId: Type.Optional(PlaybackIdParam),
+  playSessionId: Type.Optional(PlaybackIdParam),
+  quality: Type.Optional(PlaybackQuality),
+});
 
-interface SubtitleParams {
-  itemId: string;
-  index: string;
-}
+/** Players may report without a body; it means nothing is known yet. */
+const ReportBody = Type.Union([ref(PlaybackReport), Type.Null()]);
 
-interface SubtitleQuery {
-  mediaSourceId?: unknown;
-}
+const MEDIA_RESPONSES = {
+  200: fileContent("video/*", "The whole file."),
+  206: fileContent("video/*", "The requested range."),
+  416: { description: "The requested range is outside the file.", type: "null" },
+};
 
-const ITEM_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
-const SESSION_ID_PATTERN = /^[A-Za-z0-9._~-]{1,128}$/;
 const HLS_ASSET_PATTERN = /^[A-Za-z0-9._~/-]{1,512}$/;
 const MEDIA_HEADERS = [
   "content-type",
@@ -79,18 +91,32 @@ export function registerPlaybackRoutes(
   config: AppConfig,
   introDb: IntroDbService,
 ): void {
+  const api = app.withTypeProvider<TypeBoxTypeProvider>();
   const seriesImdbCache = new Map<
     string,
     { imdbId?: string; fetchedAt: number }
   >();
   const getSeriesEpisodes = createNextEpisodeLookup();
-  app.get<{ Params: PlaybackParams; Querystring: ItemQuery }>(
+  api.get(
     "/api/playback/items/:itemId",
+    {
+      schema: {
+        operationId: "getPlaybackItem",
+        tags: ["playback"],
+        summary: "Get how to play a movie or episode",
+        params: ItemParams,
+        querystring: QualityQuery,
+        response: {
+          200: ref(PlaybackItemResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply): Promise<PlaybackItemResponse> => {
       reply.header("cache-control", "no-store");
       const auth = requireAuth(request);
-      const itemId = parseItemId(request.params.itemId);
-      const quality = parsePlaybackQuality(request.query.quality);
+      const itemId = request.params.itemId;
+      const quality = request.query.quality ?? "max";
       const client = createJellyfinClient(
         config.services.jellyfin,
         config.requestTimeoutMs,
@@ -213,11 +239,25 @@ export function registerPlaybackRoutes(
     },
   );
 
-  app.get<{ Params: PlaybackParams; Querystring: StreamQuery }>(
+  app.get<{ Params: Static<typeof ItemParams>; Querystring: Static<typeof HlsQuery> }>(
     "/api/playback/items/:itemId/hls.m3u8",
+    {
+      schema: {
+        operationId: "getHlsPlaylist",
+        tags: ["playback"],
+        summary: "Get the playlist of a converted stream",
+        description: "Use the item's `streamUrl`.",
+        params: ItemParams,
+        querystring: HlsQuery,
+        response: {
+          200: fileContent("application/vnd.apple.mpegurl", "The HLS playlist."),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       const auth = requireAuth(request);
-      const itemId = parseItemId(request.params.itemId);
+      const itemId = request.params.itemId;
       const client = createJellyfinClient(
         config.services.jellyfin,
         config.requestTimeoutMs,
@@ -227,15 +267,9 @@ export function registerPlaybackRoutes(
         },
       );
 
-      let mediaSourceId = parseOptionalSessionId(
-        request.query.mediaSourceId,
-        "mediaSourceId",
-      );
-      let playSessionId = parseOptionalSessionId(
-        request.query.playSessionId,
-        "playSessionId",
-      );
-      const quality = parsePlaybackQuality(request.query.quality);
+      let mediaSourceId = request.query.mediaSourceId;
+      let playSessionId = request.query.playSessionId;
+      const quality = request.query.quality ?? "max";
 
       let source;
       try {
@@ -282,11 +316,25 @@ export function registerPlaybackRoutes(
     },
   );
 
-  app.get<{ Params: PlaybackParams; Querystring: StreamQuery }>(
+  app.get<{ Params: Static<typeof ItemParams>; Querystring: Static<typeof StreamQuery> }>(
     "/api/playback/items/:itemId/stream",
+    {
+      schema: {
+        operationId: "streamOriginal",
+        tags: ["playback"],
+        summary: "Stream the original file",
+        description: "Use the item's `streamUrl`. Supports `Range` requests.",
+        params: ItemParams,
+        querystring: StreamQuery,
+        response: {
+          ...MEDIA_RESPONSES,
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       const auth = requireAuth(request);
-      const itemId = parseItemId(request.params.itemId);
+      const itemId = request.params.itemId;
       const client = createJellyfinClient(
         config.services.jellyfin,
         config.requestTimeoutMs,
@@ -296,14 +344,8 @@ export function registerPlaybackRoutes(
         },
       );
 
-      let mediaSourceId = parseOptionalSessionId(
-        request.query.mediaSourceId,
-        "mediaSourceId",
-      );
-      let playSessionId = parseOptionalSessionId(
-        request.query.playSessionId,
-        "playSessionId",
-      );
+      let mediaSourceId = request.query.mediaSourceId;
+      let playSessionId = request.query.playSessionId;
 
       try {
         if (!mediaSourceId || !playSessionId) {
@@ -340,15 +382,26 @@ export function registerPlaybackRoutes(
     },
   );
 
-  app.get<{ Params: PlaybackParams; Querystring: StreamQuery }>(
+  app.get<{ Params: Static<typeof ItemParams>; Querystring: Static<typeof DownloadQuery> }>(
     "/api/playback/items/:itemId/download",
+    {
+      schema: {
+        operationId: "downloadOriginal",
+        tags: ["playback"],
+        summary: "Download the original file",
+        description: "Use the item's `downloadUrl`. Supports `Range` requests.",
+        params: ItemParams,
+        querystring: DownloadQuery,
+        response: {
+          ...MEDIA_RESPONSES,
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       const auth = requireAuth(request);
-      const itemId = parseItemId(request.params.itemId);
-      const mediaSourceId = parseOptionalSessionId(
-        request.query.mediaSourceId,
-        "mediaSourceId",
-      );
+      const itemId = request.params.itemId;
+      const mediaSourceId = request.query.mediaSourceId;
       const client = createJellyfinClient(
         config.services.jellyfin,
         config.requestTimeoutMs,
@@ -375,10 +428,23 @@ export function registerPlaybackRoutes(
     },
   );
 
-  app.get<{ Params: HlsAssetParams; Querystring: Record<string, unknown> }>(
+  app.get<{ Params: Static<typeof HlsAssetParams>; Querystring: Record<string, unknown> }>(
     "/api/playback/items/:itemId/jellyfin/*",
+    {
+      schema: {
+        operationId: "getHlsAsset",
+        tags: ["playback"],
+        summary: "Get a playlist or segment of a converted stream",
+        description: "Addresses come from the HLS playlist, with their query; do not build them.",
+        params: HlsAssetParams,
+        response: {
+          ...MEDIA_RESPONSES,
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
-      const itemId = parseItemId(request.params.itemId);
+      const itemId = request.params.itemId;
       const asset = parseHlsAsset(request.params["*"]);
       const auth = requireAuth(request);
       const client = createJellyfinClient(
@@ -407,23 +473,30 @@ export function registerPlaybackRoutes(
     },
   );
 
-  app.get<{ Params: SubtitleParams; Querystring: SubtitleQuery }>(
+  app.get<{ Params: Static<typeof SubtitleParams>; Querystring: Static<typeof SubtitleQuery> }>(
     "/api/playback/items/:itemId/subtitles/:index",
+    {
+      schema: {
+        operationId: "getSubtitles",
+        tags: ["playback"],
+        summary: "Get a subtitle track as WebVTT",
+        params: SubtitleParams,
+        querystring: SubtitleQuery,
+        response: {
+          200: fileContent("text/vtt", "The subtitle track."),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       // Text tracks are immutable per media file, so let the browser reuse them
       // across quality switches that keep the same source.
       reply.header("cache-control", "private, max-age=3600");
       reply.header("referrer-policy", "no-referrer");
       const auth = requireAuth(request);
-      const itemId = parseItemId(request.params.itemId);
-      const mediaSourceId = parseOptionalSessionId(
-        request.query.mediaSourceId,
-        "mediaSourceId",
-      );
-      if (!mediaSourceId) {
-        throw new ApiError(400, "invalid_query", "mediaSourceId is required");
-      }
-      const index = parseSubtitleIndex(request.params.index);
+      const itemId = request.params.itemId;
+      const mediaSourceId = request.query.mediaSourceId;
+      const index = Number(request.params.index);
       const client = createJellyfinClient(
         config.services.jellyfin,
         config.requestTimeoutMs,
@@ -450,16 +523,55 @@ export function registerPlaybackRoutes(
     },
   );
 
-  app.post<{ Params: PlaybackParams; Body: unknown }>(
+  app.post<{ Params: Static<typeof ItemParams>; Body: Static<typeof ReportBody> | undefined }>(
     "/api/playback/items/:itemId/start",
+    {
+      schema: {
+        operationId: "reportPlaybackStart",
+        tags: ["playback"],
+        summary: "Report that playback started",
+        params: ItemParams,
+        body: ReportBody,
+        response: {
+          204: noContent("Recorded in Jellyfin."),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     (request, reply) => reportPlayback(request, reply, config, "start"),
   );
-  app.post<{ Params: PlaybackParams; Body: unknown }>(
+  app.post<{ Params: Static<typeof ItemParams>; Body: Static<typeof ReportBody> | undefined }>(
     "/api/playback/items/:itemId/progress",
+    {
+      schema: {
+        operationId: "reportPlaybackProgress",
+        tags: ["playback"],
+        summary: "Report the playback position",
+        params: ItemParams,
+        body: ReportBody,
+        response: {
+          204: noContent("Recorded in Jellyfin."),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     (request, reply) => reportPlayback(request, reply, config, "progress"),
   );
-  app.post<{ Params: PlaybackParams; Body: unknown }>(
+  app.post<{ Params: Static<typeof ItemParams>; Body: Static<typeof ReportBody> | undefined }>(
     "/api/playback/items/:itemId/stop",
+    {
+      schema: {
+        operationId: "reportPlaybackStop",
+        tags: ["playback"],
+        summary: "Report that playback stopped",
+        params: ItemParams,
+        body: ReportBody,
+        response: {
+          204: noContent("Recorded in Jellyfin."),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     (request, reply) => reportPlayback(request, reply, config, "stop"),
   );
 }
@@ -537,15 +649,17 @@ async function proxyUpstreamMedia(
 }
 
 async function reportPlayback(
-  request: FastifyRequest<{ Params: PlaybackParams; Body: unknown }>,
+  request: FastifyRequest<{
+    Params: Static<typeof ItemParams>;
+    Body: Static<typeof ReportBody> | undefined;
+  }>,
   reply: FastifyReply,
   config: AppConfig,
   kind: ReportKind,
 ): Promise<unknown> {
   const auth = requireAuth(request);
-  const itemId = parseItemId(request.params.itemId);
-  const input = parsePlaybackReport(request.body);
-  const bodies = playbackReportBodies(itemId, input);
+  const itemId = request.params.itemId;
+  const bodies = playbackReportBodies(itemId, request.body ?? {});
   const client = createJellyfinClient(
     config.services.jellyfin,
     config.requestTimeoutMs,
@@ -628,20 +742,6 @@ async function resolveSeriesImdb(
   return imdbId;
 }
 
-function parseSubtitleIndex(value: string): number {
-  if (!/^\d{1,4}$/.test(value)) {
-    throw new ApiError(400, "invalid_subtitle_index", "Invalid subtitle index");
-  }
-  return Number(value);
-}
-
-function parseItemId(value: string): string {
-  if (!ITEM_ID_PATTERN.test(value)) {
-    throw new ApiError(400, "invalid_item_id", "Invalid Jellyfin item id");
-  }
-  return value;
-}
-
 function parseHlsAsset(value: string): string {
   const segments = value.split("/");
   const valid =
@@ -649,19 +749,6 @@ function parseHlsAsset(value: string): string {
     !segments.some((segment) => segment === "." || segment === "..");
   if (!valid) {
     throw new ApiError(404, "playback_asset_not_found", "Video asset not found");
-  }
-  return value;
-}
-
-function parseOptionalSessionId(
-  value: unknown,
-  name: string,
-): string | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (typeof value !== "string" || !SESSION_ID_PATTERN.test(value)) {
-    throw new ApiError(400, "invalid_query", `Invalid ${name}`);
   }
   return value;
 }

@@ -1,5 +1,8 @@
 import { PLAYBACK_RANK, releasePlaybackRank } from "./release-compat.js";
 import type { ServarrRelease } from "./upstream/servarr.js";
+import type { ReleasePickReason } from "./schemas/releases.js";
+
+export type { ReleasePickReason };
 
 /**
  * A torrent with fewer seeders than this is treated as effectively dead. The
@@ -8,16 +11,6 @@ import type { ServarrRelease } from "./upstream/servarr.js";
  * 720p release with 1).
  */
 export const DEFAULT_MIN_SEEDERS = 5;
-
-export type ReleasePickReason =
-  /** Preferred quality tier, seeders cleared the gate. */
-  | "preferred"
-  /** An acceptable quality tier above the preferred one, because the preferred tier was dead. */
-  | "tier_upgrade"
-  /** Nothing cleared the gate; this is the least-bad release in the preferred tier. */
-  | "below_threshold"
-  /** No tier matched the profile; fall back to the best grab-able release. */
-  | "best_effort";
 
 export interface ReleasePickPolicy {
   /** Resolution tier derived from the requested quality profile name. */

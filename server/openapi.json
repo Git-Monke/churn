@@ -40,6 +40,618 @@
         },
         "description": "The request failed."
       },
+      "AuthUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "isAdmin"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Jellyfin user id."
+          },
+          "name": {
+            "type": "string"
+          },
+          "isAdmin": {
+            "type": "boolean",
+            "description": "Jellyfin administrator flag; gates profile management in Churn."
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "authenticated",
+          "user",
+          "kind",
+          "expiresAt"
+        ],
+        "properties": {
+          "authenticated": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "user": {
+            "$ref": "#/components/schemas/AuthUser"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "profile",
+              "direct"
+            ]
+          },
+          "profileId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "Signed in. The session is kept in a cookie."
+      },
+      "SignedOut": {
+        "type": "object",
+        "required": [
+          "authenticated"
+        ],
+        "properties": {
+          "authenticated": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          }
+        }
+      },
+      "ProfileSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "passwordSet"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "passwordSet": {
+            "type": "boolean",
+            "description": "False until the person replaces their one-time PIN."
+          }
+        }
+      },
+      "PasswordSetupRequired": {
+        "type": "object",
+        "required": [
+          "passwordSetupRequired",
+          "profile"
+        ],
+        "properties": {
+          "passwordSetupRequired": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileSummary"
+          }
+        },
+        "description": "The PIN was right; sign in again with a `newPassword` to finish."
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "ProfileLoginRequest": {
+        "type": "object",
+        "required": [
+          "profileId",
+          "password"
+        ],
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "description": "The password, or the one-time PIN on first use."
+          },
+          "newPassword": {
+            "type": "string",
+            "description": "Replaces the PIN. At least 12 characters with lower case, upper case, a number and a symbol."
+          }
+        }
+      },
+      "ChangePasswordRequest": {
+        "type": "object",
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "properties": {
+          "currentPassword": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string",
+            "description": "At least 12 characters with lower case, upper case, a number and a symbol."
+          }
+        }
+      },
+      "ChangePasswordResponse": {
+        "type": "object",
+        "required": [
+          "updated"
+        ],
+        "properties": {
+          "updated": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "description": "The password changed and every session of this person was signed out."
+      },
+      "ManagedProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "initialPin",
+          "passwordSet",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "initialPin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One-time PIN, until the person sets a password."
+          },
+          "passwordSet": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "number",
+            "description": "Milliseconds since the Unix epoch."
+          }
+        }
+      },
+      "CreateProfileRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "1–32 characters after trimming."
+          }
+        }
+      },
+      "ProfilePinResponse": {
+        "type": "object",
+        "required": [
+          "profile",
+          "pin"
+        ],
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/ManagedProfile"
+          },
+          "pin": {
+            "type": "string"
+          }
+        },
+        "description": "The person and their new one-time PIN."
+      },
+      "PasskeyAvailability": {
+        "type": "object",
+        "required": [
+          "origin"
+        ],
+        "properties": {
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The only web origin passkeys work on; null when they are not set up."
+          }
+        },
+        "description": "Whether passkeys can be used."
+      },
+      "Passkey": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "PasskeyRegistrationRequest": {
+        "type": "object",
+        "required": [
+          "password",
+          "label"
+        ],
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "Name for the passkey, 1–50 characters after trimming."
+          }
+        },
+        "description": "Send exactly one of `profileId` and `username`."
+      },
+      "PasskeyRegistrationOptions": {
+        "type": "object",
+        "required": [
+          "rp",
+          "user",
+          "challenge",
+          "pubKeyCredParams"
+        ],
+        "properties": {
+          "rp": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            }
+          },
+          "user": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "displayName"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              }
+            }
+          },
+          "challenge": {
+            "type": "string"
+          },
+          "pubKeyCredParams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "alg",
+                "type"
+              ],
+              "properties": {
+                "alg": {
+                  "type": "integer"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "public-key"
+                  ]
+                }
+              }
+            }
+          },
+          "timeout": {
+            "type": "integer"
+          },
+          "excludeCredentials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "type"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "public-key"
+                  ]
+                },
+                "transports": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "authenticatorSelection": {
+            "type": "object",
+            "properties": {
+              "authenticatorAttachment": {
+                "type": "string"
+              },
+              "requireResidentKey": {
+                "type": "boolean"
+              },
+              "residentKey": {
+                "type": "string"
+              },
+              "userVerification": {
+                "type": "string"
+              }
+            }
+          },
+          "hints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "attestation": {
+            "type": "string"
+          },
+          "extensions": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          }
+        },
+        "description": "WebAuthn creation options; pass them to the platform's passkey API."
+      },
+      "PasskeyAuthenticationOptions": {
+        "type": "object",
+        "required": [
+          "challenge"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "timeout": {
+            "type": "integer"
+          },
+          "rpId": {
+            "type": "string"
+          },
+          "allowCredentials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "type"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "public-key"
+                  ]
+                },
+                "transports": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "userVerification": {
+            "type": "string"
+          },
+          "hints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "extensions": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          }
+        },
+        "description": "WebAuthn request options; pass them to the platform's passkey API."
+      },
+      "PasskeyRegistrationResult": {
+        "type": "object",
+        "required": [
+          "id",
+          "rawId",
+          "type",
+          "response",
+          "clientExtensionResults"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "rawId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "public-key"
+            ]
+          },
+          "response": {
+            "type": "object",
+            "required": [
+              "clientDataJSON",
+              "attestationObject"
+            ],
+            "properties": {
+              "clientDataJSON": {
+                "type": "string"
+              },
+              "attestationObject": {
+                "type": "string"
+              },
+              "authenticatorData": {
+                "type": "string"
+              },
+              "transports": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "publicKeyAlgorithm": {
+                "type": "integer"
+              },
+              "publicKey": {
+                "type": "string"
+              }
+            }
+          },
+          "authenticatorAttachment": {
+            "type": "string"
+          },
+          "clientExtensionResults": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          }
+        },
+        "description": "The platform's WebAuthn registration response."
+      },
+      "PasskeyAuthenticationResult": {
+        "type": "object",
+        "required": [
+          "id",
+          "rawId",
+          "type",
+          "response",
+          "clientExtensionResults"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "rawId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "public-key"
+            ]
+          },
+          "response": {
+            "type": "object",
+            "required": [
+              "clientDataJSON",
+              "authenticatorData",
+              "signature"
+            ],
+            "properties": {
+              "clientDataJSON": {
+                "type": "string"
+              },
+              "authenticatorData": {
+                "type": "string"
+              },
+              "signature": {
+                "type": "string"
+              },
+              "userHandle": {
+                "type": "string"
+              }
+            }
+          },
+          "authenticatorAttachment": {
+            "type": "string"
+          },
+          "clientExtensionResults": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          }
+        },
+        "description": "The platform's WebAuthn authentication response."
+      },
       "ActivityItem": {
         "type": "object",
         "required": [
@@ -306,6 +918,300 @@
           }
         },
         "description": "Active downloads grouped by title."
+      },
+      "DiskShareSummary": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "state",
+          "userCount",
+          "limitBytes",
+          "usedBytes",
+          "libraryBytes",
+          "downloadBytes",
+          "remainingBytes",
+          "usedPercent",
+          "nearLimit",
+          "customLimit"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "userCount": {
+            "type": "integer"
+          },
+          "limitBytes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usedBytes": {
+            "type": "number"
+          },
+          "libraryBytes": {
+            "type": "number"
+          },
+          "downloadBytes": {
+            "type": "number"
+          },
+          "remainingBytes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usedPercent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nearLimit": {
+            "type": "boolean"
+          },
+          "customLimit": {
+            "type": "boolean"
+          }
+        },
+        "description": "The signed-in person's share of the disk."
+      },
+      "DeleteSuggestion": {
+        "type": "object",
+        "required": [
+          "service",
+          "kind",
+          "arrId",
+          "title",
+          "sizeBytes"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "sonarr",
+              "radarr"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ]
+          },
+          "arrId": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "lastWatchedAt": {
+            "type": "string",
+            "description": "Most recent watch by anyone on the server; absent when never watched."
+          },
+          "downloadedAt": {
+            "type": "string",
+            "description": "When the newest file was added to Jellyfin."
+          }
+        },
+        "description": "A title the person could delete to make room, stalest first."
+      },
+      "DeleteSuggestionsResponse": {
+        "type": "object",
+        "required": [
+          "state",
+          "items"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeleteSuggestion"
+            }
+          }
+        },
+        "description": "Titles that could be deleted to make room."
+      },
+      "DiskShareUserShare": {
+        "type": "object",
+        "required": [
+          "profileId",
+          "jellyfinUserId",
+          "name",
+          "limitBytes",
+          "customLimit",
+          "usedBytes",
+          "nearLimit"
+        ],
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "jellyfinUserId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "limitBytes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customLimit": {
+            "type": "boolean"
+          },
+          "usedBytes": {
+            "type": "number"
+          },
+          "nearLimit": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DiskShareAdminResponse": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "state",
+          "userCount",
+          "users"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "totalBytes": {
+            "type": "number"
+          },
+          "equalShareBytes": {
+            "type": "number"
+          },
+          "userCount": {
+            "type": "integer"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiskShareUserShare"
+            }
+          }
+        },
+        "description": "Everyone's share of the disk."
+      },
+      "DiskShareSettings": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "description": "Whether disk shares are enforced."
+      },
+      "SetDiskShareLimitRequest": {
+        "type": "object",
+        "required": [
+          "limitBytes"
+        ],
+        "properties": {
+          "limitBytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null returns the person to an equal share."
+          }
+        }
+      },
+      "DiskShareLimitResponse": {
+        "type": "object",
+        "required": [
+          "profileId",
+          "limitBytes"
+        ],
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "limitBytes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "description": "The person's new limit."
       },
       "HealthResponse": {
         "type": "object",
@@ -654,6 +1560,1910 @@
           }
         },
         "description": "Result of a live VPN leak test."
+      },
+      "MediaAddedBy": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Jellyfin user id; stable across renames."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name captured when the title was added."
+          }
+        },
+        "description": "The Jellyfin user that requested a title through Churn."
+      },
+      "LibraryItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Movie",
+              "Series"
+            ]
+          },
+          "year": {
+            "type": "integer"
+          },
+          "overview": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "officialRating": {
+            "type": "string"
+          },
+          "runtimeMinutes": {
+            "type": "number"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "tmdbId": {
+            "type": "integer"
+          },
+          "tvdbId": {
+            "type": "integer"
+          },
+          "imdbId": {
+            "type": "string"
+          },
+          "addedBy": {
+            "$ref": "#/components/schemas/MediaAddedBy"
+          }
+        }
+      },
+      "LibraryResponse": {
+        "type": "object",
+        "required": [
+          "source",
+          "state",
+          "items",
+          "total"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "jellyfin"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "setup_required",
+              "unconfigured",
+              "unauthorized",
+              "unreachable"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryItem"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "description": "The signed-in person's library. Upstream problems are reported in `state`, not as an error."
+      },
+      "ContinueWatchingItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "positionTicks",
+          "playedPercentage"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "episode"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "Series name for episodes, movie title for films."
+          },
+          "episodeTitle": {
+            "type": "string",
+            "description": "Episode title; absent for movies."
+          },
+          "seriesId": {
+            "type": "string"
+          },
+          "seasonNumber": {
+            "type": "integer"
+          },
+          "episodeNumber": {
+            "type": "integer"
+          },
+          "runtimeTicks": {
+            "type": "integer"
+          },
+          "positionTicks": {
+            "type": "integer"
+          },
+          "playedPercentage": {
+            "type": "number",
+            "description": "Played percentage, 0–100."
+          },
+          "upNext": {
+            "type": "boolean",
+            "description": "The episode after the last completed one, offered before it is started. `positionTicks` and `playedPercentage` are 0 for these cards."
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "lastPlayedDate": {
+            "type": "string"
+          }
+        },
+        "description": "One partly watched title, straight from Jellyfin's per-user resume list."
+      },
+      "ContinueWatchingResponse": {
+        "type": "object",
+        "required": [
+          "source",
+          "state",
+          "items"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "jellyfin"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "setup_required",
+              "unconfigured",
+              "unauthorized",
+              "unreachable"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContinueWatchingItem"
+            }
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "description": "Partly watched titles and next episodes. Upstream problems are reported in `state`."
+      },
+      "RequestedLibraryItem": {
+        "type": "object",
+        "required": [
+          "key",
+          "service",
+          "kind",
+          "arrId",
+          "title",
+          "available"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "sonarr",
+              "radarr"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ]
+          },
+          "arrId": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "overview": {
+            "type": "string"
+          },
+          "network": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "runtimeMinutes": {
+            "type": "number"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "tmdbId": {
+            "type": "integer"
+          },
+          "tvdbId": {
+            "type": "integer"
+          },
+          "imdbId": {
+            "type": "string"
+          },
+          "addedBy": {
+            "$ref": "#/components/schemas/MediaAddedBy"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Arr import hint: the arr has a file, but only Jellyfin can say whether the title is playable. Used for scan-state and release-prefetch decisions, never for the Available badge or play links."
+          }
+        },
+        "description": "A title tracked by Sonarr/Radarr, whether or not it has downloaded yet."
+      },
+      "RequestedLibraryServiceState": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "sonarr",
+              "radarr"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unconfigured",
+              "unauthorized",
+              "unreachable"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "RequestedLibraryResponse": {
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "services",
+          "items",
+          "total"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestedLibraryServiceState"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestedLibraryItem"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "description": "Titles tracked by Sonarr and Radarr."
+      },
+      "CancelLibraryItemResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "kind",
+          "id",
+          "queueRemoved"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "cancelled"
+            ]
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "sonarr",
+              "radarr"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "queueRemoved": {
+            "type": "integer",
+            "description": "Number of Sonarr/Radarr queue records removed for this title."
+          }
+        },
+        "description": "The title was removed from Sonarr or Radarr."
+      },
+      "CancelJellyfinItemResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "cancelled"
+            ]
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "jellyfin"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "description": "The title was removed from Jellyfin."
+      },
+      "MovieDetailResponse": {
+        "type": "object",
+        "required": [
+          "source",
+          "state",
+          "movie"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "jellyfin",
+              "radarr"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unconfigured",
+              "unauthorized",
+              "unreachable"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "movie": {
+            "type": "object",
+            "required": [
+              "title"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "year": {
+                "type": "integer"
+              },
+              "overview": {
+                "type": "string"
+              },
+              "network": {
+                "type": "string"
+              },
+              "rating": {
+                "type": "number"
+              },
+              "runtimeMinutes": {
+                "type": "number"
+              },
+              "imageUrl": {
+                "type": "string"
+              },
+              "tmdbId": {
+                "type": "integer"
+              },
+              "imdbId": {
+                "type": "string"
+              }
+            }
+          },
+          "jellyfinId": {
+            "type": "string",
+            "description": "Jellyfin item id, when the movie is available to play."
+          },
+          "radarrId": {
+            "type": "integer",
+            "description": "Radarr movie id, when the movie is tracked in Radarr."
+          },
+          "imported": {
+            "type": "boolean",
+            "description": "Radarr imported the file but Jellyfin does not list the movie yet: the in-between state between a finished download and a playable title."
+          },
+          "download": {
+            "$ref": "#/components/schemas/ActivityItem"
+          }
+        },
+        "description": "Movie details, with any active download."
+      },
+      "MovieDownloadResponse": {
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "ready"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "False until the full movie detail route has populated the identity cache."
+          },
+          "download": {
+            "$ref": "#/components/schemas/ActivityItem"
+          }
+        },
+        "description": "Live download progress for the movie."
+      },
+      "CancelMovieDownloadResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "queueRemoved"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "cancelled"
+            ]
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "radarr"
+            ]
+          },
+          "queueRemoved": {
+            "type": "integer",
+            "description": "Number of Radarr queue records removed for this movie."
+          },
+          "downloadClientRemoved": {
+            "type": "integer",
+            "description": "Number of untracked qBittorrent torrents removed directly."
+          }
+        },
+        "description": "The movie's download was cancelled."
+      },
+      "ReleasePlayback": {
+        "type": "object",
+        "required": [
+          "rank"
+        ],
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "description": "0 plays directly, 1 needs its audio converted, 2 is unknown, 3 needs its video converted."
+          },
+          "codec": {
+            "type": "string",
+            "description": "Video format the name states, e.g. `AV1` (usually needs converting) or `HEVC` (plays directly). Absent when the name does not say."
+          },
+          "audio": {
+            "type": "string",
+            "description": "Audio that usually needs converting, e.g. `DTS`. Set even when the codec is unknown."
+          }
+        }
+      },
+      "ShowRelease": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "sizeBytes",
+          "seasonLabel",
+          "multiSeason",
+          "approved",
+          "canGrab",
+          "recommended",
+          "rejections",
+          "mappedEpisodeCount"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque id for grabbing this release without exposing its GUID/magnet URL."
+          },
+          "title": {
+            "type": "string"
+          },
+          "indexer": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "integer",
+            "description": "0 = 480p/SD, 1 = 720p, 2 = 1080p, 3 = 2160p; 99 = unknown."
+          },
+          "tierLabel": {
+            "type": "string"
+          },
+          "seasonLabel": {
+            "type": "string"
+          },
+          "episodeLabel": {
+            "type": "string"
+          },
+          "multiSeason": {
+            "type": "boolean"
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "canGrab": {
+            "type": "boolean"
+          },
+          "recommended": {
+            "type": "boolean"
+          },
+          "recommendation": {
+            "type": "string",
+            "enum": [
+              "preferred",
+              "tier_upgrade",
+              "below_threshold",
+              "best_effort"
+            ],
+            "description": "`preferred`: right quality with enough seeders. `tier_upgrade`: a higher quality, because the preferred one had too few. `below_threshold`: the best of the preferred quality, though nothing had enough. `best_effort`: nothing matched the quality profile."
+          },
+          "rejections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mappedEpisodeCount": {
+            "type": "integer"
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "torrent",
+              "usenet"
+            ]
+          },
+          "seeders": {
+            "type": "integer"
+          },
+          "leechers": {
+            "type": "integer"
+          },
+          "ageHours": {
+            "type": "number"
+          },
+          "publishDate": {
+            "type": "string"
+          },
+          "searchSeasonNumber": {
+            "type": "integer",
+            "description": "Season search that produced this release, used to look it up again on grab."
+          },
+          "downloadDetail": {
+            "type": "string",
+            "description": "Why a result is visible but cannot be sent to qBittorrent."
+          },
+          "playback": {
+            "$ref": "#/components/schemas/ReleasePlayback"
+          }
+        }
+      },
+      "ReleaseGroup": {
+        "type": "object",
+        "required": [
+          "tier",
+          "label",
+          "lowSeeders",
+          "releases"
+        ],
+        "properties": {
+          "tier": {
+            "type": "integer",
+            "description": "0 = 480p/SD, 1 = 720p, 2 = 1080p, 3 = 2160p; 99 = unknown."
+          },
+          "label": {
+            "type": "string"
+          },
+          "maxSeeders": {
+            "type": "integer"
+          },
+          "lowSeeders": {
+            "type": "boolean",
+            "description": "True when the best release in this group has fewer than 50 seeders."
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShowRelease"
+            },
+            "description": "Direct play first, then seeders descending, size ascending, newest first."
+          }
+        }
+      },
+      "ReleaseIndexerProgress": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "state",
+          "count",
+          "canGrab"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "searching",
+              "finished",
+              "error"
+            ]
+          },
+          "count": {
+            "type": "integer"
+          },
+          "canGrab": {
+            "type": "boolean",
+            "description": "True when results from this indexer can be sent to qBittorrent."
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "ReleaseSearchProgress": {
+        "type": "object",
+        "required": [
+          "finished",
+          "total",
+          "indexers"
+        ],
+        "properties": {
+          "finished": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "indexers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseIndexerProgress"
+            }
+          }
+        }
+      },
+      "CachedReleasesResponse": {
+        "type": "object",
+        "required": [
+          "kind",
+          "service",
+          "targetId",
+          "state",
+          "refreshing",
+          "releaseCount",
+          "groups"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series-season"
+            ]
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "radarr",
+              "sonarr"
+            ]
+          },
+          "targetId": {
+            "type": "integer"
+          },
+          "seasonNumber": {
+            "type": "integer"
+          },
+          "episodeNumber": {
+            "type": "integer",
+            "description": "Set when the season results were narrowed to one episode."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "searching",
+              "error"
+            ]
+          },
+          "refreshing": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "fetchedAt": {
+            "type": "string"
+          },
+          "releaseCount": {
+            "type": "integer"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseGroup"
+            }
+          },
+          "progress": {
+            "$ref": "#/components/schemas/ReleaseSearchProgress"
+          }
+        },
+        "description": "Releases found so far. Poll while `state` is `searching`."
+      },
+      "GrabShowReleaseResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "title"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "grabbed"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "description": "The release was sent to qBittorrent."
+      },
+      "GrabMovieReleaseRequest": {
+        "type": "object",
+        "required": [
+          "releaseId"
+        ],
+        "properties": {
+          "releaseId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "description": "The `id` of a release from the release search."
+          }
+        }
+      },
+      "GrabShowReleaseRequest": {
+        "type": "object",
+        "required": [
+          "seasonNumber",
+          "releaseId"
+        ],
+        "properties": {
+          "seasonNumber": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "episodeNumber": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "searchSeasonNumber": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The release's own `searchSeasonNumber`, when it has one."
+          },
+          "releaseId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "description": "The `id` of a release from the release search."
+          }
+        }
+      },
+      "PlaybackQualityOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "max",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string",
+            "description": "Pre-formatted caps, e.g. \"720p · 5 Mbps\"."
+          }
+        }
+      },
+      "IntroDbSegment": {
+        "type": "object",
+        "required": [
+          "startSec",
+          "endSec"
+        ],
+        "properties": {
+          "startSec": {
+            "type": "number"
+          },
+          "endSec": {
+            "type": "number"
+          }
+        },
+        "description": "One intro/recap/outro range, in seconds from the start of the item."
+      },
+      "IntroDbSegments": {
+        "type": "object",
+        "properties": {
+          "intro": {
+            "$ref": "#/components/schemas/IntroDbSegment"
+          },
+          "recap": {
+            "$ref": "#/components/schemas/IntroDbSegment"
+          },
+          "outro": {
+            "$ref": "#/components/schemas/IntroDbSegment"
+          },
+          "postCredits": {
+            "$ref": "#/components/schemas/IntroDbSegment"
+          }
+        }
+      },
+      "PlaybackNextEpisode": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "seasonNumber",
+          "episodeNumber"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "seasonNumber": {
+            "type": "integer"
+          },
+          "episodeNumber": {
+            "type": "integer"
+          }
+        }
+      },
+      "PlaybackSubtitle": {
+        "type": "object",
+        "required": [
+          "index",
+          "url"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "description": "Jellyfin stream index; stable per item, not across episodes."
+          },
+          "title": {
+            "type": "string",
+            "description": "Container track name such as `English [SDH]`, when tagged."
+          },
+          "language": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Same-origin WebVTT proxy; never contains the Jellyfin token."
+          }
+        }
+      },
+      "PlaybackItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "name",
+          "streamUrl",
+          "downloadUrl",
+          "directPlay",
+          "playbackMethod",
+          "quality",
+          "qualities",
+          "subtitles"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Movie",
+              "Episode"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "seriesName": {
+            "type": "string"
+          },
+          "seriesId": {
+            "type": "string"
+          },
+          "seasonNumber": {
+            "type": "integer"
+          },
+          "episodeNumber": {
+            "type": "integer"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "officialRating": {
+            "type": "string",
+            "description": "Content rating such as `TV-PG`; movies only in practice."
+          },
+          "premiereDate": {
+            "type": "string",
+            "description": "ISO air date for episodes (`2009-04-16T00:00:00.0000000Z`)."
+          },
+          "overview": {
+            "type": "string"
+          },
+          "runtimeTicks": {
+            "type": "integer"
+          },
+          "positionTicks": {
+            "type": "integer"
+          },
+          "played": {
+            "type": "boolean"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "streamUrl": {
+            "type": "string",
+            "description": "Same-origin stream or HLS playlist; never contains the Jellyfin token."
+          },
+          "downloadUrl": {
+            "type": "string",
+            "description": "Same-origin download of the original file; never contains the token."
+          },
+          "playSessionId": {
+            "type": "string"
+          },
+          "mediaSourceId": {
+            "type": "string"
+          },
+          "directPlay": {
+            "type": "boolean"
+          },
+          "playbackMethod": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "hls"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "max",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "qualities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackQualityOption"
+            },
+            "description": "Selectable presets for this source; always contains `max`."
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackSubtitle"
+            },
+            "description": "Text subtitle tracks the browser can render as WebVTT overlays."
+          },
+          "nextEpisode": {
+            "$ref": "#/components/schemas/PlaybackNextEpisode"
+          },
+          "segments": {
+            "$ref": "#/components/schemas/IntroDbSegments"
+          }
+        }
+      },
+      "PlaybackItemResponse": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unauthorized",
+              "unreachable"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "item": {
+            "$ref": "#/components/schemas/PlaybackItem"
+          }
+        },
+        "description": "How to play the item. Upstream problems are reported in `state`."
+      },
+      "PlaybackReport": {
+        "type": "object",
+        "properties": {
+          "positionTicks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "playSessionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._~-]{1,128}$"
+          },
+          "mediaSourceId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._~-]{1,128}$"
+          },
+          "isPaused": {
+            "type": "boolean"
+          },
+          "playbackMethod": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "hls"
+            ]
+          }
+        }
+      },
+      "ArrQualityProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ArrRootFolder": {
+        "type": "object",
+        "required": [
+          "path",
+          "accessible"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "accessible": {
+            "type": "boolean"
+          },
+          "freeSpace": {
+            "type": "number"
+          }
+        }
+      },
+      "ArrRequestDefaults": {
+        "type": "object",
+        "properties": {
+          "qualityProfileId": {
+            "type": "integer"
+          },
+          "rootFolderPath": {
+            "type": "string"
+          }
+        }
+      },
+      "ArrRequestOptions": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "qualityProfiles",
+          "rootFolders",
+          "defaults"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "sonarr",
+              "radarr"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unconfigured",
+              "unauthorized",
+              "unreachable"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "qualityProfiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArrQualityProfile"
+            }
+          },
+          "rootFolders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArrRootFolder"
+            }
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/ArrRequestDefaults"
+          }
+        }
+      },
+      "RequestOptionsResponse": {
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "services"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "services": {
+            "type": "object",
+            "required": [
+              "sonarr",
+              "radarr"
+            ],
+            "properties": {
+              "sonarr": {
+                "$ref": "#/components/schemas/ArrRequestOptions"
+              },
+              "radarr": {
+                "$ref": "#/components/schemas/ArrRequestOptions"
+              }
+            }
+          }
+        },
+        "description": "Quality profiles and folders available for requests."
+      },
+      "CreateRequestResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "title"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "added",
+              "already_exists"
+            ]
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "sonarr",
+              "radarr"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "searching": {
+            "type": "boolean",
+            "description": "True when churn started warming the release cache in the background."
+          }
+        },
+        "description": "The title was added, or was already there."
+      },
+      "RequestOptionsInput": {
+        "type": "object",
+        "properties": {
+          "qualityProfileId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "rootFolderPath": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      },
+      "CreateMovieRequest": {
+        "type": "object",
+        "required": [
+          "kind",
+          "tmdbId"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie"
+            ]
+          },
+          "tmdbId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "options": {
+            "$ref": "#/components/schemas/RequestOptionsInput"
+          }
+        }
+      },
+      "CreateSeriesRequest": {
+        "type": "object",
+        "required": [
+          "kind",
+          "tvdbId"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "series"
+            ]
+          },
+          "tvdbId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "options": {
+            "$ref": "#/components/schemas/RequestOptionsInput"
+          }
+        }
+      },
+      "SearchResult": {
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "service",
+          "title",
+          "inLibrary"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ]
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "sonarr",
+              "radarr"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "overview": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "votes": {
+            "type": "integer",
+            "description": "IMDb/TVDB vote count, used to rank results."
+          },
+          "certification": {
+            "type": "string"
+          },
+          "runtimeMinutes": {
+            "type": "number"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "network": {
+            "type": "string"
+          },
+          "tvdbId": {
+            "type": "integer"
+          },
+          "tmdbId": {
+            "type": "integer"
+          },
+          "imdbId": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "inLibrary": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available": {
+            "type": "boolean",
+            "description": "True when the arr has the movie file or every series episode."
+          },
+          "seasons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "seasonNumber",
+                "monitored"
+              ],
+              "properties": {
+                "seasonNumber": {
+                  "type": "integer"
+                },
+                "monitored": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "SearchServiceState": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "sonarr",
+              "radarr"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unconfigured",
+              "unauthorized",
+              "unreachable"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "SearchResponse": {
+        "type": "object",
+        "required": [
+          "query",
+          "searchedAt",
+          "results",
+          "services"
+        ],
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "searchedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchServiceState"
+            }
+          }
+        },
+        "description": "Matching movies and series, best match first."
+      },
+      "ShowDownload": {
+        "type": "object",
+        "required": [
+          "status",
+          "progress"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "downloading",
+              "importing",
+              "warning"
+            ]
+          },
+          "progress": {
+            "type": "number"
+          },
+          "timeLeft": {
+            "type": "string"
+          },
+          "estimatedCompletionTime": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "sizeLeftBytes": {
+            "type": "number"
+          },
+          "downloadSpeedBytes": {
+            "type": "number",
+            "description": "Current qBittorrent download speed in bytes/second."
+          },
+          "connectedSeeders": {
+            "type": "integer",
+            "description": "Seeds currently connected to the torrent."
+          },
+          "swarmSeeders": {
+            "type": "integer",
+            "description": "Seeds the tracker reports for the swarm."
+          },
+          "downloadClient": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "torrent",
+              "usenet"
+            ]
+          },
+          "quality": {
+            "type": "string"
+          },
+          "seasonPack": {
+            "type": "boolean"
+          },
+          "untracked": {
+            "type": "boolean",
+            "description": "Found directly in qBittorrent because Sonarr has no queue record for it."
+          },
+          "statusMessages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ShowEpisode": {
+        "type": "object",
+        "required": [
+          "key",
+          "seasonNumber",
+          "episodeNumber",
+          "title",
+          "availability"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "seasonNumber": {
+            "type": "integer"
+          },
+          "episodeNumber": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "overview": {
+            "type": "string"
+          },
+          "airDate": {
+            "type": "string"
+          },
+          "runtimeMinutes": {
+            "type": "number"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "jellyfinId": {
+            "type": "string",
+            "description": "Jellyfin episode id, used to open the in-app player."
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "jellyfin",
+              "missing",
+              "upcoming"
+            ]
+          },
+          "imported": {
+            "type": "boolean",
+            "description": "Sonarr has a file, but Jellyfin has not indexed it yet (not playable)."
+          },
+          "download": {
+            "$ref": "#/components/schemas/ShowDownload"
+          },
+          "played": {
+            "type": "boolean",
+            "description": "Jellyfin's own per-user watched flag; absent without user data."
+          },
+          "progressPercent": {
+            "type": "number",
+            "description": "How far the signed-in user got, 1–99. Only set for a started episode that Jellyfin does not consider played."
+          },
+          "lastPlayedDate": {
+            "type": "string",
+            "description": "Last play time for this user; ranks resume targets."
+          }
+        }
+      },
+      "ShowSeason": {
+        "type": "object",
+        "required": [
+          "seasonNumber",
+          "name",
+          "episodeCount",
+          "availableCount",
+          "downloadingCount"
+        ],
+        "properties": {
+          "seasonNumber": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "episodeCount": {
+            "type": "integer"
+          },
+          "availableCount": {
+            "type": "integer"
+          },
+          "downloadingCount": {
+            "type": "integer"
+          }
+        }
+      },
+      "ShowSeriesSummary": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "overview": {
+            "type": "string"
+          },
+          "network": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "tvdbId": {
+            "type": "integer"
+          },
+          "tmdbId": {
+            "type": "integer"
+          },
+          "imdbId": {
+            "type": "string"
+          }
+        }
+      },
+      "ShowDetailResponse": {
+        "type": "object",
+        "required": [
+          "source",
+          "state",
+          "series",
+          "seasons",
+          "episodes"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "jellyfin",
+              "sonarr"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unconfigured",
+              "unauthorized",
+              "unreachable"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "series": {
+            "$ref": "#/components/schemas/ShowSeriesSummary"
+          },
+          "sonarrId": {
+            "type": "integer",
+            "description": "Sonarr series id when this show is tracked there, regardless of source."
+          },
+          "scanning": {
+            "type": "boolean",
+            "description": "Jellyfin returned no episodes and a library scan is in flight."
+          },
+          "defaultSeason": {
+            "type": "integer"
+          },
+          "seasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShowSeason"
+            }
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShowEpisode"
+            }
+          }
+        },
+        "description": "Seasons and episodes, with any active downloads."
+      },
+      "ShowDownloadsResponse": {
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "ready",
+          "downloads"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "False until the full show detail route has populated the identity cache."
+          },
+          "downloads": {
+            "type": "object",
+            "description": "Keyed by ShowEpisode.key.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ShowDownload"
+            }
+          }
+        },
+        "description": "Live download progress per episode."
+      },
+      "CancelEpisodeDownloadResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "seriesId",
+          "seasonNumber",
+          "episodeNumber",
+          "queueRemoved",
+          "seasonPack"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "cancelled"
+            ]
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "sonarr"
+            ]
+          },
+          "seriesId": {
+            "type": "integer"
+          },
+          "seasonNumber": {
+            "type": "integer"
+          },
+          "episodeNumber": {
+            "type": "integer"
+          },
+          "queueRemoved": {
+            "type": "integer",
+            "description": "Number of Sonarr queue records removed for this episode's download."
+          },
+          "downloadClientRemoved": {
+            "type": "integer",
+            "description": "Number of untracked qBittorrent torrents removed directly."
+          },
+          "seasonPack": {
+            "type": "boolean",
+            "description": "True when the cancelled download was a season pack."
+          }
+        },
+        "description": "The episode's download was cancelled."
       }
     }
   },
@@ -673,6 +3483,897 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "operationId": "login",
+        "summary": "Sign in with a Jellyfin account",
+        "tags": [
+          "auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Signed in. The session is kept in a cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/profiles": {
+      "get": {
+        "operationId": "listSignInProfiles",
+        "summary": "List people who can sign in",
+        "tags": [
+          "auth"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Everyone on the sign-in screen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProfileSummary"
+                  },
+                  "description": "Everyone on the sign-in screen."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/profile-login": {
+      "post": {
+        "operationId": "profileLogin",
+        "summary": "Sign in as a person",
+        "tags": [
+          "auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileLoginRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Signed in, or a PIN was used and a new password is needed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Session"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PasswordSetupRequired"
+                    }
+                  ],
+                  "description": "Signed in, or a PIN was used and a new password is needed."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/profile-password": {
+      "post": {
+        "operationId": "changeProfilePassword",
+        "summary": "Change the signed-in person's password",
+        "tags": [
+          "auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The password changed and every session of this person was signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangePasswordResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "summary": "Sign out",
+        "tags": [
+          "auth"
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "Signed out."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/session": {
+      "get": {
+        "operationId": "getSession",
+        "summary": "Get the current session",
+        "tags": [
+          "auth"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The session, or that nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Session"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SignedOut"
+                    }
+                  ],
+                  "description": "The session, or that nobody is signed in."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/passkeys/available": {
+      "get": {
+        "operationId": "getPasskeyAvailability",
+        "summary": "Check whether passkeys can be used",
+        "tags": [
+          "passkeys"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Whether passkeys can be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyAvailability"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/passkeys": {
+      "get": {
+        "operationId": "listPasskeys",
+        "summary": "List the signed-in person's passkeys",
+        "tags": [
+          "passkeys"
+        ],
+        "responses": {
+          "200": {
+            "description": "Their passkeys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Passkey"
+                  },
+                  "description": "Their passkeys."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/passkeys/register/options": {
+      "post": {
+        "operationId": "startPasskeyRegistration",
+        "summary": "Start adding a passkey",
+        "tags": [
+          "passkeys"
+        ],
+        "description": "Only from churn's configured origin.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyRegistrationRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "WebAuthn creation options; pass them to the platform's passkey API.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyRegistrationOptions"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/passkeys/register/cancel": {
+      "post": {
+        "operationId": "cancelPasskeyRegistration",
+        "summary": "Abandon adding a passkey",
+        "tags": [
+          "passkeys"
+        ],
+        "description": "Only from churn's configured origin.",
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "Cancelled."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/passkeys/register/verify": {
+      "post": {
+        "operationId": "finishPasskeyRegistration",
+        "summary": "Finish adding a passkey and sign in",
+        "tags": [
+          "passkeys"
+        ],
+        "description": "Only from churn's configured origin.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyRegistrationResult"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Signed in. The session is kept in a cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/passkeys/authenticate/options": {
+      "post": {
+        "operationId": "startPasskeySignIn",
+        "summary": "Start signing in with a passkey",
+        "tags": [
+          "passkeys"
+        ],
+        "description": "Only from churn's configured origin.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "WebAuthn request options; pass them to the platform's passkey API.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyAuthenticationOptions"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/passkeys/authenticate/verify": {
+      "post": {
+        "operationId": "finishPasskeySignIn",
+        "summary": "Finish signing in with a passkey",
+        "tags": [
+          "passkeys"
+        ],
+        "description": "Only from churn's configured origin.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyAuthenticationResult"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Signed in. The session is kept in a cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/passkeys/{id}": {
+      "delete": {
+        "operationId": "deletePasskey",
+        "summary": "Remove a passkey",
+        "tags": [
+          "passkeys"
+        ],
+        "description": "Only from churn's configured origin.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed, along with its sessions."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profiles": {
+      "get": {
+        "operationId": "listProfiles",
+        "summary": "List people and any PINs still pending",
+        "tags": [
+          "profiles"
+        ],
+        "description": "Administrators only.",
+        "responses": {
+          "200": {
+            "description": "Everyone churn manages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManagedProfile"
+                  },
+                  "description": "Everyone churn manages."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createProfile",
+        "summary": "Add a person and their Jellyfin user",
+        "tags": [
+          "profiles"
+        ],
+        "description": "Administrators only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProfileRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The person and their new one-time PIN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilePinResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profiles/{id}/pin": {
+      "post": {
+        "operationId": "resetProfilePin",
+        "summary": "Reset a person's PIN and sign them out",
+        "tags": [
+          "profiles"
+        ],
+        "description": "Administrators only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The person and their new one-time PIN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilePinResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profiles/{id}": {
+      "delete": {
+        "operationId": "deleteProfile",
+        "summary": "Delete a person and their Jellyfin user",
+        "tags": [
+          "profiles"
+        ],
+        "description": "Administrators only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The person was deleted."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/disk-share": {
+      "get": {
+        "operationId": "getDiskShare",
+        "summary": "Get the signed-in person's share of the disk",
+        "tags": [
+          "disk-share"
+        ],
+        "responses": {
+          "200": {
+            "description": "The signed-in person's share of the disk.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskShareSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/disk-share/suggestions": {
+      "get": {
+        "operationId": "getDeleteSuggestions",
+        "summary": "List titles that could be deleted to make room",
+        "tags": [
+          "disk-share"
+        ],
+        "description": "`service` and `id` together leave out the title being downloaded; send both or neither.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sonarr",
+                "radarr"
+              ]
+            },
+            "in": "query",
+            "name": "service",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^0*[1-9][0-9]*$",
+              "maxLength": 10
+            },
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "description": "Positive integer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Titles that could be deleted to make room.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteSuggestionsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/disk-share/admin": {
+      "get": {
+        "operationId": "getDiskShareAdmin",
+        "summary": "Get everyone's share of the disk",
+        "tags": [
+          "disk-share"
+        ],
+        "description": "Administrators only.",
+        "responses": {
+          "200": {
+            "description": "Everyone's share of the disk.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskShareAdminResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/disk-share/settings": {
+      "put": {
+        "operationId": "updateDiskShareSettings",
+        "summary": "Turn disk shares on or off",
+        "tags": [
+          "disk-share"
+        ],
+        "description": "Administrators only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskShareSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Whether disk shares are enforced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskShareSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/disk-share/users/{profileId}": {
+      "put": {
+        "operationId": "setDiskShareLimit",
+        "summary": "Set a person's limit",
+        "tags": [
+          "disk-share"
+        ],
+        "description": "Administrators only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDiskShareLimitRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "profileId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The person's new limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskShareLimitResponse"
                 }
               }
             }
@@ -783,6 +4484,1342 @@
         }
       }
     },
+    "/library": {
+      "get": {
+        "operationId": "getLibrary",
+        "summary": "List the library",
+        "tags": [
+          "library"
+        ],
+        "responses": {
+          "200": {
+            "description": "The signed-in person's library. Upstream problems are reported in `state`, not as an error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/resume": {
+      "get": {
+        "operationId": "getContinueWatching",
+        "summary": "List what to continue watching",
+        "tags": [
+          "library"
+        ],
+        "responses": {
+          "200": {
+            "description": "Partly watched titles and next episodes. Upstream problems are reported in `state`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinueWatchingResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/jellyfin/{itemId}": {
+      "delete": {
+        "operationId": "deleteLibraryItem",
+        "summary": "Delete a movie or show and its files",
+        "tags": [
+          "library"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed from Sonarr or Radarr when one of them tracks it, else from Jellyfin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CancelLibraryItemResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CancelJellyfinItemResponse"
+                    }
+                  ],
+                  "description": "Removed from Sonarr or Radarr when one of them tracks it, else from Jellyfin."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/images/{itemId}": {
+      "get": {
+        "operationId": "getLibraryImage",
+        "summary": "Get a poster, still or backdrop",
+        "tags": [
+          "library"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Primary",
+                "Backdrop"
+              ]
+            },
+            "in": "query",
+            "name": "type",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{1,128}$"
+            },
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "description": "Jellyfin image tag."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,4}$"
+            },
+            "in": "query",
+            "name": "maxWidth",
+            "required": false,
+            "description": "Pixels, 1–2000."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,4}$"
+            },
+            "in": "query",
+            "name": "maxHeight",
+            "required": false,
+            "description": "Pixels, 1–2000."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image.",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/items/{itemId}": {
+      "get": {
+        "operationId": "getPlaybackItem",
+        "summary": "Get how to play a movie or episode",
+        "tags": [
+          "playback"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "max",
+                "high",
+                "medium",
+                "low"
+              ]
+            },
+            "in": "query",
+            "name": "quality",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How to play the item. Upstream problems are reported in `state`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackItemResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/items/{itemId}/hls.m3u8": {
+      "get": {
+        "operationId": "getHlsPlaylist",
+        "summary": "Get the playlist of a converted stream",
+        "tags": [
+          "playback"
+        ],
+        "description": "Use the item's `streamUrl`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{1,128}$"
+            },
+            "in": "query",
+            "name": "mediaSourceId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{1,128}$"
+            },
+            "in": "query",
+            "name": "playSessionId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "max",
+                "high",
+                "medium",
+                "low"
+              ]
+            },
+            "in": "query",
+            "name": "quality",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The HLS playlist.",
+            "content": {
+              "application/vnd.apple.mpegurl": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/items/{itemId}/stream": {
+      "get": {
+        "operationId": "streamOriginal",
+        "summary": "Stream the original file",
+        "tags": [
+          "playback"
+        ],
+        "description": "Use the item's `streamUrl`. Supports `Range` requests.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{1,128}$"
+            },
+            "in": "query",
+            "name": "mediaSourceId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{1,128}$"
+            },
+            "in": "query",
+            "name": "playSessionId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file.",
+            "content": {
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The requested range.",
+            "content": {
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The requested range is outside the file."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/items/{itemId}/download": {
+      "get": {
+        "operationId": "downloadOriginal",
+        "summary": "Download the original file",
+        "tags": [
+          "playback"
+        ],
+        "description": "Use the item's `downloadUrl`. Supports `Range` requests.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{1,128}$"
+            },
+            "in": "query",
+            "name": "mediaSourceId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file.",
+            "content": {
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The requested range.",
+            "content": {
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The requested range is outside the file."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/items/{itemId}/jellyfin/{path}": {
+      "get": {
+        "operationId": "getHlsAsset",
+        "summary": "Get a playlist or segment of a converted stream",
+        "tags": [
+          "playback"
+        ],
+        "description": "Addresses come from the HLS playlist, with their query; do not build them.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "description": "Jellyfin item id."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "description": "Path taken from the playlist."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file.",
+            "content": {
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The requested range.",
+            "content": {
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The requested range is outside the file."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/items/{itemId}/subtitles/{index}": {
+      "get": {
+        "operationId": "getSubtitles",
+        "summary": "Get a subtitle track as WebVTT",
+        "tags": [
+          "playback"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{1,128}$"
+            },
+            "in": "query",
+            "name": "mediaSourceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "description": "Jellyfin item id."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,4}$"
+            },
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "description": "The track's `index`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The subtitle track.",
+            "content": {
+              "text/vtt": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/items/{itemId}/start": {
+      "post": {
+        "operationId": "reportPlaybackStart",
+        "summary": "Report that playback started",
+        "tags": [
+          "playback"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlaybackReport"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Recorded in Jellyfin."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/items/{itemId}/progress": {
+      "post": {
+        "operationId": "reportPlaybackProgress",
+        "summary": "Report the playback position",
+        "tags": [
+          "playback"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlaybackReport"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Recorded in Jellyfin."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/items/{itemId}/stop": {
+      "post": {
+        "operationId": "reportPlaybackStop",
+        "summary": "Report that playback stopped",
+        "tags": [
+          "playback"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlaybackReport"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Recorded in Jellyfin."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/requested": {
+      "get": {
+        "operationId": "getRequestedLibrary",
+        "summary": "List titles tracked by Sonarr and Radarr",
+        "tags": [
+          "library"
+        ],
+        "responses": {
+          "200": {
+            "description": "Titles tracked by Sonarr and Radarr.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestedLibraryResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/requested/{service}/{id}": {
+      "delete": {
+        "operationId": "deleteRequestedTitle",
+        "summary": "Delete a tracked title, its downloads and its files",
+        "tags": [
+          "library"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sonarr",
+                "radarr"
+              ]
+            },
+            "in": "path",
+            "name": "service",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^0*[1-9][0-9]*$",
+              "maxLength": 10
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Positive integer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The title was removed from Sonarr or Radarr.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelLibraryItemResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/movies/{source}/{id}": {
+      "get": {
+        "operationId": "getMovie",
+        "summary": "Get a movie",
+        "tags": [
+          "movies"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "jellyfin",
+                "radarr"
+              ]
+            },
+            "in": "path",
+            "name": "source",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Movie details, with any active download.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieDetailResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/movies/{source}/{id}/download": {
+      "get": {
+        "operationId": "getMovieDownload",
+        "summary": "Get live download progress",
+        "tags": [
+          "movies"
+        ],
+        "description": "Call getMovie first; until then `ready` is false.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "jellyfin",
+                "radarr"
+              ]
+            },
+            "in": "path",
+            "name": "source",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live download progress for the movie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieDownloadResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "cancelMovieDownload",
+        "summary": "Cancel an active download",
+        "tags": [
+          "movies"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "jellyfin",
+                "radarr"
+              ]
+            },
+            "in": "path",
+            "name": "source",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The movie's download was cancelled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelMovieDownloadResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/movies/{id}/releases": {
+      "get": {
+        "operationId": "getMovieReleases",
+        "summary": "Search for releases of a movie",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^0*[1-9][0-9]*$",
+              "maxLength": 10
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Positive integer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Releases found so far. Poll while `state` is `searching`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CachedReleasesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/movies/{id}/releases/refresh": {
+      "post": {
+        "operationId": "refreshMovieReleases",
+        "summary": "Start a fresh search for a movie",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^0*[1-9][0-9]*$",
+              "maxLength": 10
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Positive integer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Releases found so far. Poll while `state` is `searching`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CachedReleasesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/movies/{id}/releases/grab": {
+      "post": {
+        "operationId": "grabMovieRelease",
+        "summary": "Download a release of a movie",
+        "tags": [
+          "releases"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrabMovieReleaseRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^0*[1-9][0-9]*$",
+              "maxLength": 10
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Positive integer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The release was sent to qBittorrent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrabShowReleaseResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "operationId": "search",
+        "summary": "Search for movies and series to request",
+        "tags": [
+          "search"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "description": "1–120 characters after trimming."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching movies and series, best match first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/search/images/{service}": {
+      "get": {
+        "operationId": "getSearchImage",
+        "summary": "Get artwork for a search result",
+        "tags": [
+          "search"
+        ],
+        "description": "Use the `imageUrl` of a search result; it already points here.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "url",
+            "required": true,
+            "description": "Artwork address on a host churn allows."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "service",
+            "required": true,
+            "description": "`sonarr` or `radarr`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image.",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/requests/options": {
+      "get": {
+        "operationId": "getRequestOptions",
+        "summary": "List quality profiles and folders",
+        "tags": [
+          "requests"
+        ],
+        "responses": {
+          "200": {
+            "description": "Quality profiles and folders available for requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestOptionsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/requests": {
+      "post": {
+        "operationId": "createRequest",
+        "summary": "Request a movie or series",
+        "tags": [
+          "requests"
+        ],
+        "description": "Adds the title and starts a release search. It does not start a download.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateMovieRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateSeriesRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The title was added, or was already there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRequestResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/activity": {
       "get": {
         "operationId": "getActivity",
@@ -797,6 +5834,407 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ActivityResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/shows/{source}/{id}": {
+      "get": {
+        "operationId": "getShow",
+        "summary": "Get a show with its seasons and episodes",
+        "tags": [
+          "shows"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "jellyfin",
+                "sonarr"
+              ]
+            },
+            "in": "path",
+            "name": "source",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Seasons and episodes, with any active downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowDetailResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/shows/{source}/{id}/downloads": {
+      "get": {
+        "operationId": "getShowDownloads",
+        "summary": "Get live download progress per episode",
+        "tags": [
+          "shows"
+        ],
+        "description": "Call getShow first; until then `ready` is false.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "jellyfin",
+                "sonarr"
+              ]
+            },
+            "in": "path",
+            "name": "source",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Jellyfin item id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live download progress per episode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowDownloadsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/shows/{source}/{id}/releases": {
+      "get": {
+        "operationId": "getShowReleases",
+        "summary": "Search for releases of a season or episode",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}$"
+            },
+            "in": "query",
+            "name": "season",
+            "required": true,
+            "description": "Non-negative integer."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}$"
+            },
+            "in": "query",
+            "name": "episode",
+            "required": false,
+            "description": "Non-negative integer."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sonarr"
+              ]
+            },
+            "in": "path",
+            "name": "source",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^0*[1-9][0-9]*$",
+              "maxLength": 10
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Positive integer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Releases found so far. Poll while `state` is `searching`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CachedReleasesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/shows/{source}/{id}/releases/refresh": {
+      "post": {
+        "operationId": "refreshShowReleases",
+        "summary": "Start a fresh search for a season or episode",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}$"
+            },
+            "in": "query",
+            "name": "season",
+            "required": true,
+            "description": "Non-negative integer."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}$"
+            },
+            "in": "query",
+            "name": "episode",
+            "required": false,
+            "description": "Non-negative integer."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sonarr"
+              ]
+            },
+            "in": "path",
+            "name": "source",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^0*[1-9][0-9]*$",
+              "maxLength": 10
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Positive integer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Releases found so far. Poll while `state` is `searching`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CachedReleasesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/shows/{source}/{id}/releases/grab": {
+      "post": {
+        "operationId": "grabShowRelease",
+        "summary": "Download a release of a season or episode",
+        "tags": [
+          "releases"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrabShowReleaseRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sonarr"
+              ]
+            },
+            "in": "path",
+            "name": "source",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^0*[1-9][0-9]*$",
+              "maxLength": 10
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Positive integer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The release was sent to qBittorrent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrabShowReleaseResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/shows/{source}/{id}/episodes/{season}/{episode}/download": {
+      "delete": {
+        "operationId": "cancelEpisodeDownload",
+        "summary": "Cancel an episode's active download",
+        "tags": [
+          "shows"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sonarr"
+              ]
+            },
+            "in": "path",
+            "name": "source",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^0*[1-9][0-9]*$",
+              "maxLength": 10
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "Positive integer."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}$"
+            },
+            "in": "path",
+            "name": "season",
+            "required": true,
+            "description": "Non-negative integer."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}$"
+            },
+            "in": "path",
+            "name": "episode",
+            "required": true,
+            "description": "Non-negative integer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The episode's download was cancelled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelEpisodeDownloadResponse"
                 }
               }
             }

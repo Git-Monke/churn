@@ -7,6 +7,9 @@ import type { FastifyRequest } from "fastify";
 
 import type { CookieSecureSetting } from "./config.js";
 import { ApiError } from "./errors.js";
+import type { AuthSessionKind, AuthUser } from "./schemas/auth.js";
+
+export type { AuthSessionKind, AuthUser };
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -20,16 +23,6 @@ declare module "fastify" {
 
 export const SESSION_COOKIE_NAME = "churn_session";
 export const SESSION_COOKIE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
-
-export interface AuthUser {
-  /** Jellyfin user id. */
-  id: string;
-  name: string;
-  /** Jellyfin administrator flag; gates profile management in Churn. */
-  isAdmin: boolean;
-}
-
-export type AuthSessionKind = "admin" | "profile" | "direct";
 
 /** A household member managed by Churn. */
 export interface ProfileRecord {

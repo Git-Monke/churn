@@ -1,4 +1,6 @@
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
+import { Type } from "typebox";
 
 import type { AppConfig } from "../config.js";
 import { movieMetadata } from "../activity.js";
@@ -25,12 +27,17 @@ import {
 } from "../qbittorrent-activity.js";
 import type { ReleaseSearchService } from "../release-search.js";
 import { requestedMovieItem } from "../routes/requested.js";
-import type {
+import { ArrIdParam, ErrorResponse, JellyfinIdParam, ref, stringEnum } from "../schemas/common.js";
+import {
   CancelMovieDownloadResponse,
-  GrabShowReleaseResponse,
   MovieDetailResponse,
   MovieDownloadResponse,
-} from "../types.js";
+} from "../schemas/movies.js";
+import {
+  CachedReleasesResponse,
+  GrabMovieReleaseRequest,
+  GrabShowReleaseResponse,
+} from "../schemas/releases.js";
 import { createJellyfinClient, type JellyfinItem } from "../upstream/jellyfin.js";
 import { createQbittorrentClient } from "../upstream/qbittorrent.js";
 import {
@@ -40,6 +47,14 @@ import {
 } from "../upstream/servarr.js";
 import { errorMessage, stateForError } from "../upstream/states.js";
 
+const MovieParams = Type.Object({
+  source: stringEnum(["jellyfin", "radarr"]),
+  // A Jellyfin item id or a Radarr number, depending on `source`.
+  id: JellyfinIdParam,
+});
+
+const RadarrParams = Type.Object({ id: ArrIdParam });
+
 export function registerMovieRoutes(
   app: FastifyInstance,
   config: AppConfig,
@@ -47,18 +62,31 @@ export function registerMovieRoutes(
   diskShares: DiskShareService,
   attribution: MediaAttributionStore,
 ): void {
+  const api = app.withTypeProvider<TypeBoxTypeProvider>();
   const downloads = createLiveDownloadStore();
 
-  app.get<{ Params: { source: string; id: string } }>(
+  api.get(
     "/api/library/movies/:source/:id",
+    {
+      schema: {
+        operationId: "getMovie",
+        tags: ["movies"],
+        summary: "Get a movie",
+        params: MovieParams,
+        response: {
+          200: ref(MovieDetailResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      const source = parseSource(request.params.source);
+      const { source } = request.params;
       const detail =
         source === "jellyfin"
           ? await loadJellyfinMovie(
               config,
-              parseJellyfinId(request.params.id),
+              request.params.id,
               requireAuth(request),
             )
           : await loadRadarrMovie(config, parseMovieId(request.params.id));
@@ -77,11 +105,24 @@ export function registerMovieRoutes(
     },
   );
 
-  app.get<{ Params: { source: string; id: string } }>(
+  api.get(
     "/api/library/movies/:source/:id/download",
+    {
+      schema: {
+        operationId: "getMovieDownload",
+        tags: ["movies"],
+        summary: "Get live download progress",
+        description: "Call getMovie first; until then `ready` is false.",
+        params: MovieParams,
+        response: {
+          200: ref(MovieDownloadResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      const source = parseSource(request.params.source);
+      const { source } = request.params;
       const identity = downloads.movie(movieCacheKey(source, request.params.id));
       if (!identity) {
         return {
@@ -98,16 +139,28 @@ export function registerMovieRoutes(
     },
   );
 
-  app.delete<{ Params: { source: string; id: string } }>(
+  api.delete(
     "/api/library/movies/:source/:id/download",
+    {
+      schema: {
+        operationId: "cancelMovieDownload",
+        tags: ["movies"],
+        summary: "Cancel an active download",
+        params: MovieParams,
+        response: {
+          200: ref(CancelMovieDownloadResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      const source = parseSource(request.params.source);
+      const { source } = request.params;
       const detail =
         source === "jellyfin"
           ? await loadJellyfinMovie(
               config,
-              parseJellyfinId(request.params.id),
+              request.params.id,
               requireAuth(request),
             )
           : await loadRadarrMovie(config, parseMovieId(request.params.id));
@@ -127,35 +180,72 @@ export function registerMovieRoutes(
     },
   );
 
-  app.get<{ Params: { id: string } }>(
+  api.get(
     "/api/library/movies/:id/releases",
+    {
+      schema: {
+        operationId: "getMovieReleases",
+        tags: ["releases"],
+        summary: "Search for releases of a movie",
+        params: RadarrParams,
+        response: {
+          200: ref(CachedReleasesResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      const movieId = parseMovieId(request.params.id);
+      const movieId = Number(request.params.id);
       return releaseSearch.getMovie(movieId);
     },
   );
 
-  app.post<{ Params: { id: string } }>(
+  api.post(
     "/api/library/movies/:id/releases/refresh",
+    {
+      schema: {
+        operationId: "refreshMovieReleases",
+        tags: ["releases"],
+        summary: "Start a fresh search for a movie",
+        params: RadarrParams,
+        response: {
+          200: ref(CachedReleasesResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      const movieId = parseMovieId(request.params.id);
+      const movieId = Number(request.params.id);
       return releaseSearch.refreshMovie(movieId);
     },
   );
 
-  app.post<{ Params: { id: string }; Body: unknown }>(
+  api.post(
     "/api/library/movies/:id/releases/grab",
+    {
+      schema: {
+        operationId: "grabMovieRelease",
+        tags: ["releases"],
+        summary: "Download a release of a movie",
+        params: RadarrParams,
+        body: ref(GrabMovieReleaseRequest),
+        response: {
+          200: ref(GrabShowReleaseResponse),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
       const auth = requireAuth(request);
-      const movieId = parseMovieId(request.params.id);
+      const movieId = Number(request.params.id);
       return grabMovieRelease(
         config,
         releaseSearch,
         movieId,
-        parseGrabInput(request.body),
+        request.body,
         { actor: auth.user, quota: diskShares },
         attribution,
       );
@@ -547,46 +637,17 @@ async function grabMovieRelease(
 }
 
 
-function parseSource(value: string): "jellyfin" | "radarr" {
-  if (value === "jellyfin" || value === "radarr") {
-    return value;
-  }
-  throw new ApiError(400, "invalid_source", "Movie source must be jellyfin or radarr");
-}
-
 function movieCacheKey(source: "jellyfin" | "radarr", id: string): string {
-  return `${source}:${
-    source === "jellyfin" ? parseJellyfinId(id) : String(parseMovieId(id))
-  }`;
+  return `${source}:${source === "jellyfin" ? id : String(parseMovieId(id))}`;
 }
 
-function parseJellyfinId(value: string): string {
-  if (!/^[A-Za-z0-9-]{1,64}$/.test(value)) {
-    throw new ApiError(400, "invalid_item_id", "Invalid Jellyfin item id");
-  }
-  return value;
-}
-
+/** Routes that accept either source can only check a Radarr id here. */
 function parseMovieId(value: string): number {
-  if (!/^\d{1,10}$/.test(value)) {
-    throw new ApiError(400, "invalid_movie_id", "Invalid Radarr movie id");
-  }
-  const id = Number.parseInt(value, 10);
-  if (!Number.isSafeInteger(id) || id < 1) {
-    throw new ApiError(400, "invalid_movie_id", "Invalid Radarr movie id");
+  const id = /^\d{1,10}$/.test(value) ? Number(value) : 0;
+  if (id < 1) {
+    throw new ApiError(400, "invalid_request", "id must be a positive integer for radarr");
   }
   return id;
-}
-
-function parseGrabInput(value: unknown): { releaseId: string } {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new ApiError(400, "invalid_request", "Request body must be an object");
-  }
-  const body = value as Record<string, unknown>;
-  if (typeof body.releaseId !== "string" || !/^[a-f0-9]{24}$/.test(body.releaseId)) {
-    throw new ApiError(400, "invalid_release_id", "releaseId is invalid");
-  }
-  return { releaseId: body.releaseId };
 }
 
 function providerNumber(item: JellyfinItem, key: string): number | undefined {

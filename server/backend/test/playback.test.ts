@@ -6,8 +6,6 @@ import {
   buildJellyfinStreamUrl,
   canBrowserDirectPlay,
   mapPlaybackItem,
-  parsePlaybackQuality,
-  parsePlaybackReport,
   playbackHlsPath,
   playbackReportBodies,
   playbackStreamPath,
@@ -15,7 +13,6 @@ import {
   pickNextEpisode,
   rewriteHlsPlaylist,
 } from "../src/playback.js";
-import { ApiError } from "../src/errors.js";
 import type { JellyfinItem } from "../src/upstream/jellyfin.js";
 
 describe("playback URLs", () => {
@@ -306,37 +303,7 @@ describe("playback item mapping", () => {
   });
 });
 
-describe("playback report parsing", () => {
-  it("accepts a complete report", () => {
-    expect(
-      parsePlaybackReport({
-        positionTicks: 123,
-        playSessionId: "session-1",
-        mediaSourceId: "source-1",
-        isPaused: true,
-        ignored: "x",
-      }),
-    ).toEqual({
-      positionTicks: 123,
-      playSessionId: "session-1",
-      mediaSourceId: "source-1",
-      isPaused: true,
-    });
-  });
-
-  it("accepts an empty report", () => {
-    expect(parsePlaybackReport(undefined)).toEqual({});
-  });
-
-  it("rejects invalid ticks, booleans and ids", () => {
-    expect(() => parsePlaybackReport({ positionTicks: -1 })).toThrow(ApiError);
-    expect(() => parsePlaybackReport({ positionTicks: 1.5 })).toThrow(ApiError);
-    expect(() => parsePlaybackReport({ positionTicks: "1" })).toThrow(ApiError);
-    expect(() => parsePlaybackReport({ isPaused: "yes" })).toThrow(ApiError);
-    expect(() => parsePlaybackReport({ playSessionId: "bad id" })).toThrow(ApiError);
-    expect(() => parsePlaybackReport({ mediaSourceId: "" })).toThrow(ApiError);
-  });
-
+describe("playback report payloads", () => {
   it("builds PascalCase start, progress and stop payloads", () => {
     const bodies = playbackReportBodies("item-1", {
       positionTicks: 500,
@@ -543,13 +510,6 @@ describe("playback quality presets", () => {
     ]);
   });
 
-  it("parses valid quality values and rejects the rest", () => {
-    expect(parsePlaybackQuality(undefined)).toBe("max");
-    expect(parsePlaybackQuality("medium")).toBe("medium");
-    expect(() => parsePlaybackQuality("ultra")).toThrow(ApiError);
-    expect(() => parsePlaybackQuality(720)).toThrow(ApiError);
-  });
-
   it("adds the quality to the same-origin HLS path only when transcoding", () => {
     expect(playbackHlsPath("item-1", "source-1", "session-1", "medium")).toBe(
       "/api/playback/items/item-1/hls.m3u8?mediaSourceId=source-1&playSessionId=session-1&quality=medium",
@@ -579,10 +539,6 @@ describe("playback quality presets", () => {
 
 describe("playback report play method", () => {
   it("reports HLS sessions as transcodes", () => {
-    expect(parsePlaybackReport({ playbackMethod: "hls" })).toEqual({
-      playbackMethod: "hls",
-    });
-    expect(() => parsePlaybackReport({ playbackMethod: "stream" })).toThrow(ApiError);
     expect(
       playbackReportBodies("item-1", {
         playbackMethod: "hls",

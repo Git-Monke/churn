@@ -1,4 +1,6 @@
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
+import { Type, type Static } from "typebox";
 
 import { expireSession, requireAuth } from "../auth.js";
 import type { AppConfig } from "../config.js";
@@ -12,17 +14,25 @@ import {
   PLAYED_FETCH_LIMIT,
   RESUME_FETCH_LIMIT,
 } from "../resume.js";
-import type {
+import {
+  ErrorResponse,
+  fileContent,
+  JellyfinIdParam,
+  ref,
+  stringEnum,
+} from "../schemas/common.js";
+import {
   CancelJellyfinItemResponse,
-  LibraryItem,
+  CancelLibraryItemResponse,
+  ContinueWatchingResponse,
   LibraryResponse,
-  LibraryState,
-} from "../types.js";
+  type LibraryItem,
+  type LibraryState,
+} from "../schemas/library.js";
 import {
   createJellyfinClient,
   mapJellyfinItem,
   type JellyfinImageQuery,
-  type JellyfinImageType,
   type JellyfinItem,
 } from "../upstream/jellyfin.js";
 import {
@@ -31,13 +41,38 @@ import {
   removeQbittorrentForTitle,
 } from "./requested.js";
 
+const ItemParams = Type.Object({ itemId: JellyfinIdParam });
+
+const ImageSize = Type.String({ pattern: "^[0-9]{1,4}$", description: "Pixels, 1–2000." });
+
+const ImageQuery = Type.Object({
+  type: Type.Optional(stringEnum(["Primary", "Backdrop"])),
+  tag: Type.Optional(
+    Type.String({ pattern: "^[A-Za-z0-9._~-]{1,128}$", description: "Jellyfin image tag." }),
+  ),
+  maxWidth: Type.Optional(ImageSize),
+  maxHeight: Type.Optional(ImageSize),
+});
+
 export function registerLibraryRoutes(
   app: FastifyInstance,
   config: AppConfig,
   releaseSearch: ReleaseSearchService,
   mediaAttribution: MediaAttributionStore,
 ): void {
-  app.get("/api/library", async (request, reply) => {
+  const api = app.withTypeProvider<TypeBoxTypeProvider>();
+
+  api.get("/api/library", {
+    schema: {
+      operationId: "getLibrary",
+      tags: ["library"],
+      summary: "List the library",
+      response: {
+        200: ref(LibraryResponse),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     const auth = requireAuth(request);
     const service = config.services.jellyfin;
@@ -95,7 +130,17 @@ export function registerLibraryRoutes(
    * forwarded, so each profile sees its own progress and nothing is persisted
    * in Churn.
    */
-  app.get("/api/library/resume", async (request, reply) => {
+  api.get("/api/library/resume", {
+    schema: {
+      operationId: "getContinueWatching",
+      tags: ["library"],
+      summary: "List what to continue watching",
+      response: {
+        200: ref(ContinueWatchingResponse),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     const auth = requireAuth(request);
     const service = config.services.jellyfin;
@@ -138,12 +183,26 @@ export function registerLibraryRoutes(
     }
   });
 
-  app.delete<{ Params: { itemId: string } }>(
+  api.delete(
     "/api/library/jellyfin/:itemId",
+    {
+      schema: {
+        operationId: "deleteLibraryItem",
+        tags: ["library"],
+        summary: "Delete a movie or show and its files",
+        params: ItemParams,
+        response: {
+          200: Type.Union([ref(CancelLibraryItemResponse), ref(CancelJellyfinItemResponse)], {
+            description: "Removed from Sonarr or Radarr when one of them tracks it, else from Jellyfin.",
+          }),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
       const auth = requireAuth(request);
-      const itemId = parseJellyfinItemId(request.params.itemId);
+      const itemId = request.params.itemId;
       const service = config.services.jellyfin;
       if (!service.apiKey) {
         throw new ApiError(503, "jellyfin_unconfigured", "Set JELLYFIN_API_KEY in server/.env");
@@ -209,14 +268,24 @@ export function registerLibraryRoutes(
     },
   );
 
-  app.get<{ Params: { itemId: string }; Querystring: Record<string, unknown> }>(
+  app.get<{ Params: Static<typeof ItemParams>; Querystring: Static<typeof ImageQuery> }>(
     "/api/library/images/:itemId",
+    {
+      schema: {
+        operationId: "getLibraryImage",
+        tags: ["library"],
+        summary: "Get a poster, still or backdrop",
+        params: ItemParams,
+        querystring: ImageQuery,
+        response: {
+          200: fileContent("image/*", "The image."),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
     async (request, reply) => {
       const auth = requireAuth(request);
       const itemId = request.params.itemId;
-      if (!/^[A-Za-z0-9-]{1,64}$/.test(itemId)) {
-        throw new ApiError(400, "invalid_item_id", "Invalid library item id");
-      }
       const query = parseImageQuery(request.query);
       const service = config.services.jellyfin;
       if (!service.apiKey) {
@@ -269,13 +338,6 @@ function attachMediaAttribution(
   return addedBy ? { ...item, addedBy } : item;
 }
 
-function parseJellyfinItemId(value: string): string {
-  if (!/^[A-Za-z0-9-]{1,64}$/.test(value)) {
-    throw new ApiError(400, "invalid_item_id", "Invalid library item id");
-  }
-  return value;
-}
-
 function parseProviderId(value: string | undefined): number | undefined {
   if (!value || !/^\d{1,12}$/.test(value)) {
     return undefined;
@@ -284,44 +346,22 @@ function parseProviderId(value: string | undefined): number | undefined {
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-function parseImageQuery(query: Record<string, unknown>): JellyfinImageQuery {
-  const type = parseImageType(query.type);
-  const tag = optionalString(query.tag, "tag", /^[A-Za-z0-9._~-]{1,128}$/);
-  const maxWidth = optionalSize(query.maxWidth, "maxWidth");
-  const maxHeight = optionalSize(query.maxHeight, "maxHeight");
-  return { type, tag, maxWidth, maxHeight };
+function parseImageQuery(query: Static<typeof ImageQuery>): JellyfinImageQuery {
+  return {
+    type: query.type,
+    tag: query.tag,
+    maxWidth: parseImageSize(query.maxWidth, "maxWidth"),
+    maxHeight: parseImageSize(query.maxHeight, "maxHeight"),
+  };
 }
 
-function parseImageType(value: unknown): JellyfinImageType | undefined {
+function parseImageSize(value: string | undefined, name: string): number | undefined {
   if (value === undefined) {
     return undefined;
   }
-  if (value === "Primary" || value === "Backdrop") {
-    return value;
-  }
-  throw new ApiError(400, "invalid_query", "type must be Primary or Backdrop");
-}
-
-function optionalString(value: unknown, name: string, pattern: RegExp): string | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new ApiError(400, "invalid_query", `Invalid ${name}`);
-  }
-  return value;
-}
-
-function optionalSize(value: unknown, name: string): number | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (typeof value !== "string" || !/^\d{1,4}$/.test(value)) {
-    throw new ApiError(400, "invalid_query", `Invalid ${name}`);
-  }
-  const size = Number.parseInt(value, 10);
+  const size = Number(value);
   if (size < 1 || size > 2000) {
-    throw new ApiError(400, "invalid_query", `${name} must be between 1 and 2000`);
+    throw new ApiError(400, "invalid_request", `${name} must be between 1 and 2000`);
   }
   return size;
 }
