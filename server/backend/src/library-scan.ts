@@ -1,6 +1,6 @@
 import { seasonRangeFromTitle } from "./activity.js";
 import type { AppConfig } from "./config.js";
-import { isDirectDownloadTorrent } from "./direct-grab.js";
+import { isDirectDownloadTorrent, migrateDirectDownloadCategories } from "./direct-grab.js";
 import { isCompletedTorrent } from "./download-import.js";
 import {
   createJellyfinClient,
@@ -25,6 +25,8 @@ export const DEFAULT_RESOLVE_TIMEOUT_MS = 90_000;
 export const DEFAULT_RESOLVE_POLL_MS = 5_000;
 /** How often a completed direct download asks Jellyfin to scan again. */
 export const DEFAULT_DIRECT_REFRESH_MS = 15_000;
+/** How long to wait before retrying a direct download whose category move failed. */
+export const DEFAULT_RECATEGORIZE_RETRY_MS = 5 * 60_000;
 /** How long a completed direct download keeps asking Jellyfin to scan. */
 export const DEFAULT_DIRECT_RETRY_WINDOW_MS = 10 * 60_000;
 /**
@@ -57,6 +59,12 @@ export interface LibraryScanWatcherOptions {
   getTorrents?: () => Promise<QbittorrentTorrent[]>;
   /** Returns the imports that are not visible in Jellyfin yet. */
   resolve?: (imports: ImportEvent[]) => Promise<ImportEvent[]>;
+  /**
+   * Move direct downloads off the arr categories older churn versions used.
+   * Returns the hashes it moved.
+   */
+  recategorize?: (torrents: QbittorrentTorrent[]) => Promise<string[]>;
+  recategorizeRetryMs?: number;
   /** True once Jellyfin exposes a completed direct download. */
   resolveDirect?: (torrent: QbittorrentTorrent) => Promise<boolean>;
   intervalMs?: number;
@@ -120,6 +128,15 @@ export function createLibraryScanWatcher(
   const getTorrents =
     options.getTorrents ??
     (() => createQbittorrentClient(config.qbittorrent, config.requestTimeoutMs).getTorrents());
+  const recategorize =
+    options.recategorize ??
+    ((torrents: QbittorrentTorrent[]) =>
+      migrateDirectDownloadCategories(
+        createQbittorrentClient(config.qbittorrent, config.requestTimeoutMs),
+        torrents,
+      ));
+  const recategorizeRetryMs = options.recategorizeRetryMs ?? DEFAULT_RECATEGORIZE_RETRY_MS;
+  let recategorizeFailedAt: number | undefined;
   const resolve =
     options.resolve ?? ((imports: ImportEvent[]) => findUnresolved(config, imports));
   const resolveDirect =
@@ -197,6 +214,7 @@ export function createLibraryScanWatcher(
     }
 
     const current = now();
+    await recategorizeDirect(torrents, current);
     const cutoff = current - recentImportMs;
     for (const torrent of torrents) {
       if (!isDirectDownloadTorrent(torrent) || !isCompletedTorrent(torrent)) {
@@ -257,6 +275,30 @@ export function createLibraryScanWatcher(
 
     if (needsRefresh) {
       await tryRefresh();
+    }
+  }
+
+  /**
+   * Older churn versions filed direct downloads under the arrs' own
+   * categories, so Sonarr/Radarr imported them a second time. Move any that
+   * are left. This is a no-op once they are moved; after a failure it waits
+   * before trying again rather than calling qBittorrent on every poll.
+   */
+  async function recategorizeDirect(
+    torrents: QbittorrentTorrent[],
+    current: number,
+  ): Promise<void> {
+    if (
+      recategorizeFailedAt !== undefined &&
+      current - recategorizeFailedAt < recategorizeRetryMs
+    ) {
+      return;
+    }
+    try {
+      await recategorize(torrents);
+      recategorizeFailedAt = undefined;
+    } catch {
+      recategorizeFailedAt = current;
     }
   }
 

@@ -22,6 +22,27 @@ const MEDIA_TAG_PATTERN = /^churn-(movie|series)-(\d+)$/;
 
 const DEFAULT_MEDIA_ROOT = "/data/media";
 
+/**
+ * qBittorrent categories for direct downloads. They must differ from the
+ * categories Sonarr and Radarr watch ("tv" and "movies"). Otherwise the arr's
+ * completed-download handling imports the finished torrent as well, and since
+ * a direct download is saved straight into the library folder, the import adds
+ * a second hardlinked name beside it and Jellyfin lists the episode twice.
+ */
+export const DIRECT_TV_CATEGORY = "churn-tv";
+export const DIRECT_MOVIE_CATEGORY = "churn-movies";
+
+/** Category a direct download of this kind is filed under. */
+export function directDownloadCategory(kind: "movie" | "series"): string {
+  return kind === "movie" ? DIRECT_MOVIE_CATEGORY : DIRECT_TV_CATEGORY;
+}
+
+/** Arr categories older churn versions filed direct downloads under. */
+const LEGACY_DIRECT_CATEGORIES: Record<string, string> = {
+  tv: DIRECT_TV_CATEGORY,
+  movies: DIRECT_MOVIE_CATEGORY,
+};
+
 /** Stable per-user tag; short enough for qBittorrent's tag field. */
 export function mediaOwnerTag(userId: string): string {
   return `${OWNER_TAG_PREFIX}${createHash("sha256").update(userId).digest("hex").slice(0, 16)}`;
@@ -170,11 +191,15 @@ export async function grabTorrentDirect(
   if (options.quota && options.actor) {
     await options.quota.reserve(options.actor, bytes);
   }
+  const category = directDownloadCategory(target.kind);
   try {
+    // qBittorrent creates a missing category on add as well; creating it
+    // first just makes that explicit, so a failure here must not stop the grab.
+    await client.ensureCategory(category).catch(() => undefined);
     await client.addTorrent({
       url,
       savePath,
-      category: target.kind === "movie" ? "movies" : "tv",
+      category,
       tags: [
         DIRECT_DOWNLOAD_TAG,
         mediaTag,
@@ -183,7 +208,8 @@ export async function grabTorrentDirect(
       // The save path is the finished library folder, so the payload has to
       // land flat for Jellyfin to see it. The arr only learns about the file
       // through a library scan, which the disk-share service triggers once the
-      // torrent finishes.
+      // torrent finishes. The category keeps the arr's download client from
+      // importing it a second time.
       contentLayout: "NoSubfolder",
       autoTMM: false,
     });
@@ -352,4 +378,44 @@ async function tagExistingTorrent(
     // The torrent already exists; a failed tag must not turn a duplicate grab
     // into an error. The normal title matcher still works for named torrents.
   }
+}
+
+/** The part of the qBittorrent client the category migration needs. */
+export interface DirectCategoryClient {
+  ensureCategory(category: string): Promise<void>;
+  setCategory(hashes: string[], category: string): Promise<void>;
+}
+
+/**
+ * Move direct downloads that older churn versions filed under an arr category
+ * ("tv"/"movies") to churn's own categories, so the arr stops importing them.
+ * Files stay put: churn adds torrents with automatic management off. Returns
+ * the hashes it moved. Torrents churn did not add are never touched.
+ */
+export async function migrateDirectDownloadCategories(
+  client: DirectCategoryClient,
+  torrents: QbittorrentTorrent[],
+): Promise<string[]> {
+  const byCategory = new Map<string, string[]>();
+  for (const torrent of torrents) {
+    if (!isDirectDownloadTorrent(torrent)) {
+      continue;
+    }
+    const target = LEGACY_DIRECT_CATEGORIES[(torrent.category ?? "").trim()];
+    const hash = normalizeInfoHash(torrent.hash ?? torrent.infohash_v1);
+    if (!target || !hash) {
+      continue;
+    }
+    const hashes = byCategory.get(target) ?? [];
+    hashes.push(hash);
+    byCategory.set(target, hashes);
+  }
+
+  const moved: string[] = [];
+  for (const [category, hashes] of byCategory) {
+    await client.ensureCategory(category);
+    await client.setCategory(hashes, category);
+    moved.push(...hashes);
+  }
+  return moved;
 }

@@ -81,6 +81,8 @@ function watcherFor(
     resolve?: (pending: ImportEvent[]) => Promise<ImportEvent[]>;
     getTorrents?: () => Promise<QbittorrentTorrent[]>;
     resolveDirect?: (torrent: QbittorrentTorrent) => Promise<boolean>;
+    recategorize?: (torrents: QbittorrentTorrent[]) => Promise<string[]>;
+    recategorizeRetryMs?: number;
     now?: () => number;
     sleep?: (ms: number) => Promise<void>;
     resolveTimeoutMs?: number;
@@ -92,19 +94,22 @@ function watcherFor(
   const refresh = vi.fn(overrides.refresh ?? (async () => undefined));
   const resolve = vi.fn(overrides.resolve ?? (async () => []));
   const resolveDirect = vi.fn(overrides.resolveDirect ?? (async () => false));
+  const recategorize = vi.fn(overrides.recategorize ?? (async () => []));
   const watcher = createLibraryScanWatcher(overrides.config ?? makeConfig(), {
     getImports: async () => imports,
     getTorrents: overrides.getTorrents ?? (async () => []),
     refresh,
     resolve,
     resolveDirect,
+    recategorize,
+    recategorizeRetryMs: overrides.recategorizeRetryMs,
     now: overrides.now,
     sleep: overrides.sleep,
     resolveTimeoutMs: overrides.resolveTimeoutMs,
     directRefreshMs: overrides.directRefreshMs,
     directRetryWindowMs: overrides.directRetryWindowMs,
   });
-  return { watcher, refresh, resolve, resolveDirect };
+  return { watcher, refresh, resolve, resolveDirect, recategorize };
 }
 
 function jsonResponse(body: unknown): Response {
@@ -257,6 +262,52 @@ describe("library scan watcher", () => {
     // The refresh throttle keeps the same torrent from scanning every poll.
     await watcher.pollOnce();
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands every qBittorrent listing to the category migration", async () => {
+    const torrents = [
+      { hash: "direct-hash", name: "Show.S01E01", category: "tv", tags: "churn-direct" },
+    ];
+    const { watcher, recategorize } = watcherFor([], {
+      getTorrents: async () => torrents,
+    });
+
+    await watcher.pollOnce();
+    await watcher.pollOnce();
+    expect(recategorize).toHaveBeenCalledTimes(2);
+    expect(recategorize).toHaveBeenLastCalledWith(torrents);
+  });
+
+  it("waits before retrying a category migration that failed", async () => {
+    let nowMs = 1_000_000_000_000;
+    const recategorize = vi.fn(async () => {
+      throw new Error("qBittorrent restarting");
+    });
+    const { watcher, refresh } = watcherFor([], {
+      now: () => nowMs,
+      getTorrents: async () => [
+        {
+          hash: "direct-hash",
+          name: "Show.S01E01",
+          category: "tv",
+          tags: "churn-direct",
+          progress: 1,
+          completion_on: nowMs / 1_000 - 5,
+        },
+      ],
+      recategorize,
+      recategorizeRetryMs: 60_000,
+    });
+
+    await watcher.pollOnce();
+    // The failure must not stop the direct download from being scanned.
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await watcher.pollOnce();
+    expect(recategorize).toHaveBeenCalledTimes(1);
+
+    nowMs += 60_000;
+    await watcher.pollOnce();
+    expect(recategorize).toHaveBeenCalledTimes(2);
   });
 
   it("retries a direct download until Jellyfin exposes it", async () => {

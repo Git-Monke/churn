@@ -98,6 +98,35 @@ describe("qBittorrent activity", () => {
     });
   });
 
+  it("reads churn's direct-download categories like the arr ones", () => {
+    const names = [
+      "Example.Movie.2022.1080p.WEB-DL",
+      "Example.Show.S01E02.1080p",
+      "Example.Show.S01.1080p",
+    ];
+    for (const name of names) {
+      expect(buildQbittorrentActivity([torrent({ name, category: "churn-tv" })], catalog)).toEqual(
+        buildQbittorrentActivity([torrent({ name, category: "tv" })], catalog),
+      );
+      expect(
+        buildQbittorrentActivity([torrent({ name, category: "churn-movies" })], catalog),
+      ).toEqual(buildQbittorrentActivity([torrent({ name, category: "movies" })], catalog));
+    }
+
+    // The category still decides a movie-looking name: matched as a movie only
+    // under the movie category.
+    const [movie] = buildQbittorrentActivity(
+      [torrent({ name: names[0], category: "churn-movies" })],
+      catalog,
+    );
+    expect(movie).toMatchObject({ service: "radarr", movieId: 7 });
+    const [unmatched] = buildQbittorrentActivity(
+      [torrent({ name: names[0], category: "churn-tv" })],
+      catalog,
+    );
+    expect(unmatched?.service).toBeUndefined();
+  });
+
   it("excludes completed and seeding torrents", () => {
     expect(isActiveTorrent(torrent({ progress: 1, state: "uploading" }))).toBe(false);
     expect(isActiveTorrent(torrent({ progress: 1, state: "stalledUP" }))).toBe(false);

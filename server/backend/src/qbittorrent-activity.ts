@@ -1,6 +1,8 @@
 import { movieMetadata, queueRecordSeasons, seriesMetadata } from "./activity.js";
 import { isCompletedTorrent } from "./download-import.js";
 import {
+  DIRECT_MOVIE_CATEGORY,
+  DIRECT_TV_CATEGORY,
   isDirectDownloadTorrent,
   parseMediaDownloadTag,
 } from "./direct-grab.js";
@@ -192,9 +194,14 @@ function matchCatalog(
 ): CatalogMatch | undefined {
   const categoryName = (category ?? "").trim().toLowerCase().split("/")[0];
   const obviouslySeries = looksLikeSeries(name);
-  const seriesAllowed = categoryName === "tv" || categoryName === "series" || obviouslySeries;
+  const seriesAllowed =
+    categoryName === "tv" ||
+    categoryName === "series" ||
+    categoryName === DIRECT_TV_CATEGORY ||
+    obviouslySeries;
   const movieAllowed =
     categoryName === "movies" ||
+    categoryName === DIRECT_MOVIE_CATEGORY ||
     categoryName === "movie" ||
     categoryName === "films" ||
     (!seriesAllowed && categoryName === "");

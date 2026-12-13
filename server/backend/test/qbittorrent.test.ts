@@ -90,6 +90,45 @@ describe("qBittorrent client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("creates a category, treating an existing one as done", async () => {
+    const bodies: string[] = [];
+    const statuses = [200, 409, 500];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        expect(String(input)).toBe("http://qbittorrent.test:8080/api/v2/torrents/createCategory");
+        bodies.push(String(init?.body));
+        return new Response(null, { status: statuses.shift() });
+      }),
+    );
+    const client = createQbittorrentClient(
+      { url: "http://qbittorrent.test:8080", apiKey: "qbt_test-key" },
+      500,
+    );
+
+    await expect(client.ensureCategory("churn-tv")).resolves.toBeUndefined();
+    await expect(client.ensureCategory("churn-tv")).resolves.toBeUndefined();
+    await expect(client.ensureCategory("churn-tv")).rejects.toBeInstanceOf(UpstreamError);
+    expect(bodies[0]).toBe("category=churn-tv&savePath=");
+  });
+
+  it("moves torrents to a category by hash", async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      expect(String(input)).toBe("http://qbittorrent.test:8080/api/v2/torrents/setCategory");
+      expect(String(init?.body)).toBe("hashes=aaa%7Cbbb&category=churn-movies");
+      return new Response(null, { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createQbittorrentClient(
+      { url: "http://qbittorrent.test:8080", apiKey: "qbt_test-key" },
+      500,
+    );
+
+    await client.setCategory(["urn:btih:AAA", "bbb", " "], "churn-movies");
+    await client.setCategory([], "churn-movies");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("adds a torrent with the direct-download layout", async () => {
     const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       expect(String(input)).toBe("http://qbittorrent.test:8080/api/v2/torrents/add");
