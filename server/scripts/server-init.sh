@@ -2,9 +2,9 @@
 # Runs once after Sonarr and Radarr start.
 #
 # Creates the shared media folders under MEDIA_DIR (mounted at /data/media) and
-# registers them as root folders through the Sonarr/Radarr APIs. Everything is
-# idempotent, so the one-shot can be re-run after config changes or a partial
-# install.
+# registers them as root folders through the Sonarr/Radarr APIs, then adds the
+# TMDB/TVDB id to their folder naming. Everything is idempotent, so the one-shot
+# can be re-run after config changes or a partial install.
 #
 # Existing directories are never modified: churn creates what is missing and
 # leaves ownership alone, so an adopted library keeps its own owner.
@@ -77,6 +77,44 @@ ensure_root_folder() {
     echo "registered $path as a root folder in $app"
 }
 
+# Put the TMDB/TVDB id in the folder name of titles added from now on. Jellyfin
+# reads the tag and looks the title up by id; without it, it guesses from the
+# name and gets short titles such as "9" wrong. Only the app's own default is
+# replaced, so a format the user chose stays, and a failure is only a warning.
+#
+# $default is used as a basic regular expression and $tag as a sed replacement,
+# so neither may contain characters special to them.
+ensure_folder_format() {
+    app=$1
+    url=$2
+    key=$3
+    field=$4
+    default=$5
+    tag=$6
+
+    if ! naming=$(curl -fsS -H "X-Api-Key: $key" "$url/api/v3/config/naming"); then
+        echo "warning: could not read the folder format from $app" >&2
+        return 0
+    fi
+
+    updated=$(printf '%s\n' "$naming" \
+        | sed "s/\(\"$field\"[[:space:]]*:[[:space:]]*\"$default\)\"/\1 $tag\"/")
+    if [ "$updated" = "$naming" ]; then
+        echo "left the folder format in $app unchanged"
+        return 0
+    fi
+
+    if printf '%s' "$updated" | curl -fsS -X PUT \
+        -H "X-Api-Key: $key" \
+        -H "Content-Type: application/json" \
+        --data-binary @- \
+        "$url/api/v3/config/naming" >/dev/null; then
+        echo "added $tag to the folder format in $app"
+    else
+        echo "warning: could not update the folder format in $app" >&2
+    fi
+}
+
 # Create only what is missing. Never chown: the media tree may be an existing
 # library owned by a different user, and silently taking it over is worse than
 # a readable warning.
@@ -106,3 +144,8 @@ wait_for "Radarr's API" \
 
 ensure_root_folder Sonarr "$sonarr_url" "$sonarr_key" "$media_root/tv"
 ensure_root_folder Radarr "$radarr_url" "$radarr_key" "$media_root/movies"
+
+ensure_folder_format Sonarr "$sonarr_url" "$sonarr_key" \
+    seriesFolderFormat '{Series Title}' '[tvdbid-{TvdbId}]'
+ensure_folder_format Radarr "$radarr_url" "$radarr_key" \
+    movieFolderFormat '{Movie Title} ({Release Year})' '[tmdbid-{TmdbId}]'

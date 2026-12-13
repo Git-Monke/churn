@@ -57,7 +57,12 @@ linger. Nothing changes on disk unless `MEDIA_DIR` is set to a different path.
 
 These are arr root folders for new downloads, not Jellyfin libraries. It also
 sets ownership to `PUID`/`PGID` and registers those directories as the Sonarr
-and Radarr root folders. The one-shot is idempotent and can be rerun:
+and Radarr root folders.
+
+It then adds the TMDB/TVDB id to the default Sonarr/Radarr folder format, for
+example `9 (2009) [tmdbid-12244]`, so Jellyfin looks new titles up by id instead
+of guessing from the name. A custom format is left alone, and existing folders
+are not renamed. The one-shot is idempotent and can be rerun:
 
 ```bash
 cd server

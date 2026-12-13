@@ -681,10 +681,12 @@ checking the release notes.
 They are wired up automatically by `prowlarr-init`. The `server` stack also
 runs `server-init`, which creates `/data/media/tv` and `/data/media/movies`
 inside the media directory, sets their ownership to `PUID`/`PGID`, and
-registers them as the Sonarr/Radarr root folders. It waits for both APIs and is
-idempotent. Add media under those directories: Jellyfin indexes `movies/` and
-`tv/` as two typed libraries, and anything else under the media directory is not
-indexed.
+registers them as the Sonarr/Radarr root folders. It also adds the TMDB/TVDB id
+to the default Sonarr/Radarr folder format (`9 (2009) [tmdbid-12244]`), so
+Jellyfin looks new titles up by id instead of guessing from the name; a custom
+format is left alone. It waits for both APIs and is idempotent. Add media under
+those directories: Jellyfin indexes `movies/` and `tv/` as two typed libraries,
+and anything else under the media directory is not indexed.
 
 `prowlarr-init` reads the Sonarr/Radarr API keys from `../server/config`, so it
 expects both stacks on **one machine**. The installer starts `server` before
