@@ -57,6 +57,7 @@ export type GrabMovieReleaseInput = Schemas["GrabMovieReleaseRequest"];
 export type GrabShowReleaseInput = Schemas["GrabShowReleaseRequest"];
 
 export type PlaybackItem = Schemas["PlaybackItem"];
+export type PlaybackAudioTrack = Schemas["PlaybackAudioTrack"];
 export type PlaybackSubtitle = Schemas["PlaybackSubtitle"];
 export type PlaybackNextEpisode = Schemas["PlaybackNextEpisode"];
 export type PlaybackQualityOption = Schemas["PlaybackQualityOption"];

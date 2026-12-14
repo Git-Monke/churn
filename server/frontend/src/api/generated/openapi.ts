@@ -1958,14 +1958,32 @@ export interface components {
             seasonNumber: number;
             episodeNumber: number;
         };
+        PlaybackAudioTrack: {
+            /** @description Jellyfin stream index; stable per item, not across episodes. */
+            index: number;
+            /** @description Name to show, e.g. "Japanese - FLAC - 5.1 - Default". */
+            label: string;
+            /** @description Container track name, when tagged. */
+            title?: string;
+            language?: string;
+            channels?: number;
+            /** @description The file marks this track as its default. */
+            default: boolean;
+        };
         PlaybackSubtitle: {
             /** @description Jellyfin stream index; stable per item, not across episodes. */
             index: number;
+            /** @description Name to show, e.g. "English - Default - PGSSUB". */
+            label: string;
             /** @description Container track name such as `English [SDH]`, when tagged. */
             title?: string;
             language?: string;
-            /** @description Same-origin WebVTT proxy; never contains the Jellyfin token. */
-            url: string;
+            /** @description Only covers signs and foreign dialogue. */
+            forced: boolean;
+            /** @description An image track browsers cannot draw. Request the item with `subtitle` set to its index to get a stream with the subtitles in the picture. */
+            burnIn: boolean;
+            /** @description Same-origin WebVTT proxy; never contains the Jellyfin token. Absent for `burnIn` tracks. */
+            url?: string;
         };
         PlaybackItem: {
             id: string;
@@ -1999,8 +2017,13 @@ export interface components {
             quality: "max" | "high" | "medium" | "low";
             /** @description Selectable presets for this source; always contains `max`. */
             qualities: components["schemas"]["PlaybackQualityOption"][];
-            /** @description Text subtitle tracks the browser can render as WebVTT overlays. */
+            audioTracks: components["schemas"]["PlaybackAudioTrack"][];
+            /** @description Index of the audio track in `streamUrl`. */
+            audioTrack?: number;
+            /** @description Text tracks to overlay as WebVTT, and image tracks that must be burned in. */
             subtitles: components["schemas"]["PlaybackSubtitle"][];
+            /** @description Index of the image subtitle track burned into `streamUrl`. */
+            burnedSubtitle?: number;
             nextEpisode?: components["schemas"]["PlaybackNextEpisode"];
             segments?: components["schemas"]["IntroDbSegments"];
         };
@@ -3387,6 +3410,10 @@ export interface operations {
         parameters: {
             query?: {
                 quality?: "max" | "high" | "medium" | "low";
+                /** @description `index` of the audio track to play; the file's default when omitted. */
+                audio?: string;
+                /** @description `index` of a `burnIn` subtitle track to draw into the picture. */
+                subtitle?: string;
                 /** @description Comma-separated formats this player can decode beyond the common ones: `mp4-hvc1-main`, `mp4-hvc1-main10`, `mp4-hev1-main`, `mp4-hev1-main10`, `mkv-h264`, `mkv-hevc-main`, `mkv-hevc-main10`. Matching files are streamed as they are instead of converted. Unknown names are ignored. */
                 direct?: string;
             };
@@ -3425,6 +3452,10 @@ export interface operations {
                 mediaSourceId?: string;
                 playSessionId?: string;
                 quality?: "max" | "high" | "medium" | "low";
+                /** @description `index` of the audio track to play; the file's default when omitted. */
+                audio?: string;
+                /** @description `index` of a `burnIn` subtitle track to draw into the picture. */
+                subtitle?: string;
             };
             header?: never;
             path: {

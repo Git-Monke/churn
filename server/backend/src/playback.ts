@@ -1,4 +1,6 @@
+import { ApiError } from "./errors.js";
 import type {
+  PlaybackAudioTrack,
   PlaybackItem,
   PlaybackNextEpisode,
   PlaybackQuality,
@@ -42,6 +44,13 @@ const MIN_TRANSCODE_BITRATE = 1_000_000;
 const MAX_TRANSCODE_BITRATE = 20_000_000;
 const MIN_TRANSCODE_HEIGHT = 240;
 const MAX_TRANSCODE_HEIGHT = 2160;
+
+/** Jellyfin stream indexes a stream is built from. */
+export interface PlaybackTracks {
+  audio?: number;
+  /** Image subtitle track to burn into the picture. */
+  subtitle?: number;
+}
 
 export interface PlaybackReportBodies {
   start: PlaybackStartInfo;
@@ -96,6 +105,7 @@ export function playbackHlsPath(
   mediaSourceId?: string,
   playSessionId?: string,
   quality?: PlaybackQuality,
+  tracks: PlaybackTracks = {},
 ): string {
   const params = new URLSearchParams();
   if (mediaSourceId) {
@@ -107,14 +117,17 @@ export function playbackHlsPath(
   if (quality && quality !== "max") {
     params.set("quality", quality);
   }
+  if (tracks.audio !== undefined) {
+    params.set("audio", String(tracks.audio));
+  }
+  if (tracks.subtitle !== undefined) {
+    params.set("subtitle", String(tracks.subtitle));
+  }
   const suffix = params.size > 0 ? `?${params.toString()}` : "";
   return `/api/playback/items/${encodeURIComponent(itemId)}/hls.m3u8${suffix}`;
 }
 
-/**
- * Subtitle codecs Jellyfin can convert to WebVTT. Bitmap tracks (PGS, DVDSUB)
- * are not listed: they would have to be burned into a transcode.
- */
+/** Subtitle codecs Jellyfin can convert to WebVTT. */
 const TEXT_SUBTITLE_CODECS: Record<string, true> = {
   subrip: true,
   srt: true,
@@ -125,6 +138,74 @@ const TEXT_SUBTITLE_CODECS: Record<string, true> = {
   mov_text: true,
   text: true,
 };
+
+/**
+ * Image subtitle codecs, which have to be burned into a transcode. Jellyfin
+ * reports its own names (`PGSSUB`); the ffmpeg names are there for safety.
+ */
+const IMAGE_SUBTITLE_CODECS: Record<string, true> = {
+  pgssub: true,
+  hdmv_pgs_subtitle: true,
+  dvdsub: true,
+  dvd_subtitle: true,
+  dvbsub: true,
+  dvb_subtitle: true,
+};
+
+function isImageSubtitle(stream: JellyfinMediaStream): boolean {
+  return (
+    stream.Type === "Subtitle" &&
+    IMAGE_SUBTITLE_CODECS[stream.Codec?.toLowerCase() ?? ""] === true
+  );
+}
+
+/**
+ * The tracks to build a stream from. Always names an audio track when it can:
+ * without an index Jellyfin takes the first one, not the file's default.
+ */
+export function resolveTracks(
+  source: JellyfinMediaSource | undefined,
+  requested: PlaybackTracks = {},
+): PlaybackTracks {
+  const streams = source?.MediaStreams ?? [];
+  const audio = streams.filter(
+    (stream) => stream.Type === "Audio" && stream.Index !== undefined,
+  );
+  if (
+    requested.audio !== undefined &&
+    !audio.some((stream) => stream.Index === requested.audio)
+  ) {
+    throw new ApiError(400, "invalid_track", "This file has no such audio track");
+  }
+  if (
+    requested.subtitle !== undefined &&
+    !streams.some((stream) => stream.Index === requested.subtitle && isImageSubtitle(stream))
+  ) {
+    throw new ApiError(400, "invalid_track", "This file has no such image subtitle track");
+  }
+  const tracks: PlaybackTracks = {};
+  assignIfDefined(
+    tracks,
+    "audio",
+    requested.audio ?? (audio.find((stream) => stream.IsDefault) ?? audio[0])?.Index,
+  );
+  assignIfDefined(tracks, "subtitle", requested.subtitle);
+  return tracks;
+}
+
+/**
+ * Whether the original file plays these tracks by itself. Browsers play a
+ * file's first audio track and offer no dependable way to pick another.
+ */
+export function tracksAllowDirectPlay(
+  source: JellyfinMediaSource | undefined,
+  tracks: PlaybackTracks,
+): boolean {
+  const first = source?.MediaStreams?.find(
+    (stream) => stream.Type === "Audio" && stream.IsExternal !== true,
+  );
+  return tracks.subtitle === undefined && tracks.audio === first?.Index;
+}
 
 /** Same-origin WebVTT proxy URL for one subtitle stream. */
 export function subtitleTrackPath(
@@ -424,6 +505,7 @@ export function buildJellyfinHlsUrl(
   source: JellyfinMediaSource | undefined,
   playSessionId: string | undefined,
   quality: PlaybackQuality = "max",
+  tracks: PlaybackTracks = {},
 ): string {
   const { height: maxHeight, bitrate: videoBitrate } = qualityTranscodeCaps(
     source,
@@ -447,6 +529,14 @@ export function buildJellyfinHlsUrl(
   }
   if (playSessionId) {
     params.set("PlaySessionId", playSessionId);
+  }
+  if (tracks.audio !== undefined) {
+    params.set("AudioStreamIndex", String(tracks.audio));
+  }
+  if (tracks.subtitle !== undefined) {
+    // Jellyfin never copies the video while it burns subtitles in.
+    params.set("SubtitleStreamIndex", String(tracks.subtitle));
+    params.set("SubtitleMethod", "Encode");
   }
   return `${baseUrl}/Videos/${encodeURIComponent(itemId)}/master.m3u8?${params.toString()}`;
 }
@@ -509,11 +599,32 @@ export function pickMediaSource(
   };
 }
 
-/**
- * Text subtitle streams the player can overlay. Bitmap tracks are skipped:
- * the player has no burn-in path, so listing them would offer a track that
- * cannot render.
- */
+function trackLabel(stream: JellyfinMediaStream): string {
+  return (
+    stream.DisplayTitle || stream.Title || stream.Language || `Track ${stream.Index ?? "?"}`
+  );
+}
+
+function mapAudioTracks(source: JellyfinMediaSource | undefined): PlaybackAudioTrack[] {
+  const tracks: PlaybackAudioTrack[] = [];
+  for (const stream of source?.MediaStreams ?? []) {
+    if (stream.Type !== "Audio" || stream.Index === undefined) {
+      continue;
+    }
+    const track: PlaybackAudioTrack = {
+      index: stream.Index,
+      label: trackLabel(stream),
+      default: stream.IsDefault === true,
+    };
+    assignIfDefined(track, "title", stream.Title || undefined);
+    assignIfDefined(track, "language", stream.Language || undefined);
+    assignIfDefined(track, "channels", stream.Channels);
+    tracks.push(track);
+  }
+  return tracks;
+}
+
+/** Subtitle streams the player can overlay (text) or have burned in (images). */
 function mapSubtitles(
   itemId: string,
   source: JellyfinMediaSource | undefined,
@@ -526,15 +637,23 @@ function mapSubtitles(
     if (
       stream.Type !== "Subtitle" ||
       stream.Index === undefined ||
-      stream.Codec === undefined ||
-      TEXT_SUBTITLE_CODECS[stream.Codec.toLowerCase()] !== true
+      stream.Codec === undefined
     ) {
+      continue;
+    }
+    const burnIn = isImageSubtitle(stream);
+    if (!burnIn && TEXT_SUBTITLE_CODECS[stream.Codec.toLowerCase()] !== true) {
       continue;
     }
     const track: PlaybackSubtitle = {
       index: stream.Index,
-      url: subtitleTrackPath(itemId, source.Id, stream.Index),
+      label: trackLabel(stream),
+      forced: stream.IsForced === true,
+      burnIn,
     };
+    if (!burnIn) {
+      track.url = subtitleTrackPath(itemId, source.Id, stream.Index);
+    }
     if (stream.Title) {
       track.title = stream.Title;
     }
@@ -553,6 +672,7 @@ export function mapPlaybackItem(
   streamUrl: string,
   directPlay = canBrowserDirectPlay(source),
   quality: PlaybackQuality = "max",
+  tracks: PlaybackTracks = resolveTracks(source),
 ): PlaybackItem | null {
   if (
     !item.Id ||
@@ -574,8 +694,11 @@ export function mapPlaybackItem(
     playbackMethod: directPlay ? "direct" : "hls",
     quality,
     qualities: availablePlaybackQualities(source),
+    audioTracks: mapAudioTracks(source),
     subtitles: mapSubtitles(itemId, source),
   };
+  assignIfDefined(playback, "audioTrack", tracks.audio);
+  assignIfDefined(playback, "burnedSubtitle", tracks.subtitle);
 
   assignIfDefined(playback, "seriesName", item.SeriesName);
   assignIfDefined(playback, "seriesId", item.SeriesId);

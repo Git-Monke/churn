@@ -179,9 +179,9 @@ uses the signed-in user's Jellyfin session token rather than a static token in
 | `POST /api/library/shows/:source/:id/releases/refresh?season=N` | Start a fresh Prowlarr search |
 | `POST /api/library/shows/:source/:id/releases/grab` | Send the chosen torrent or magnet directly to qBittorrent |
 | `DELETE /api/library/shows/sonarr/:id/episodes/:season/:episode/download` | Cancel one episode's active download and blocklist the release |
-| `GET /api/playback/items/:itemId` | Playable item metadata, resume position, quality presets, cached segments, next episode and same-origin stream URL; `?quality=max\|high\|medium\|low` |
+| `GET /api/playback/items/:itemId` | Playable item metadata, resume position, quality presets, cached segments, audio and subtitle tracks, next episode and same-origin stream URL; `?quality=max\|high\|medium\|low`, `?audio=` and `?subtitle=` |
 | `GET /api/playback/items/:itemId/stream` | Proxy Jellyfin's direct stream for this session, forwarding `Range` and the media headers |
-| `GET /api/playback/items/:itemId/hls.m3u8` | Proxy a Jellyfin HLS transcode (H.264/AAC) when the source is not browser-compatible, rewriting the playlist at same-origin URLs; honours `?quality=` |
+| `GET /api/playback/items/:itemId/hls.m3u8` | Proxy a Jellyfin HLS transcode (H.264/AAC) when the source is not browser-compatible, rewriting the playlist at same-origin URLs; honours `?quality=`, `?audio=` and `?subtitle=` |
 | `GET /api/playback/items/:itemId/jellyfin/*` | Proxy the HLS child playlists and segments referenced by that manifest |
 | `POST /api/playback/items/:itemId/start` | Report playback start to Jellyfin |
 | `POST /api/playback/items/:itemId/progress` | Report position and paused state to Jellyfin |
@@ -596,6 +596,23 @@ Jellyfin session and reports the new one; playback continues without a page
 reload and a paused player stays paused. A switched tier also reports
 `PlayMethod: Transcode` so Jellyfin's dashboard shows the real method instead of
 claiming DirectPlay.
+
+The settings menu also lists the file's **Audio** tracks (when there is more than
+one) and **Subtitles**. Browsers can neither switch audio tracks inside a file nor
+draw image subtitles (PGS, DVD, DVB), so both need a new stream, requested with
+the track's `index` in `audio=` and `subtitle=` on the item and HLS routes. Any
+audio track other than the file's first one uses HLS; compatible video is copied,
+so that is cheap. Image subtitles (`burnIn: true` in the response) are burned into
+the picture, which always re-encodes the video. An index the file does not have
+returns `invalid_track`. Text subtitles are WebVTT overlays and never change the
+stream; styled ASS subtitles lose their fonts and positions that way.
+
+Switching tracks keeps the position and paused state like a quality switch, and a
+failed switch returns to the stream that was playing. The choice is remembered per
+show or movie in `localStorage["churn:play:tracks"]` by language, track name and
+forced flag, because indexes differ between episodes. Full subtitles are never
+replaced with a signs-only track. Without a saved choice the file's default audio
+plays with subtitles off.
 
 If Jellyfin's transcode job stops because the source file has a damaged
 section, the player retries transient network and media errors in place. If the

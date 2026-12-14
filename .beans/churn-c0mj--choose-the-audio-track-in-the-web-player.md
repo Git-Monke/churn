@@ -1,10 +1,11 @@
 ---
 # churn-c0mj
 title: Choose the audio track in the web player
-status: todo
+status: completed
 type: feature
+priority: normal
 created_at: 2026-12-13T23:37:48Z
-updated_at: 2026-12-13T23:37:48Z
+updated_at: 2026-12-14T00:25:44Z
 ---
 
 ## Goal
@@ -27,18 +28,28 @@ Jellyfin, and direct play leaves it to the browser.
 
 ## Work
 
-- [ ] Backend: list audio streams on `PlaybackItem` (index, language, title,
+- [x] Backend: list audio streams on `PlaybackItem` (index, language, title,
       channels, default), next to `subtitles`.
-- [ ] Backend: accept the chosen track and pass `AudioStreamIndex` to Jellyfin's HLS
+- [x] Backend: accept the chosen track and pass `AudioStreamIndex` to Jellyfin's HLS
       URL. Validate it against the item's own streams.
-- [ ] Use HLS when the chosen track is not the one the browser would play directly;
+- [x] Use HLS when the chosen track is not the one the browser would play directly;
       most browsers cannot switch tracks inside a file.
-- [ ] Frontend: a track list in `PlaybackSettingsMenu`, hidden when there is one
+- [x] Frontend: a track list in `PlaybackSettingsMenu`, hidden when there is one
       track, that keeps the position the way a quality switch does.
-- [ ] Remember the language per show so the next episode starts with it.
-- [ ] Tests for the URL, the validation and the direct-play decision.
-- [ ] Update `docs/src/web-ui.md` and `server/README.md`.
+- [x] Remember the language per show so the next episode starts with it.
+- [x] Tests for the URL, the validation and the direct-play decision.
+- [x] Update `docs/src/web-ui.md` and `server/README.md`.
 
 ## Related
 
 - churn-1tuc: subtitle support, including burn-in of image subtitles.
+
+## Summary of Changes
+
+- `PlaybackItem` lists `audioTracks` and the applied `audioTrack`; the item and HLS
+  routes accept `audio=<index>` and reject indexes the file does not have.
+- churn now always sends `AudioStreamIndex`: without it Jellyfin takes the first
+  track, not the default one. Direct play is only used for the file's first track.
+- The settings menu has an Audio list, and the choice is remembered per show in the
+  browser by language and track name (`lib/playback-tracks.ts`).
+- Checked in Chromium against a throwaway Jellyfin 10.11.11 with generated files.

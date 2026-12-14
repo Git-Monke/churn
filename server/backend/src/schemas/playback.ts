@@ -49,19 +49,44 @@ export const PlaybackNextEpisode = model(
 );
 export type PlaybackNextEpisode = Static<typeof PlaybackNextEpisode>;
 
+export const PlaybackAudioTrack = model(
+  "PlaybackAudioTrack",
+  Type.Object({
+    index: Type.Integer({
+      description: "Jellyfin stream index; stable per item, not across episodes.",
+    }),
+    label: Type.String({ description: 'Name to show, e.g. "Japanese - FLAC - 5.1 - Default".' }),
+    title: Type.Optional(Type.String({ description: "Container track name, when tagged." })),
+    language: Type.Optional(Type.String()),
+    channels: Type.Optional(Type.Integer()),
+    default: Type.Boolean({ description: "The file marks this track as its default." }),
+  }),
+);
+export type PlaybackAudioTrack = Static<typeof PlaybackAudioTrack>;
+
 export const PlaybackSubtitle = model(
   "PlaybackSubtitle",
   Type.Object({
     index: Type.Integer({
       description: "Jellyfin stream index; stable per item, not across episodes.",
     }),
+    label: Type.String({ description: 'Name to show, e.g. "English - Default - PGSSUB".' }),
     title: Type.Optional(
       Type.String({ description: "Container track name such as `English [SDH]`, when tagged." }),
     ),
     language: Type.Optional(Type.String()),
-    url: Type.String({
-      description: "Same-origin WebVTT proxy; never contains the Jellyfin token.",
+    forced: Type.Boolean({ description: "Only covers signs and foreign dialogue." }),
+    burnIn: Type.Boolean({
+      description:
+        "An image track browsers cannot draw. Request the item with `subtitle` set to its " +
+        "index to get a stream with the subtitles in the picture.",
     }),
+    url: Type.Optional(
+      Type.String({
+        description:
+          "Same-origin WebVTT proxy; never contains the Jellyfin token. Absent for `burnIn` tracks.",
+      }),
+    ),
   }),
 );
 export type PlaybackSubtitle = Static<typeof PlaybackSubtitle>;
@@ -102,9 +127,16 @@ export const PlaybackItem = model(
     qualities: Type.Array(ref(PlaybackQualityOption), {
       description: "Selectable presets for this source; always contains `max`.",
     }),
+    audioTracks: Type.Array(ref(PlaybackAudioTrack)),
+    audioTrack: Type.Optional(
+      Type.Integer({ description: "Index of the audio track in `streamUrl`." }),
+    ),
     subtitles: Type.Array(ref(PlaybackSubtitle), {
-      description: "Text subtitle tracks the browser can render as WebVTT overlays.",
+      description: "Text tracks to overlay as WebVTT, and image tracks that must be burned in.",
     }),
+    burnedSubtitle: Type.Optional(
+      Type.Integer({ description: "Index of the image subtitle track burned into `streamUrl`." }),
+    ),
     // The next episode in Jellyfin's list, when this item is an episode.
     nextEpisode: Type.Optional(ref(PlaybackNextEpisode)),
     // Intro/recap/credits ranges warmed from IntroDB when the season or episode was grabbed. Absent when there is no cached data for this episode.

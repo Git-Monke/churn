@@ -1,7 +1,7 @@
 ---
 # churn-1tuc
 title: Subtitle support in the web player
-status: in-progress
+status: completed
 type: feature
 priority: normal
 tags:
@@ -9,7 +9,7 @@ tags:
     - playback
     - subtitles
 created_at: 2026-11-10T00:13:01Z
-updated_at: 2026-12-13T23:37:48Z
+updated_at: 2026-12-14T00:25:44Z
 ---
 
 ## Goal
@@ -27,9 +27,8 @@ only offers quality, autoplay and start-over.
 
 ## Current state
 
-Sidecar subtitles ship; burn-in does not. A viewer can pick any text track from
-the player settings and turn it off again. Bitmap subtitle streams are not
-listed, so nothing offers a track the browser cannot draw.
+Text tracks are WebVTT overlays; image tracks are burned in by Jellyfin. Both are
+in the same list in the player settings, and the choice is remembered per show.
 
 ## Work
 
@@ -50,15 +49,15 @@ listed, so nothing offers a track the browser cannot draw.
       the same `<track>` URL, so cues stay aligned with the new stream.
 - [x] TV mode: the picker reuses the existing `DropdownMenu` (`churn-drxi`), so
       the D-pad already reaches it.
-- [ ] Persist the choice per title/series and default to the forced track or the
-      user's language. Currently each playback starts with subtitles off.
-- [ ] Backend (deferred): bitmap tracks burn in via `SubtitleMethod=Encode` +
+- [x] Persist the choice per title/series. The first play of a show still starts
+      with subtitles off, because burning in re-encodes the video.
+- [x] Backend: bitmap tracks burn in via `SubtitleMethod=Encode` +
       `SubtitleStreamIndex` on the transcode URL, restarting playback at the
-      current position. Not built for now.
+      current position.
 
-## Deferred: burn-in
+## Why burn-in came later
 
-Burn-in is deliberately out of scope until a bitmap-subtitle item shows up.
+Burn-in was out of scope until a bitmap-subtitle item showed up.
 It is not just a URL flag: direct play must flip to HLS, the transcode must run
 at source caps (`qualityTranscodeCaps(source, "max")`), and the restart path
 must reuse the quality-switch machinery (`qualitySwitchRef` / Jellyfin session
@@ -94,3 +93,14 @@ with no subtitles at all and has to be watched in Jellyfin's own player.
   `buildJellyfinHlsUrl` is enough to force the encode.
 - A file that would direct-play has to switch to HLS while a bitmap track is on.
 - Related: churn-side audio track choice, tracked in its own bean.
+
+## Summary of Changes
+
+- Image tracks are listed with `burnIn: true`; `subtitle=<index>` on the item and HLS
+  routes burns one in. The quality-switch code in `PlayPage.tsx` now handles quality,
+  audio and burned subtitles together, including rollback when a switch fails.
+- Fixed on the way: switching while paused started playback, a switch after an error
+  recovery jumped to the recovery position, and iPhone lost the stream when going
+  from HLS back to direct play.
+- Checked in Chromium against a throwaway Jellyfin 10.11.11 with generated PGS files.
+- Not covered: styled ASS subtitles are still flattened to plain WebVTT.

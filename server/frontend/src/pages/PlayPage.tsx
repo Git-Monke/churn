@@ -23,13 +23,12 @@ import {
   PlaybackErrorOverlay,
   SkipIntroButton,
 } from "@/features/player/PlayerOverlays";
-import { PlaybackSettingsMenu } from "@/features/player/PlaybackSettingsMenu";
+import { PlaybackSettingsMenu, type PlaybackSwitch } from "@/features/player/PlaybackSettingsMenu";
 import { PlaybackDownloadButton } from "@/features/player/PlaybackDownloadButton";
 import { PlaybackTitleRow } from "@/features/player/PlaybackTitleRow";
 import { UpNextCard } from "@/features/player/UpNextCard";
 import {
   resumeStartSeconds,
-  subtitleLabel,
   TICKS_PER_SECOND,
   upNextTriggerSeconds,
   UP_NEXT_COUNTDOWN_SECONDS,
@@ -45,11 +44,22 @@ import {
 import {
   readAutoplay,
   readPlaybackQuality,
+  readTrackPreference,
   writeAutoplay,
   writePlaybackQuality,
+  writeTrackPreference,
+  type TrackPreference,
 } from "@/lib/playback-preferences";
 import { isInsideSegment } from "@/lib/playback-segments";
 import { disableDirectFormats, shouldUseNativeHls } from "@/lib/playback-support";
+import {
+  matchTracks,
+  sameSelection,
+  streamSelection,
+  trackChoice,
+  trackPreferenceKey,
+  type StreamSelection,
+} from "@/lib/playback-tracks";
 
 // One report per second keeps Jellyfin's resume point within a second of the
 // playhead, so a killed tab or crashed browser does not lose the last minutes
@@ -67,11 +77,79 @@ const NEXT_EPISODE_SEEK_GRACE_MS = 1_500;
 const RECOVERY_SKIP_SECONDS = [5, 15, 30];
 const RECOVERY_RETRY_MS = 12_000;
 const RECOVERY_FATAL_GRACE_MS = 1_500;
+// Longest gap to step over between a requested start and the first frame.
+const MAX_START_GAP_SECONDS = 5;
 
 type MediaIssue = "codec" | "stream";
 
 /** Why a progress report is going out; periodic ticks are the only droppable ones. */
 type ProgressReportReason = "interval" | "pause" | "seek";
+
+/**
+ * One stream request. The serial makes every request its own cache entry: a
+ * cached answer names a play session that has been stopped since.
+ */
+interface StreamRequest {
+  serial: number;
+  /** `null` is the first load, which uses the saved quality and tracks. */
+  selection: StreamSelection | null;
+}
+
+let lastRequestSerial = 0;
+
+function streamRequest(selection: StreamSelection | null): StreamRequest {
+  lastRequestSerial += 1;
+  return { serial: lastRequestSerial, selection };
+}
+
+/** A setting change that needs a new stream, until that stream takes over. */
+interface PendingSwitch {
+  kind: PlaybackSwitch;
+  target: StreamSelection;
+  ticks: number;
+  paused: boolean;
+  /** Track choice to remember once the new stream is there. */
+  save: TrackPreference;
+  /** What to return to when the new stream cannot be had. */
+  previous: PlaybackItem;
+  previousRequest: StreamRequest;
+  previousSubtitle: number | null;
+}
+
+interface SwitchError {
+  kind: PlaybackSwitch;
+  target: StreamSelection;
+  save: TrackPreference;
+  subtitle: number | null;
+  message: string;
+}
+
+const SWITCH_LABELS: Record<PlaybackSwitch, string> = {
+  quality: "Changing quality…",
+  audio: "Changing audio…",
+  subtitles: "Changing subtitles…",
+};
+
+/**
+ * The first stream of an item. Saved tracks can only be matched once the item's
+ * own tracks are known, so this asks again when they need another stream.
+ * Jellyfin starts no transcode until a playlist is loaded.
+ */
+async function fetchInitialPlayback(id: string) {
+  const quality = readPlaybackQuality();
+  const response = await fetchPlayback(id, { quality });
+  const item = response.state === "ok" ? response.item : undefined;
+  if (!item) {
+    return response;
+  }
+  const { audio, subtitle } = matchTracks(item, readTrackPreference(trackPreferenceKey(item)));
+  const wanted: StreamSelection = {
+    quality: item.quality,
+    audio: audio?.index ?? item.audioTrack,
+    subtitle: subtitle?.burnIn ? subtitle.index : undefined,
+  };
+  return sameSelection(wanted, streamSelection(item)) ? response : fetchPlayback(id, wanted);
+}
 
 interface NextPromptState {
   remaining: number;
@@ -91,21 +169,23 @@ export function PlayPage({
   restart?: boolean;
 }) {
   const queryClient = useQueryClient();
-  const [quality, setQuality] = useState<PlaybackQuality>(readPlaybackQuality);
-  // Jellyfin stream index of the chosen text track; indexes differ per episode.
+  const [request, setRequest] = useState(() => streamRequest(null));
+  // Jellyfin stream index of the chosen text or image track.
   const [subtitle, setSubtitle] = useState<number | null>(null);
   const [autoplay, setAutoplay] = useState(readAutoplay);
   const playbackQuery = useQuery({
-    queryKey: ["playback", id, quality],
-    queryFn: () => fetchPlayback(id, quality),
+    queryKey: ["playback", id, request],
+    queryFn: () =>
+      request.selection ? fetchPlayback(id, request.selection) : fetchInitialPlayback(id),
     retry: false,
+    staleTime: Infinity,
     // Every request mints a new Jellyfin play session, which changes the
     // stream URL. A background refetch would therefore tear down the player
-    // and start the new transcode at 0:00. Only a quality switch (its own
-    // query key) may replace the stream after mount.
+    // and start the new transcode at 0:00. Only a quality or track switch (its
+    // own query key) may replace the stream after mount.
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    // Keep the current stream on screen while a new quality is fetched instead
+    // Keep the current stream on screen while a new one is fetched instead
     // of dropping back to the loading skeleton.
     placeholderData: (previous) => previous,
   });
@@ -124,20 +204,21 @@ export function PlayPage({
   const lastReportRef = useRef<{ ticks: number; paused: boolean } | null>(null);
   const progressInFlightRef = useRef(0);
   const seekReportTimerRef = useRef<number | null>(null);
-  // Set when a quality switch is requested; the next stream starts here.
-  const qualitySwitchRef = useRef<{
-    quality: PlaybackQuality;
-    ticks: number;
-    paused: boolean;
-    previous?: PlaybackItem;
-  } | null>(null);
-  const qualityFailure = !playbackQuery.isFetching && !playbackQuery.isPlaceholderData &&
+  // Set when a quality or track switch is requested; the next stream starts here.
+  const switchRef = useRef<PendingSwitch | null>(null);
+  // The current stream replaced a paused one and must not start by itself.
+  const holdPausedRef = useRef(false);
+  const switchFailure = !playbackQuery.isFetching && !playbackQuery.isPlaceholderData &&
     (playbackQuery.isError || (playbackQuery.data && playbackQuery.data.state !== "ok"));
   const item = playbackQuery.data?.state === "ok"
     ? playbackQuery.data.item
-    : qualitySwitchRef.current?.previous;
-  const [qualityError, setQualityError] = useState<{ quality: PlaybackQuality; message: string } | null>(null);
-  const [switchingQuality, setSwitchingQuality] = useState(false);
+    : switchRef.current?.previous;
+  const [switchError, setSwitchError] = useState<SwitchError | null>(null);
+  const [switching, setSwitching] = useState<PlaybackSwitch | null>(null);
+  // What the settings show: the requested stream while it is on its way.
+  const selection = switching && request.selection
+    ? request.selection
+    : item && streamSelection(item);
   const [showSkipIntro, setShowSkipIntro] = useState(false);
   const [nextPrompt, setNextPrompt] = useState<NextPromptState | null>(null);
   const [mediaIssue, setMediaIssue] = useState<MediaIssue | null>(null);
@@ -153,13 +234,13 @@ export function PlayPage({
   const [waiting, setWaiting] = useState(false);
   const [showBuffering, setShowBuffering] = useState(false);
   useEffect(() => {
-    if ((!waiting && !switchingQuality && !recovering) || mediaIssue) {
+    if ((!waiting && !switching && !recovering) || mediaIssue) {
       setShowBuffering(false);
       return;
     }
     const timeout = window.setTimeout(() => setShowBuffering(true), 300);
     return () => window.clearTimeout(timeout);
-  }, [mediaIssue, recovering, switchingQuality, waiting]);
+  }, [mediaIssue, recovering, switching, waiting]);
 
   const [ended, setEnded] = useState(false);
   const [recovery, setRecovery] = useState<{
@@ -201,20 +282,25 @@ export function PlayPage({
     replaceHash(stripRestartParam(window.location.hash));
   }, [restart]);
 
-  // Finish a quality switch once the backend answers with the new stream: the
+  // Finish a switch once the backend answers with the new stream: the
   // previous Jellyfin play session is stopped and the new one starts at the
   // position the old stream had reached.
   useEffect(() => {
-    const pending = qualitySwitchRef.current;
+    const pending = switchRef.current;
     const current = itemRef.current;
-    if (!pending || !current || current.quality !== pending.quality) {
+    if (
+      !pending ||
+      !current ||
+      current.streamUrl === pending.previous.streamUrl ||
+      !sameSelection(streamSelection(current), pending.target)
+    ) {
       return;
     }
+    if (Object.keys(pending.save).length > 0) {
+      writeTrackPreference(trackPreferenceKey(current), pending.save);
+    }
     if (startedRef.current) {
-      if (
-        pending.previous &&
-        pending.previous.playSessionId !== current.playSessionId
-      ) {
+      if (pending.previous.playSessionId !== current.playSessionId) {
         void reportPlaybackStop(
           pending.previous.id,
           reportBody(pending.previous, pending.ticks, true),
@@ -229,33 +315,28 @@ export function PlayPage({
         // Reporting is best-effort; the new stream keeps playing.
       });
     }
-    setSwitchingQuality(false);
-  }, [item?.streamUrl, item?.quality]);
+    setSwitching(null);
+  }, [item?.streamUrl]);
 
-  // Fall back to the previous stream for both transport errors and a refused quality.
+  // Fall back to the previous stream for both transport errors and a refused switch.
   useEffect(() => {
-    const pending = qualitySwitchRef.current;
-    if (!qualityFailure || !pending?.previous) return;
-    qualitySwitchRef.current = null;
-    setSwitchingQuality(false);
-    setQuality(pending.previous.quality);
-    writePlaybackQuality(pending.previous.quality);
-    setQualityError({
-      quality: pending.quality,
-      message: playbackQuery.error?.message ?? playbackQuery.data?.detail ?? "Could not switch quality.",
+    const pending = switchRef.current;
+    if (!switchFailure || !pending) return;
+    switchRef.current = null;
+    setSwitching(null);
+    setRequest(pending.previousRequest);
+    setSubtitle(pending.previousSubtitle);
+    if (pending.target.quality !== pending.previous.quality) {
+      writePlaybackQuality(pending.previous.quality);
+    }
+    setSwitchError({
+      kind: pending.kind,
+      target: pending.target,
+      save: pending.save,
+      subtitle,
+      message: playbackQuery.error?.message ?? playbackQuery.data?.detail ?? "Could not switch the stream.",
     });
-  }, [playbackQuery.data?.detail, playbackQuery.error, qualityFailure]);
-
-  // A remembered tier may not be available for this file. Keep the preference,
-  // but show the tier the backend actually applied.
-  useEffect(() => {
-    if (!item || qualitySwitchRef.current) {
-      return;
-    }
-    if (!item.qualities.some((option) => option.id === quality)) {
-      setQuality(item.quality);
-    }
-  }, [item?.quality, item?.qualities, quality]);
+  }, [playbackQuery.data?.detail, playbackQuery.error, switchFailure]);
 
   // The end-of-file fallback has no media clock left, so count down on wall
   // time. The credits path is driven by timeupdate instead.
@@ -395,7 +476,12 @@ export function PlayPage({
     setWaiting(false);
     setNextPrompt(null);
     setEnded(false);
-    setSubtitle(null);
+    // An image track is already part of the first stream; a text track is not.
+    setSubtitle(
+      item
+        ? (matchTracks(item, readTrackPreference(trackPreferenceKey(item))).subtitle?.index ?? null)
+        : null,
+    );
     promptShownRef.current = false;
     promptDismissedRef.current = false;
     advancingRef.current = false;
@@ -408,18 +494,16 @@ export function PlayPage({
   }, [item?.id]);
 
   // Track elements are DOM children of the video, so selection is a mode flip.
-  // Re-apply after a quality switch fetches the item again.
+  // Re-apply after a switch fetches the item again. Image tracks have no element.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) {
       return;
     }
     const chosen =
-      subtitle === null
+      subtitle === null || item?.burnedSubtitle !== undefined
         ? -1
-        : (item?.subtitles ?? []).findIndex(
-            (track) => track.index === subtitle,
-          );
+        : textSubtitles(item).findIndex((track) => track.index === subtitle);
     // A new media resource resets the element's track modes, so apply the
     // selection again once the stream's metadata arrives.
     const applyMode = () => {
@@ -434,7 +518,7 @@ export function PlayPage({
     applyMode();
     video.addEventListener("loadedmetadata", applyMode);
     return () => video.removeEventListener("loadedmetadata", applyMode);
-  }, [item?.subtitles, subtitle]);
+  }, [item?.subtitles, item?.burnedSubtitle, subtitle]);
 
   function clearRecoveryTimer() {
     if (recoveryTimerRef.current !== null) {
@@ -524,12 +608,14 @@ export function PlayPage({
 
     const activeRecovery =
       recovery?.itemId === item.id ? recovery : undefined;
-    // A quality switch starts the new transcode at the position the old stream
+    // A switch starts the new transcode at the position the old stream
     // reached. The ref stays until consumed so the direct-play path can seek on
     // its own `loadedmetadata`.
     const pendingSwitch =
-      qualitySwitchRef.current?.quality === item.quality
-        ? qualitySwitchRef.current
+      switchRef.current &&
+      switchRef.current.previous.streamUrl !== item.streamUrl &&
+      sameSelection(switchRef.current.target, streamSelection(item))
+        ? switchRef.current
         : undefined;
     // Resume (or continue after a rebuilt stream) has to be the first fragment
     // hls.js asks for: Jellyfin starts a transcode at that position only when a
@@ -549,14 +635,17 @@ export function PlayPage({
         ? Math.round(resumeSeconds * TICKS_PER_SECOND)
         : undefined;
     const targetTicks =
-      activeRecovery?.targetTicks ?? pendingSwitch?.ticks ?? resumeTicks;
+      pendingSwitch?.ticks ?? activeRecovery?.targetTicks ?? resumeTicks;
     const targetSeconds =
       targetTicks !== undefined ? targetTicks / TICKS_PER_SECOND : undefined;
-    // A paused player stays paused across a quality switch; error recovery
-    // always resumes.
+    // A paused player stays paused across a switch; error recovery always
+    // resumes.
     const autoplay = pendingSwitch ? !pendingSwitch.paused : true;
+    holdPausedRef.current = !autoplay;
     if (pendingSwitch) {
-      qualitySwitchRef.current = null;
+      switchRef.current = null;
+      resumeAppliedRef.current = true;
+      positionRef.current = pendingSwitch.ticks;
     }
 
     if (shouldUseNativeHls((type) => video.canPlayType(type), "MediaSource" in window)) {
@@ -587,8 +676,11 @@ export function PlayPage({
       return () => {
         disposed = true;
         video.removeEventListener("loadedmetadata", seekAndPlay);
-        video.removeAttribute("src");
-        video.load();
+        // A switch to direct play has already put its own address here.
+        if (video.getAttribute("src") === item.streamUrl) {
+          video.removeAttribute("src");
+          video.load();
+        }
       };
     }
 
@@ -620,6 +712,17 @@ export function PlayPage({
             void video.play().catch(() => {
               // The element may still be waiting for the first fragment.
             });
+          });
+        } else {
+          // A transcode started mid-file can begin a moment after the position
+          // asked for. hls.js only steps over that gap during playback, so a
+          // paused player would stay blank.
+          hls.once(HlsConstructor.Events.FRAG_BUFFERED, () => {
+            const start = video.buffered.length > 0 ? video.buffered.start(0) : 0;
+            const gap = start - video.currentTime;
+            if (video.paused && gap > 0 && gap < MAX_START_GAP_SECONDS) {
+              video.currentTime = start + 0.05;
+            }
           });
         }
         hls.on(HlsConstructor.Events.ERROR, (_event, data) => {
@@ -729,9 +832,14 @@ export function PlayPage({
       void fallBackFromDirectPlay(item);
       return;
     }
-    const pendingSwitch = qualitySwitchRef.current;
-    if (pendingSwitch) {
-      qualitySwitchRef.current = null;
+    const pendingSwitch = switchRef.current;
+    if (
+      item &&
+      pendingSwitch &&
+      pendingSwitch.previous.streamUrl !== item.streamUrl &&
+      sameSelection(pendingSwitch.target, streamSelection(item))
+    ) {
+      switchRef.current = null;
       resumeAppliedRef.current = true;
       seekTo(video, pendingSwitch.ticks);
       positionRef.current = pendingSwitch.ticks;
@@ -746,11 +854,13 @@ export function PlayPage({
       // A stream rebuilt for the same item (e.g. a window-focus refetch
       // returned a new play session) must continue from the playhead, not
       // restart: the resume ref was already consumed by the first load.
-      const resumeSeconds = currentTicks();
-      if (resumeSeconds > 0) {
-        seekTo(video, Math.round(resumeSeconds * TICKS_PER_SECOND));
+      const ticks = currentTicks();
+      if (Math.abs(ticks - video.currentTime * TICKS_PER_SECOND) > TICKS_PER_SECOND) {
+        seekTo(video, ticks);
       }
-      void video.play().catch(() => {});
+      if (!holdPausedRef.current) {
+        void video.play().catch(() => {});
+      }
       return;
     }
     resumeAppliedRef.current = true;
@@ -771,27 +881,101 @@ export function PlayPage({
     void video.play().catch(() => {});
   }
 
-  function handleQualityChange(value: string) {
-    const next = value as PlaybackQuality;
-    if (!item || next === quality || next === item.quality) {
+  /**
+   * Where a replacement for the current stream has to start. Before the first
+   * load is applied the playhead is still at 0, not at the resume point.
+   */
+  function handoverPoint(current: PlaybackItem): { ticks: number; paused: boolean } {
+    const pending = switchRef.current;
+    if (pending && current.streamUrl !== pending.previous.streamUrl) {
+      // The last switch arrived but its stream has not loaded yet.
+      return { ticks: pending.ticks, paused: pending.paused };
+    }
+    if (resumeAppliedRef.current) {
+      const video = videoRef.current;
+      // A stream that has not loaded reports paused even when it is about to play.
+      const loaded = video !== null && video.readyState > 0;
+      return { ticks: currentTicks(), paused: loaded ? video.paused : holdPausedRef.current };
+    }
+    const resumeSeconds = resumeStartSeconds(current, {
+      restart: startAtBeginningRef.current,
+      durationSec:
+        current.runtimeTicks !== undefined
+          ? current.runtimeTicks / TICKS_PER_SECOND
+          : undefined,
+    });
+    return { ticks: Math.round(resumeSeconds * TICKS_PER_SECOND), paused: false };
+  }
+
+  /** Ask for a new stream and continue at the current position once it is there. */
+  function startSwitch(
+    kind: PlaybackSwitch,
+    target: StreamSelection,
+    save: TrackPreference = {},
+    nextSubtitle = subtitle,
+  ) {
+    if (!item) {
       return;
     }
-    const video = videoRef.current;
-    const ticks =
-      video && Number.isFinite(video.currentTime)
-        ? Math.round(video.currentTime * TICKS_PER_SECOND)
-        : positionRef.current;
-    qualitySwitchRef.current = {
-      quality: next,
-      ticks,
-      paused: video?.paused ?? true,
+    // A second change while one is in flight still returns to the stream that
+    // is on screen, and remembers both choices.
+    const inFlight = switching ? switchRef.current : null;
+    switchRef.current = {
+      kind,
+      target,
+      ...handoverPoint(item),
+      save: { ...inFlight?.save, ...save },
       previous: item,
+      previousRequest: inFlight?.previousRequest ?? request,
+      previousSubtitle: inFlight ? inFlight.previousSubtitle : subtitle,
     };
     setMediaIssue(null);
-    setQualityError(null);
-    setSwitchingQuality(true);
-    setQuality(next);
-    writePlaybackQuality(next);
+    setSwitchError(null);
+    setSwitching(kind);
+    setSubtitle(nextSubtitle);
+    setRequest(streamRequest(target));
+    if (kind === "quality") {
+      writePlaybackQuality(target.quality);
+    }
+  }
+
+  function handleQualityChange(next: PlaybackQuality) {
+    if (selection && next !== selection.quality) {
+      startSwitch("quality", { ...selection, quality: next });
+    }
+  }
+
+  function handleAudioTrackChange(index: number) {
+    const track = item?.audioTracks.find((candidate) => candidate.index === index);
+    if (selection && track && index !== selection.audio) {
+      startSwitch("audio", { ...selection, audio: index }, { audio: trackChoice(track) });
+    }
+  }
+
+  function handleSubtitleChange(index: number | null) {
+    if (!item || !selection || index === subtitle) {
+      return;
+    }
+    const track = item.subtitles.find((candidate) => candidate.index === index);
+    const save: TrackPreference = { subtitle: track ? trackChoice(track) : "off" };
+    const burned = track?.burnIn ? track.index : undefined;
+    if (burned !== selection.subtitle) {
+      startSwitch("subtitles", { ...selection, subtitle: burned }, save, index);
+      return;
+    }
+    // Text tracks are overlays, so the stream stays.
+    setSubtitle(index);
+    const pending = switching ? switchRef.current : null;
+    if (pending?.save.subtitle) {
+      // The stream on its way drops the burned track; only its overlay changed.
+      pending.save = { ...pending.save, ...save };
+      return;
+    }
+    if (pending) {
+      // Another setting is switching. If that fails, keep this choice.
+      pending.previousSubtitle = index;
+    }
+    writeTrackPreference(trackPreferenceKey(item), save);
   }
 
   function handleAutoplayChange(enabled: boolean) {
@@ -838,6 +1022,7 @@ export function PlayPage({
   }
 
   function handlePlay() {
+    holdPausedRef.current = false;
     if ((videoRef.current?.readyState ?? 0) < 3) setWaiting(true);
     if (!item || startedRef.current) {
       return;
@@ -853,7 +1038,8 @@ export function PlayPage({
 
   function handleTimeUpdate() {
     const video = videoRef.current;
-    if (video) {
+    // Replacing the stream resets the clock to 0, which is not a position.
+    if (video && video.readyState > 0) {
       const previousTime = lastTimeRef.current;
       positionRef.current = Math.round(video.currentTime * TICKS_PER_SECOND);
       const current = itemRef.current;
@@ -879,7 +1065,7 @@ export function PlayPage({
         !video.ended &&
         !recoveringRef.current &&
         !mediaIssue &&
-        !switchingQuality &&
+        !switching &&
         !promptDismissedRef.current &&
         !advancingRef.current
       ) {
@@ -1093,36 +1279,22 @@ export function PlayPage({
     directFallbackRef.current = failed.streamUrl;
     if (!disableDirectFormats(failed.id)) {
       videoRef.current?.pause();
-      setSwitchingQuality(false);
+      setSwitching(null);
       setMediaIssue("codec");
       return;
     }
-    const video = videoRef.current;
-    const pending = qualitySwitchRef.current;
-    qualitySwitchRef.current = null;
-    // Before the first load is applied the playhead is still at 0, not at the
-    // resume point.
-    const ticks =
-      pending?.ticks ??
-      (resumeAppliedRef.current
-        ? currentTicks()
-        : Math.round(
-            resumeStartSeconds(failed, {
-              restart: startAtBeginningRef.current,
-              durationSec:
-                failed.runtimeTicks !== undefined
-                  ? failed.runtimeTicks / TICKS_PER_SECOND
-                  : undefined,
-            }) * TICKS_PER_SECOND,
-          ));
-    const paused =
-      pending?.paused ?? (resumeAppliedRef.current ? (video?.paused ?? false) : false);
+    if (switching && switchRef.current) {
+      // A replacement is already on its way.
+      return;
+    }
+    const { ticks, paused } = handoverPoint(failed);
+    switchRef.current = null;
     const superseded = () =>
-      itemRef.current?.streamUrl !== failed.streamUrl || qualitySwitchRef.current !== null;
-    video?.pause();
-    setSwitchingQuality(true);
+      itemRef.current?.streamUrl !== failed.streamUrl || switchRef.current !== null;
+    videoRef.current?.pause();
+    setSwitching("quality");
     try {
-      const response = await fetchPlayback(failed.id, quality);
+      const response = await fetchPlayback(failed.id, streamSelection(failed));
       if (superseded()) {
         return;
       }
@@ -1130,16 +1302,20 @@ export function PlayPage({
         throw new Error(response.detail ?? "Could not prepare this stream");
       }
       positionRef.current = ticks;
-      qualitySwitchRef.current = {
-        quality: response.item.quality,
+      switchRef.current = {
+        kind: "quality",
+        target: streamSelection(response.item),
         ticks,
         paused,
+        save: {},
         previous: failed,
+        previousRequest: request,
+        previousSubtitle: subtitle,
       };
-      queryClient.setQueryData(["playback", failed.id, quality], response);
+      queryClient.setQueryData(["playback", failed.id, request], response);
     } catch {
       if (!superseded()) {
-        setSwitchingQuality(false);
+        setSwitching(null);
         setMediaIssue("codec");
       }
     }
@@ -1290,21 +1466,24 @@ export function PlayPage({
   const showUpNext = nextPrompt !== null && item.nextEpisode !== undefined;
   const showWait = !mediaIssue && !ended && showBuffering;
   const showPlaybackPrompt = !mediaIssue && !ended && !waiting && !recovering &&
-    !switchingQuality && !seekingRef.current;
-  const waitLabel = switchingQuality ? "Changing quality…" : recovering ? "Reconnecting…" : "Buffering…";
+    !switching && !seekingRef.current;
+  const waitLabel = switching ? SWITCH_LABELS[switching] : recovering ? "Reconnecting…" : "Buffering…";
   const download = <PlaybackDownloadButton item={item} />;
   const settings = (
     <PlaybackSettingsMenu
       qualities={item.qualities}
-      quality={quality}
+      quality={selection?.quality ?? item.quality}
       onQualityChange={handleQualityChange}
+      audioTracks={item.audioTracks}
+      audioTrack={selection?.audio}
+      onAudioTrackChange={handleAudioTrackChange}
       subtitles={item.subtitles}
       subtitle={subtitle}
-      onSubtitleChange={setSubtitle}
+      onSubtitleChange={handleSubtitleChange}
       autoplay={item.type === "Episode" ? autoplay : undefined}
       onAutoplayChange={item.type === "Episode" ? handleAutoplayChange : undefined}
       onStartOver={startFromBeginning}
-      switchingQuality={switchingQuality}
+      switching={switching}
     />
   );
 
@@ -1345,13 +1524,13 @@ export function PlayPage({
           onCanPlay={handleCanPlay}
           onError={handleVideoError}
         >
-          {item.subtitles.map((track) => (
+          {textSubtitles(item).map((track) => (
             <track
               key={track.index}
               kind="subtitles"
               src={track.url}
               srcLang={track.language ?? "und"}
-              label={subtitleLabel(track)}
+              label={track.label}
             />
           ))}
         </video>
@@ -1377,12 +1556,20 @@ export function PlayPage({
           </span>
           <span role="status" className="sr-only">{showWait ? waitLabel : ""}</span>
         </div>
-        {qualityError && !mediaIssue ? (
+        {switchError && !mediaIssue ? (
           <div className="absolute top-3 left-3 z-10 max-w-[calc(100%-9rem)] rounded bg-background/95 p-3 text-sm">
-            <p role="alert">{qualityError.message}</p>
+            <p role="alert">{switchError.message}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => handleQualityChange(qualityError.quality)}>Retry quality change</Button>
-              <Button variant="ghost" size="sm" onClick={() => setQualityError(null)}>Dismiss</Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  startSwitch(switchError.kind, switchError.target, switchError.save, switchError.subtitle)
+                }
+              >
+                Try again
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setSwitchError(null)}>Dismiss</Button>
             </div>
           </div>
         ) : null}
@@ -1481,6 +1668,11 @@ function PlaybackLoading() {
       </div>
     </div>
   );
+}
+
+/** Tracks with a `<track>` element, in the order of `video.textTracks`. */
+function textSubtitles(item: PlaybackItem | undefined): PlaybackItem["subtitles"] {
+  return (item?.subtitles ?? []).filter((track) => track.url !== undefined);
 }
 
 function reportBody(

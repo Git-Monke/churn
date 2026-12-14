@@ -548,6 +548,10 @@ dashboard origin. Playback is codec-aware:
   `/api/playback/items/:itemId/jellyfin/...`. The frontend plays it with
   `hls.js`, with native HLS only where `MediaSource` is missing (iPhone); child playlists and segments are
   proxied byte-for-byte by that same asset route.
+- Choosing another audio track (`?audio=<index>`) or an image subtitle track
+  (`?subtitle=<index>`, burned into the picture by Jellyfin) also uses the HLS
+  stream. Text subtitles are overlaid by the browser. The player remembers both
+  choices per show.
 - The upstream transfer is aborted when the browser seeks away or closes the
   tab, so a paused or abandoned stream does not keep pulling from Jellyfin.
 

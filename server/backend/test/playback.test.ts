@@ -11,7 +11,9 @@ import {
   playbackStreamPath,
   pickMediaSource,
   pickNextEpisode,
+  resolveTracks,
   rewriteHlsPlaylist,
+  tracksAllowDirectPlay,
 } from "../src/playback.js";
 import type { JellyfinItem } from "../src/upstream/jellyfin.js";
 
@@ -307,7 +309,7 @@ describe("playback item mapping", () => {
     expect(mapPlaybackItem({ Name: "No id", Type: "Movie" }, undefined, undefined, "/x")).toBeNull();
   });
 
-  it("lists text subtitle tracks and skips bitmap ones", () => {
+  it("lists text subtitle tracks and marks image ones for burn-in", () => {
     const playback = mapPlaybackItem(
       item,
       {
@@ -325,9 +327,12 @@ describe("playback item mapping", () => {
           {
             Type: "Subtitle",
             Index: 3,
-            Codec: "hdmv_pgs_subtitle",
+            Codec: "PGSSUB",
             Language: "eng",
+            DisplayTitle: "English - Forced - PGSSUB",
+            IsForced: true,
           },
+          { Type: "Subtitle", Index: 5, Codec: "unknown" },
           { Type: "Subtitle", Index: 4, Codec: "ass", Language: "jpn" },
         ],
       },
@@ -339,16 +344,76 @@ describe("playback item mapping", () => {
     expect(playback?.subtitles).toEqual([
       {
         index: 2,
+        label: "English [Forced]",
         title: "English [Forced]",
         language: "eng",
+        forced: false,
+        burnIn: false,
         url: "/api/playback/items/item-1/subtitles/2?mediaSourceId=source-1",
       },
       {
+        index: 3,
+        label: "English - Forced - PGSSUB",
+        language: "eng",
+        forced: true,
+        burnIn: true,
+      },
+      {
         index: 4,
+        label: "jpn",
         language: "jpn",
+        forced: false,
+        burnIn: false,
         url: "/api/playback/items/item-1/subtitles/4?mediaSourceId=source-1",
       },
     ]);
+  });
+});
+
+describe("track selection", () => {
+  const source = {
+    Id: "source-1",
+    MediaStreams: [
+      { Type: "Video", Index: 0, Codec: "h264", Height: 1080 },
+      { Type: "Audio", Index: 1, Codec: "aac", Language: "eng" },
+      { Type: "Audio", Index: 2, Codec: "flac", Language: "jpn", Channels: 6, IsDefault: true },
+      { Type: "Subtitle", Index: 3, Codec: "ass" },
+      { Type: "Subtitle", Index: 4, Codec: "PGSSUB" },
+    ],
+  };
+
+  it("uses the requested audio, then the default, then the first", () => {
+    expect(resolveTracks(source)).toEqual({ audio: 2 });
+    expect(resolveTracks(source, { audio: 1, subtitle: 4 })).toEqual({ audio: 1, subtitle: 4 });
+    expect(
+      resolveTracks({ MediaStreams: [{ Type: "Audio", Index: 1 }, { Type: "Audio", Index: 2 }] }),
+    ).toEqual({ audio: 1 });
+    expect(resolveTracks(undefined)).toEqual({});
+  });
+
+  it("rejects indexes that are not such a track", () => {
+    for (const requested of [{ audio: 4 }, { audio: 9 }, { subtitle: 2 }, { subtitle: 3 }]) {
+      expect(() => resolveTracks(source, requested)).toThrow(/no such/);
+    }
+  });
+
+  it("only direct-plays the first audio track without burned subtitles", () => {
+    expect(tracksAllowDirectPlay(source, { audio: 1 })).toBe(true);
+    expect(tracksAllowDirectPlay(source, { audio: 2 })).toBe(false);
+    expect(tracksAllowDirectPlay(source, { audio: 1, subtitle: 4 })).toBe(false);
+    expect(tracksAllowDirectPlay({ MediaStreams: [{ Type: "Video", Index: 0 }] }, {})).toBe(true);
+  });
+
+  it("names the tracks in the Jellyfin URL", () => {
+    const params = (tracks: { audio?: number; subtitle?: number }) =>
+      new URL(buildJellyfinHlsUrl("http://jellyfin", "item-1", source, "s", "max", tracks))
+        .searchParams;
+    const burned = params({ audio: 2, subtitle: 4 });
+    expect(burned.get("AudioStreamIndex")).toBe("2");
+    expect(burned.get("SubtitleStreamIndex")).toBe("4");
+    expect(burned.get("SubtitleMethod")).toBe("Encode");
+    expect(params({ audio: 1 }).has("SubtitleStreamIndex")).toBe(false);
+    expect(params({ audio: 1 }).has("SubtitleMethod")).toBe(false);
   });
 });
 

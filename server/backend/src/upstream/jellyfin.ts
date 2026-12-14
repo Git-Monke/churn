@@ -86,6 +86,8 @@ export interface JellyfinMediaStream {
   Title?: string;
   DisplayTitle?: string;
   IsExternal?: boolean;
+  IsDefault?: boolean;
+  IsForced?: boolean;
   BitRate?: number;
   Width?: number;
   Height?: number;

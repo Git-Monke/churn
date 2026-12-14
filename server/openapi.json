@@ -2737,16 +2737,54 @@
           }
         }
       },
-      "PlaybackSubtitle": {
+      "PlaybackAudioTrack": {
         "type": "object",
         "required": [
           "index",
-          "url"
+          "label",
+          "default"
         ],
         "properties": {
           "index": {
             "type": "integer",
             "description": "Jellyfin stream index; stable per item, not across episodes."
+          },
+          "label": {
+            "type": "string",
+            "description": "Name to show, e.g. \"Japanese - FLAC - 5.1 - Default\"."
+          },
+          "title": {
+            "type": "string",
+            "description": "Container track name, when tagged."
+          },
+          "language": {
+            "type": "string"
+          },
+          "channels": {
+            "type": "integer"
+          },
+          "default": {
+            "type": "boolean",
+            "description": "The file marks this track as its default."
+          }
+        }
+      },
+      "PlaybackSubtitle": {
+        "type": "object",
+        "required": [
+          "index",
+          "label",
+          "forced",
+          "burnIn"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "description": "Jellyfin stream index; stable per item, not across episodes."
+          },
+          "label": {
+            "type": "string",
+            "description": "Name to show, e.g. \"English - Default - PGSSUB\"."
           },
           "title": {
             "type": "string",
@@ -2755,9 +2793,17 @@
           "language": {
             "type": "string"
           },
+          "forced": {
+            "type": "boolean",
+            "description": "Only covers signs and foreign dialogue."
+          },
+          "burnIn": {
+            "type": "boolean",
+            "description": "An image track browsers cannot draw. Request the item with `subtitle` set to its index to get a stream with the subtitles in the picture."
+          },
           "url": {
             "type": "string",
-            "description": "Same-origin WebVTT proxy; never contains the Jellyfin token."
+            "description": "Same-origin WebVTT proxy; never contains the Jellyfin token. Absent for `burnIn` tracks."
           }
         }
       },
@@ -2773,6 +2819,7 @@
           "playbackMethod",
           "quality",
           "qualities",
+          "audioTracks",
           "subtitles"
         ],
         "properties": {
@@ -2867,12 +2914,26 @@
             },
             "description": "Selectable presets for this source; always contains `max`."
           },
+          "audioTracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackAudioTrack"
+            }
+          },
+          "audioTrack": {
+            "type": "integer",
+            "description": "Index of the audio track in `streamUrl`."
+          },
           "subtitles": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlaybackSubtitle"
             },
-            "description": "Text subtitle tracks the browser can render as WebVTT overlays."
+            "description": "Text tracks to overlay as WebVTT, and image tracks that must be burned in."
+          },
+          "burnedSubtitle": {
+            "type": "integer",
+            "description": "Index of the image subtitle track burned into `streamUrl`."
           },
           "nextEpisode": {
             "$ref": "#/components/schemas/PlaybackNextEpisode"
@@ -5145,6 +5206,26 @@
           {
             "schema": {
               "type": "string",
+              "pattern": "^[0-9]{1,4}$"
+            },
+            "in": "query",
+            "name": "audio",
+            "required": false,
+            "description": "`index` of the audio track to play; the file's default when omitted."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,4}$"
+            },
+            "in": "query",
+            "name": "subtitle",
+            "required": false,
+            "description": "`index` of a `burnIn` subtitle track to draw into the picture."
+          },
+          {
+            "schema": {
+              "type": "string",
               "pattern": "^[a-z0-9-]+(,[a-z0-9-]+)*$",
               "maxLength": 256
             },
@@ -5228,6 +5309,26 @@
             "in": "query",
             "name": "quality",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,4}$"
+            },
+            "in": "query",
+            "name": "audio",
+            "required": false,
+            "description": "`index` of the audio track to play; the file's default when omitted."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,4}$"
+            },
+            "in": "query",
+            "name": "subtitle",
+            "required": false,
+            "description": "`index` of a `burnIn` subtitle track to draw into the picture."
           },
           {
             "schema": {

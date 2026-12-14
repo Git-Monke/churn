@@ -15,14 +15,14 @@ export interface TitlePlayback {
 }
 
 /**
- * The title's own playback state, read from the same endpoint and query key the
- * player uses — so opening a movie page also warms the player's cache.
+ * The title's own playback state, read from the same endpoint the player uses.
+ * The player keeps its own cache entries because it also applies saved tracks.
  */
 export function useTitlePlayback(itemId: string | undefined): TitlePlayback {
   const quality = readPlaybackQuality();
   const query = useQuery({
     queryKey: ["playback", itemId, quality],
-    queryFn: () => fetchPlayback(itemId as string, quality),
+    queryFn: () => fetchPlayback(itemId as string, { quality }),
     enabled: itemId !== undefined,
     retry: false,
     staleTime: 30_000,

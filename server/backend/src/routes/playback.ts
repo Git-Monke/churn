@@ -19,7 +19,10 @@ import {
   playbackHlsPath,
   playbackReportBodies,
   playbackStreamPath,
+  resolveTracks,
   rewriteHlsPlaylist,
+  tracksAllowDirectPlay,
+  type PlaybackTracks,
 } from "../playback.js";
 import type { IntroDbService } from "../introdb-warm.js";
 import { createNextEpisodeLookup } from "../next-episode.js";
@@ -53,8 +56,24 @@ const SubtitleParams = Type.Object({
   index: Type.String({ pattern: "^[0-9]{1,4}$", description: "The track's `index`." }),
 });
 
+const TrackQuery = {
+  audio: Type.Optional(
+    Type.String({
+      pattern: "^[0-9]{1,4}$",
+      description: "`index` of the audio track to play; the file's default when omitted.",
+    }),
+  ),
+  subtitle: Type.Optional(
+    Type.String({
+      pattern: "^[0-9]{1,4}$",
+      description: "`index` of a `burnIn` subtitle track to draw into the picture.",
+    }),
+  ),
+};
+
 const ItemQuery = Type.Object({
   quality: Type.Optional(PlaybackQuality),
+  ...TrackQuery,
   direct: Type.Optional(
     Type.String({
       pattern: "^[a-z0-9-]+(,[a-z0-9-]+)*$",
@@ -77,6 +96,7 @@ const HlsQuery = Type.Object({
   mediaSourceId: Type.Optional(PlaybackIdParam),
   playSessionId: Type.Optional(PlaybackIdParam),
   quality: Type.Optional(PlaybackQuality),
+  ...TrackQuery,
 });
 
 /** Players may report without a body; it means nothing is known yet. */
@@ -166,10 +186,12 @@ export function registerPlaybackRoutes(
       const appliedQuality = qualities.some((option) => option.id === quality)
         ? quality
         : "max";
+      const tracks = resolveTracks(picked.source, requestedTracks(request.query));
       // Any explicit tier has to be transcoded; only `max` may direct-play.
       const directPlay =
         appliedQuality === "max" &&
         picked.directPlay &&
+        tracksAllowDirectPlay(picked.source, tracks) &&
         canBrowserDirectPlay(
           picked.source,
           new Set(request.query.direct?.split(",")),
@@ -181,6 +203,7 @@ export function registerPlaybackRoutes(
             picked.source?.Id,
             picked.playSessionId,
             appliedQuality,
+            tracks,
           );
       const mapped = mapPlaybackItem(
         item,
@@ -189,6 +212,7 @@ export function registerPlaybackRoutes(
         streamUrl,
         directPlay,
         appliedQuality,
+        tracks,
       );
       if (!mapped) {
         throw new ApiError(
@@ -320,6 +344,7 @@ export function registerPlaybackRoutes(
         source,
         playSessionId,
         hlsQuality,
+        resolveTracks(source, requestedTracks(request.query)),
       );
       return proxyUpstreamMedia(
         request,
@@ -590,6 +615,13 @@ export function registerPlaybackRoutes(
     },
     (request, reply) => reportPlayback(request, reply, config, "stop"),
   );
+}
+
+function requestedTracks(query: { audio?: string; subtitle?: string }): PlaybackTracks {
+  return {
+    ...(query.audio !== undefined ? { audio: Number(query.audio) } : {}),
+    ...(query.subtitle !== undefined ? { subtitle: Number(query.subtitle) } : {}),
+  };
 }
 
 async function proxyUpstreamMedia(

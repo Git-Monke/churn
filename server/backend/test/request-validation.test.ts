@@ -126,6 +126,9 @@ describe("request validation", () => {
       "/api/library/movies/0/releases",
       "/api/library/movies/12345678901/releases",
       "/api/library/images/item-1?maxWidth=0",
+      "/api/playback/items/item-1?audio=x",
+      "/api/playback/items/item-1?subtitle=-1",
+      "/api/playback/items/item-1/hls.m3u8?audio=1.5",
       "/api/playback/items/item-1/subtitles/1",
       "/api/playback/items/item-1/subtitles/x?mediaSourceId=source",
     ]) {

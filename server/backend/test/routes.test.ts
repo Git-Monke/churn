@@ -5816,6 +5816,68 @@ describe("playback", () => {
     await app.close();
   });
 
+  it("transcodes a direct-playable file for another audio track or image subtitles", async () => {
+    const fetchMock = installFetch((url) => {
+      if (url.includes("/PlaybackInfo?")) {
+        return jsonResponse({
+          PlaySessionId: "session-1",
+          MediaSources: [
+            {
+              Id: "source-1",
+              Container: "mp4",
+              Bitrate: 1_500_000,
+              SupportsDirectPlay: true,
+              MediaStreams: [
+                { Type: "Video", Index: 0, Codec: "h264", Height: 1080 },
+                { Type: "Audio", Index: 1, Codec: "aac", IsDefault: true },
+                { Type: "Audio", Index: 2, Codec: "aac" },
+                { Type: "Subtitle", Index: 3, Codec: "PGSSUB" },
+              ],
+            },
+          ],
+        });
+      }
+      if (/\/Items\/item-1\?/.test(url)) {
+        return jsonResponse(playbackItem);
+      }
+      if (url.includes("/Videos/item-1/master.m3u8?")) {
+        return new Response("#EXTM3U\nmain.m3u8\n", {
+          headers: { "content-type": "application/vnd.apple.mpegurl" },
+        });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+    const app = await buildAuthedServer(makeConfig());
+    const get = (url: string) => app.inject({ method: "GET", url });
+    const base = "/api/playback/items/item-1";
+
+    expect((await get(base)).json().item).toMatchObject({
+      playbackMethod: "direct",
+      audioTrack: 1,
+    });
+    expect((await get(`${base}?audio=2`)).json().item).toMatchObject({
+      playbackMethod: "hls",
+      audioTrack: 2,
+    });
+    const burned = (await get(`${base}?audio=2&subtitle=3`)).json().item;
+    expect(burned).toMatchObject({ playbackMethod: "hls", audioTrack: 2, burnedSubtitle: 3 });
+
+    expect((await get(burned.streamUrl)).statusCode).toBe(200);
+    const master = fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .find((url) => url.includes("/Videos/item-1/master.m3u8?"));
+    expect(master).toContain("AudioStreamIndex=2");
+    expect(master).toContain("SubtitleStreamIndex=3");
+    expect(master).toContain("SubtitleMethod=Encode");
+
+    for (const url of [`${base}?audio=3`, `${base}?subtitle=2`, `${base}/hls.m3u8?audio=9`]) {
+      const response = await get(url);
+      expect(response.statusCode, url).toBe(400);
+      expect(response.json().error.code).toBe("invalid_track");
+    }
+    await app.close();
+  });
+
   it("rejects an unknown quality", async () => {
     installFetch(() => {
       throw new Error("an invalid quality should not reach Jellyfin");

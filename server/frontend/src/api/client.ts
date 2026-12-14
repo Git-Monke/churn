@@ -305,15 +305,21 @@ export const grabShowRelease = (source: "sonarr", id: string, input: GrabShowRel
 
 // Playback
 
-export const fetchPlayback = (itemId: string, quality?: PlaybackQuality) =>
+export const fetchPlayback = (
+  itemId: string,
+  { quality, audio, subtitle }: { quality?: PlaybackQuality; audio?: number; subtitle?: number } = {},
+) =>
   unwrap(
     api.GET("/playback/items/{itemId}", {
       params: {
         path: { itemId },
-        query:
-          quality === undefined || quality === "max"
+        query: {
+          ...(quality === undefined || quality === "max"
             ? { direct: directFormatsParam(itemId) }
-            : { quality },
+            : { quality }),
+          audio: audio?.toString(),
+          subtitle: subtitle?.toString(),
+        },
       },
     }),
   );

@@ -120,11 +120,11 @@ describe("requests", () => {
   });
 
   it("leaves the default playback quality out", async () => {
-    await client.fetchPlayback("item", "max");
+    await client.fetchPlayback("item", { quality: "max" });
     expect(sentPath()).toBe("/api/playback/items/item");
 
     fetchMock.mockClear();
-    await client.fetchPlayback("item", "low");
+    await client.fetchPlayback("item", { quality: "low" });
     expect(sentPath()).toBe("/api/playback/items/item?quality=low");
   });
 
@@ -134,13 +134,13 @@ describe("requests", () => {
         canPlayType: (type: string) => (type.includes("hvc1.1.") ? "probably" : ""),
       }),
     });
-    await client.fetchPlayback("item", "max");
+    await client.fetchPlayback("item", { quality: "max" });
     expect(new URL(sentRequest().url).searchParams.get("direct")).toBe(
       "mp4-hvc1-main,mkv-hevc-main",
     );
 
     fetchMock.mockClear();
-    await client.fetchPlayback("item", "low");
+    await client.fetchPlayback("item", { quality: "low" });
     expect(sentPath()).toBe("/api/playback/items/item?quality=low");
   });
 
