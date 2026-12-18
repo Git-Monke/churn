@@ -1,18 +1,17 @@
-import { useCallback, useId, useRef } from "react";
+import { useId } from "react";
 import type { ReactNode } from "react";
 import {
   CheckIcon,
   ClockIcon,
   FilmIcon,
   Loader2Icon,
-  PlusIcon,
   TvIcon,
 } from "lucide-react";
 
 import { MotionImage } from "@/components/MotionImage";
 import type { SearchResult } from "@/api/types";
-import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 interface SearchResultCardProps {
   result: SearchResult;
@@ -32,19 +31,11 @@ export function SearchResultCard({
   requestDisabled,
 }: SearchResultCardProps) {
   const errorId = useId();
-  const restoreFocus = useRef(false);
-  const trackAction = useCallback((node: HTMLButtonElement | HTMLAnchorElement | null) => {
-    if (!node) return;
-    if (restoreFocus.current) {
-      restoreFocus.current = false;
-      node.focus({ preventScroll: true });
-    }
-    return () => {
-      restoreFocus.current = document.activeElement === node;
-    };
-  }, []);
   const available = result.available === true;
   const requested = !available && result.inLibrary === true;
+  const actionable = !available;
+  const linkTo = requested && requestHref ? requestHref : undefined;
+  const requestLabel = result.kind === "movie" ? "Request Film" : "Request Series";
 
   const facts = [
     result.kind === "movie" ? "Movie" : "Series",
@@ -52,8 +43,63 @@ export function SearchResultCard({
     result.rating === undefined ? null : `${result.rating.toFixed(1)}/10`,
   ].filter((fact): fact is string => fact !== null);
 
+  const overlayClassName = cn(
+    "absolute inset-0 z-10 flex items-center justify-center px-3 text-center outline-none",
+    "bg-background/80 font-heading text-lg font-medium tracking-tight text-foreground",
+    "opacity-0 transition-opacity duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+    "group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
+  );
+
+  const overlayLabel = requesting ? (
+    <>
+      <Loader2Icon className="animate-spin" data-icon="inline-start" />
+      Requesting…
+    </>
+  ) : requested ? (
+    "Pick a version"
+  ) : (
+    requestLabel
+  );
+
   return (
-    <Card className="gap-0 py-0">
+    <Card className={cn("group relative gap-0 py-0", actionable && "motion-poster-card")}>
+      {actionable ? (
+        linkTo ? (
+          <a
+            href={linkTo}
+            aria-label={`Pick a version for ${result.title}`}
+            className={overlayClassName}
+          >
+            <span className="inline-flex items-center gap-2">{overlayLabel}</span>
+          </a>
+        ) : (
+          <button
+            type="button"
+            aria-label={
+              requested
+                ? `Pick a version for ${result.title}`
+                : `${requestLabel} ${result.title}`
+            }
+            aria-disabled={requestDisabled || requesting}
+            aria-busy={requesting}
+            aria-describedby={requestError ? errorId : undefined}
+            className={cn(overlayClassName, requesting && "opacity-100")}
+            onClick={() => {
+              if (!requestDisabled && !requesting) onRequest(result);
+            }}
+          >
+            <span
+              className={cn(
+                "inline-flex items-center gap-2",
+                requestDisabled && !requesting && "opacity-50",
+              )}
+            >
+              {overlayLabel}
+            </span>
+          </button>
+        )
+      ) : null}
+
       <div className="aspect-[2/3] bg-muted">
         {result.imageUrl ? (
           <MotionImage
@@ -87,45 +133,22 @@ export function SearchResultCard({
           <p className="line-clamp-2 text-sm text-muted-foreground">{result.overview}</p>
         ) : null}
 
-        <div className="mt-auto flex flex-col gap-1.5">
-          {result.inLibrary === null ? (
-            <p className="text-xs text-muted-foreground">Status unknown</p>
-          ) : null}
-          {requestError ? (
-            <p id={errorId} role="alert" className="text-xs text-destructive">
-              {requestError}
-            </p>
-          ) : null}
-          {available ? (
-            <StatusState icon={<CheckIcon />} label="Available" />
-          ) : requestHref && requested ? (
-            <Button asChild size="sm" className="motion-action-swap w-full">
-              <a href={requestHref} ref={trackAction}>
-                Pick a version
-              </a>
-            </Button>
-          ) : requested ? (
-            <StatusState icon={<ClockIcon />} label="Requested" />
-          ) : (
-            <Button
-              size="sm"
-              ref={trackAction}
-              className="w-full aria-disabled:opacity-50"
-              aria-disabled={requestDisabled || requesting}
-              aria-describedby={requestError ? errorId : undefined}
-              onClick={() => {
-                if (!requestDisabled && !requesting) onRequest(result);
-              }}
-            >
-              {requesting ? (
-                <Loader2Icon data-icon="inline-start" className="animate-spin" />
-              ) : (
-                <PlusIcon data-icon="inline-start" />
-              )}
-              {requesting ? "Requesting…" : requestError ? "Retry request" : "Request"}
-            </Button>
-          )}
-        </div>
+        {available || requested || result.inLibrary === null || requestError ? (
+          <div className="mt-auto flex flex-col gap-1.5">
+            {available ? (
+              <StatusState icon={<CheckIcon />} label="Available" />
+            ) : requested ? (
+              <StatusState icon={<ClockIcon />} label="Requested" />
+            ) : result.inLibrary === null ? (
+              <p className="text-xs text-muted-foreground">Status unknown</p>
+            ) : null}
+            {requestError ? (
+              <p id={errorId} role="alert" className="text-xs text-destructive">
+                {requestError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </Card>
   );

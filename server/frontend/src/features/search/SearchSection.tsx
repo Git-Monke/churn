@@ -79,22 +79,15 @@ export function SearchSection() {
         );
         if (links) setRequestLinks(links);
       }
-      const viewAction = href
-        ? { label: "Pick a version", onClick: () => { window.location.hash = href; } }
-        : undefined;
       if (data.status === "added") {
         toast.success(`Requested ${formatTitle(data.title, data.year)}`, {
           description:
             "Added to the library. Searching for releases in the background.",
-          action: viewAction,
-          duration: 12_000,
         });
       } else {
-        toast.info(`${formatTitle(data.title, data.year)} is already requested`, {
-          action: viewAction,
-          duration: 12_000,
-        });
+        toast.info(`${formatTitle(data.title, data.year)} is already requested`);
       }
+      if (href) window.location.hash = href;
       queryClient.setQueriesData<SearchResponse>({ queryKey: ["search"] }, (current) =>
         current
           ? {

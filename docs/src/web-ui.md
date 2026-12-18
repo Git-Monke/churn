@@ -253,6 +253,11 @@ backend-proxied poster. **Available** comes only from a matching Jellyfin item
 marked **Requested** so it remains selectable before anything downloads. Arr file
 state and queue state are not used for availability.
 
+Hovering (or keyboard-focusing) a requestable card shows **Request Film** or
+**Request Series** over the whole card; clicking it requests the title and opens
+its release chooser. A requested card's overlay reads **Pick a version** and
+opens that chooser again.
+
 **Request options** persists the quality profile and root folder in
 `localStorage`. Requesting a title only adds it unmonitored; it never starts a
 download. It starts the progressive Prowlarr release search in the background,
