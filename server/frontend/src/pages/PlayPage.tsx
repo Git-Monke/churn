@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type Hls from "hls.js";
 import { toast } from "sonner";
-import { ChevronLeftIcon, CircleAlertIcon, MaximizeIcon, MinimizeIcon } from "lucide-react";
+import { ChevronLeftIcon, CircleAlertIcon } from "lucide-react";
 
 import {
   fetchPlayback,
@@ -191,7 +191,6 @@ export function PlayPage({
   });
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const frameRef = useRef<HTMLDivElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   // Direct stream already being replaced; one failure can fire several events.
   const directFallbackRef = useRef<string | null>(null);
@@ -223,13 +222,6 @@ export function PlayPage({
   const [nextPrompt, setNextPrompt] = useState<NextPromptState | null>(null);
   const [mediaIssue, setMediaIssue] = useState<MediaIssue | null>(null);
   const [recovering, setRecovering] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
-  const canFullscreenFrame = document.fullscreenEnabled === true;
-  useEffect(() => {
-    const onFullscreenChange = () => setFullscreen(document.fullscreenElement === frameRef.current);
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, []);
 
   const [waiting, setWaiting] = useState(false);
   const [showBuffering, setShowBuffering] = useState(false);
@@ -1403,13 +1395,13 @@ export function PlayPage({
   }
 
   function toggleFullscreen() {
-    const frame = frameRef.current;
-    if (!frame || !canFullscreenFrame) return;
+    const video = videoRef.current;
+    if (!video || document.fullscreenEnabled !== true) return;
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => {});
       return;
     }
-    void frame.requestFullscreen().catch(() => {
+    void video.requestFullscreen().catch(() => {
       toast.error("Fullscreen is unavailable in this browser window.");
     });
   }
@@ -1508,15 +1500,11 @@ export function PlayPage({
         <ChevronLeftIcon className="size-4" aria-hidden />
         {backLabel}
       </a>
-      <div
-        ref={frameRef}
-        className="churn-player-frame relative mx-auto aspect-video w-full overflow-hidden bg-black"
-      >
+      <div className="churn-player-frame relative mx-auto aspect-video w-full overflow-hidden bg-black">
         <video
           ref={videoRef}
           className="size-full bg-black"
           controls
-          controlsList={canFullscreenFrame ? "nofullscreen" : undefined}
           playsInline
           preload="metadata"
           poster={item.imageUrl}
@@ -1546,19 +1534,6 @@ export function PlayPage({
             />
           ))}
         </video>
-        {canFullscreenFrame ? (
-          <div className="absolute top-3 right-3 z-10 flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
-              onClick={toggleFullscreen}
-            >
-              {fullscreen ? <MinimizeIcon /> : <MaximizeIcon />}
-            </Button>
-          </div>
-        ) : null}
         <div
           data-visible={showWait}
           className="motion-buffering pointer-events-none absolute inset-0 flex items-center justify-center"
@@ -1614,8 +1589,8 @@ export function PlayPage({
         item={item}
         from={from}
         onNext={item.nextEpisode ? () => advanceToNext(false) : undefined}
-        download={fullscreen ? undefined : download}
-        settings={fullscreen ? undefined : settings}
+        download={download}
+        settings={settings}
       />
     </div>
   );
