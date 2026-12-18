@@ -2,7 +2,7 @@
 name = "churn-cli"
 # Kept in lockstep with the installer by scripts/release.sh and
 # scripts/check-version.sh.
-version = "0.3.11"
+version = "0.3.12"
 edition = "2024"
 license = "MIT"
 description = "Drive a churn server from the terminal, or let an agent do it for you"
