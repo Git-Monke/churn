@@ -140,6 +140,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/passkeys/origin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the address passkeys use
+         * @description Administrators only. Existing passkeys are kept for the old address.
+         */
+        put: operations["updatePasskeyOrigin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/passkeys": {
         parameters: {
             query?: never;
@@ -742,6 +762,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/playback/items/{itemId}/trickplay/{width}/{tileIndex}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a sprite sheet of scrub preview thumbnails */
+        get: operations["getTrickplayTile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/playback/items/{itemId}/subtitles/{index}": {
         parameters: {
             query?: never;
@@ -1237,6 +1274,15 @@ export interface components {
             /** @description The only web origin passkeys work on; null when they are not set up. */
             origin: string | null;
         };
+        /** @description The address passkeys now use. */
+        PasskeyOrigin: {
+            origin: string;
+        };
+        /** @description The address people open Churn at. */
+        PasskeyOriginRequest: {
+            /** @description HTTPS origin, or http://localhost for development. */
+            origin: string;
+        };
         Passkey: {
             id: string;
             label: string;
@@ -1570,8 +1616,6 @@ export interface components {
             ip?: string;
             country?: string;
             organization?: string;
-            /** @description Whether the observed exit equals the address Gluetun connected with. */
-            matchesGluetun: boolean;
         };
         VpnCoverageEntry: {
             /** @enum {string} */
@@ -1985,6 +2029,14 @@ export interface components {
             /** @description Same-origin WebVTT proxy; never contains the Jellyfin token. Absent for `burnIn` tracks. */
             url?: string;
         };
+        PlaybackTrickplay: {
+            width: number;
+            height: number;
+            tileWidth: number;
+            tileHeight: number;
+            intervalMs: number;
+            thumbnailCount: number;
+        };
         PlaybackItem: {
             id: string;
             /** @enum {string} */
@@ -2026,6 +2078,7 @@ export interface components {
             burnedSubtitle?: number;
             nextEpisode?: components["schemas"]["PlaybackNextEpisode"];
             segments?: components["schemas"]["IntroDbSegments"];
+            trickplay?: components["schemas"]["PlaybackTrickplay"];
         };
         /** @description How to play the item. Upstream problems are reported in `state`. */
         PlaybackItemResponse: {
@@ -2493,6 +2546,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PasskeyAvailability"];
+                };
+            };
+            /** @description The request failed. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updatePasskeyOrigin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyOriginRequest"];
+            };
+        };
+        responses: {
+            /** @description The address passkeys now use. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOrigin"];
                 };
             };
             /** @description The request failed. */
@@ -3627,6 +3713,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The request failed. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getTrickplayTile: {
+        parameters: {
+            query?: {
+                mediaSourceId?: string;
+            };
+            header?: never;
+            path: {
+                itemId: string;
+                width: string;
+                tileIndex: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A trickplay thumbnail sprite sheet. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
             };
             /** @description The request failed. */
             default: {

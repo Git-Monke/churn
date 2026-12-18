@@ -34,18 +34,30 @@ describe("player shortcuts", () => {
     expect(resolvePlayerShortcut({ key: "k", target: body, altKey: true })).toBeUndefined();
   });
 
-  it("keeps checkbox and button inputs working", () => {
-    expect(
-      resolvePlayerShortcut({ key: " ", target: { tagName: "INPUT", type: "checkbox" } }),
-    ).toBe("toggle-play");
-    expect(
-      resolvePlayerShortcut({ key: " ", target: { tagName: "BUTTON" } }),
-    ).toBe("toggle-play");
+  it("ignores buttons, inputs, links and interactive roles", () => {
+    for (const target of [
+      { tagName: "BUTTON" },
+      { tagName: "INPUT", type: "checkbox" },
+      { tagName: "INPUT", type: "range" },
+      { tagName: "INPUT", type: "text" },
+      { tagName: "A" },
+      { tagName: "DIV", role: "slider" },
+      { tagName: "DIV", role: "button" },
+      { tagName: "DIV", role: "menuitem" },
+      { tagName: "DIV", role: "option" },
+      { tagName: "DIV", getAttribute: (name: string) => (name === "role" ? "slider" : null) },
+    ]) {
+      expect(resolvePlayerShortcut({ key: " ", target }), JSON.stringify(target)).toBeUndefined();
+      expect(resolvePlayerShortcut({ key: "ArrowLeft", target }), JSON.stringify(target)).toBeUndefined();
+    }
   });
 
-  it("leaves the focused video to the native shortcuts", () => {
-    expect(resolvePlayerShortcut({ key: " ", target: { tagName: "VIDEO" } })).toBeUndefined();
-    expect(resolvePlayerShortcut({ key: "f", target: { tagName: "video" } })).toBeUndefined();
+  it("resolves shortcuts while the video is focused", () => {
+    expect(resolvePlayerShortcut({ key: " ", target: { tagName: "VIDEO" } })).toBe("toggle-play");
+    expect(resolvePlayerShortcut({ key: "f", target: { tagName: "VIDEO" } })).toBe("fullscreen");
+    expect(resolvePlayerShortcut({ key: "ArrowLeft", target: { tagName: "VIDEO" } })).toBe(
+      "seek-backward",
+    );
   });
 
   it("stands down while a menu or dialog is open", () => {

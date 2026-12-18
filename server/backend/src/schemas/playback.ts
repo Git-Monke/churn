@@ -91,6 +91,19 @@ export const PlaybackSubtitle = model(
 );
 export type PlaybackSubtitle = Static<typeof PlaybackSubtitle>;
 
+export const PlaybackTrickplay = model(
+  "PlaybackTrickplay",
+  Type.Object({
+    width: Type.Integer({ minimum: 1 }),
+    height: Type.Integer({ minimum: 1 }),
+    tileWidth: Type.Integer({ minimum: 1 }),
+    tileHeight: Type.Integer({ minimum: 1 }),
+    intervalMs: Type.Integer({ minimum: 1 }),
+    thumbnailCount: Type.Integer({ minimum: 1 }),
+  }),
+);
+export type PlaybackTrickplay = Static<typeof PlaybackTrickplay>;
+
 export const PlaybackItem = model(
   "PlaybackItem",
   Type.Object({
@@ -141,6 +154,7 @@ export const PlaybackItem = model(
     nextEpisode: Type.Optional(ref(PlaybackNextEpisode)),
     // Intro/recap/credits ranges warmed from IntroDB when the season or episode was grabbed. Absent when there is no cached data for this episode.
     segments: Type.Optional(ref(IntroDbSegments)),
+    trickplay: Type.Optional(ref(PlaybackTrickplay)),
   }),
 );
 export type PlaybackItem = Static<typeof PlaybackItem>;

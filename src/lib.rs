@@ -5,6 +5,7 @@ pub mod assets;
 pub mod compose;
 pub mod envfile;
 pub mod funnel;
+pub mod gpu;
 pub mod jellyfin;
 pub mod live;
 pub mod llm;

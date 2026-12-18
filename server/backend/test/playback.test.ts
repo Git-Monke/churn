@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
+import type { LightMyRequestResponse } from "fastify";
+import { describe, expect, it, vi, type Mock } from "vitest";
+
+import { SESSION_COOKIE_NAME } from "../src/auth.js";
+import { loadConfig } from "../src/config.js";
 import {
   availablePlaybackQualities,
   buildJellyfinHlsUrl,
@@ -21,6 +28,7 @@ import type {
   JellyfinMediaSource,
   JellyfinMediaStream,
 } from "../src/upstream/jellyfin.js";
+import { buildServer } from "./support/build-server.js";
 
 describe("playback URLs", () => {
   it("builds a same-origin stream path without a token", () => {
@@ -861,5 +869,187 @@ describe("playback report play method", () => {
       }).start.PlayMethod,
     ).toBe("Transcode");
     expect(playbackReportBodies("item-1", {}).start.PlayMethod).toBe("DirectPlay");
+  });
+});
+
+describe("playback trickplay", () => {
+  const jsonResponse = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+
+  const info = (width: number) => ({
+    Width: width,
+    Height: Math.round((width * 9) / 16),
+    TileWidth: 5,
+    TileHeight: 4,
+    ThumbnailCount: 100,
+    Interval: 10_000,
+  });
+
+  const baseItem = {
+    Id: "item-1",
+    Name: "Example Movie",
+    Type: "Movie",
+    RunTimeTicks: 7_200_000_000,
+  };
+
+  const playbackInfo = {
+    PlaySessionId: "session-1",
+    MediaSources: [{ Id: "source-1", SupportsDirectPlay: true }],
+  };
+
+  async function withPlaybackServer<T>(
+    item: Record<string, unknown>,
+    tileResponse: (url: string) => Response | undefined,
+    run: (
+      get: (url: string) => Promise<LightMyRequestResponse>,
+      fetchMock: Mock,
+    ) => Promise<T>,
+  ): Promise<T> {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("/PlaybackInfo?")) {
+        return jsonResponse(playbackInfo);
+      }
+      if (/\/Items\/item-1\?/.test(url)) {
+        return jsonResponse(item);
+      }
+      const tile = tileResponse(url);
+      if (tile) {
+        return tile;
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const dir = mkdtempSync(path.join(tmpdir(), "churn-playback-"));
+    const app = await buildServer(
+      loadConfig({
+        serverDir: dir,
+        readDotEnv: false,
+        detectLan: () => undefined,
+        env: {
+          CHURN_STATE_DIR: dir,
+          JELLYFIN_URL: "http://jellyfin.test:8096",
+        },
+      }),
+    );
+    const session = app.sessionStore.create(
+      { id: "user-1", name: "tester", isAdmin: false },
+      "token",
+      { kind: "direct", deviceId: "device" },
+    );
+    const headers = { cookie: `${SESSION_COOKIE_NAME}=${session.cookieValue}` };
+    const get = (url: string): Promise<LightMyRequestResponse> =>
+      app.inject({ method: "GET", url, headers });
+    try {
+      return await run(get, fetchMock);
+    } finally {
+      await app.close();
+      vi.unstubAllGlobals();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("selects the smallest Trickplay width at least 320", async () => {
+    const item = {
+      ...baseItem,
+      Trickplay: {
+        "source-1": {
+          "160": info(160),
+          "320": info(320),
+          "640": info(640),
+        },
+      },
+    };
+    await withPlaybackServer(
+      item,
+      () => undefined,
+      async (get) => {
+        const response = await get("/api/playback/items/item-1");
+        expect(response.statusCode).toBe(200);
+        expect(response.json().item.trickplay).toEqual({
+          width: 320,
+          height: 180,
+          tileWidth: 5,
+          tileHeight: 4,
+          intervalMs: 10_000,
+          thumbnailCount: 100,
+        });
+      },
+    );
+  });
+
+  it("selects the largest Trickplay width below 320 and omits missing metadata", async () => {
+    const narrow = {
+      ...baseItem,
+      Trickplay: { "source-1": { "160": info(160) } },
+    };
+    await withPlaybackServer(narrow, () => undefined, async (get) => {
+      const response = await get("/api/playback/items/item-1");
+      expect(response.statusCode).toBe(200);
+      expect(response.json().item.trickplay).toMatchObject({ width: 160, height: 90 });
+    });
+
+    await withPlaybackServer(baseItem, () => undefined, async (get) => {
+      const response = await get("/api/playback/items/item-1");
+      expect(response.statusCode).toBe(200);
+      expect(response.json().item).not.toHaveProperty("trickplay");
+    });
+  });
+
+  it("proxies sprite sheets with private caching", async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    await withPlaybackServer(
+      baseItem,
+      (url) => {
+        if (
+          url ===
+          "http://jellyfin.test:8096/Videos/item-1/Trickplay/320/2.jpg?MediaSourceId=source-1"
+        ) {
+          return new Response(jpeg, { headers: { "content-type": "image/jpeg" } });
+        }
+        return undefined;
+      },
+      async (get, fetchMock) => {
+        const response = await get(
+          "/api/playback/items/item-1/trickplay/320/2?mediaSourceId=source-1",
+        );
+        expect(response.statusCode).toBe(200);
+        expect(response.headers["content-type"]).toBe("image/jpeg");
+        expect(response.headers["cache-control"]).toBe("private, max-age=3600");
+        expect(response.rawPayload.equals(Buffer.from(jpeg))).toBe(true);
+        expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain(
+          "http://jellyfin.test:8096/Videos/item-1/Trickplay/320/2.jpg?MediaSourceId=source-1",
+        );
+      },
+    );
+  });
+
+  it("rejects path traversal and malformed tile paths", async () => {
+    await withPlaybackServer(baseItem, () => undefined, async (get, fetchMock) => {
+      // The router normalises a `..` segment to a path that matches no route.
+      for (const url of [
+        "/api/playback/items/item-1/trickplay/%2e%2e/2?mediaSourceId=source-1",
+        "/api/playback/items/item-1/trickplay/320/%2e%2e?mediaSourceId=source-1",
+      ]) {
+        const response = await get(url);
+        expect(response.statusCode, url).toBe(404);
+      }
+      for (const url of [
+        "/api/playback/items/item-1/trickplay/..%2F320/2",
+        "/api/playback/items/item-1/trickplay/320x/2",
+        "/api/playback/items/item-1/trickplay/3..0/2",
+        "/api/playback/items/item-1/trickplay/320/abc",
+        "/api/playback/items/item-1/trickplay/320/2..0",
+      ]) {
+        const response = await get(url);
+        expect(response.statusCode, url).toBe(400);
+        expect(response.json().error.code, url).toBe("invalid_request");
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });

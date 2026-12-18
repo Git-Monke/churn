@@ -139,6 +139,9 @@ export const cancelPasskeyRegistration = () =>
 export const removePasskey = (id: string) =>
   unwrapEmpty(api.DELETE("/auth/passkeys/{id}", { params: { path: { id } } }));
 
+export const updatePasskeyOrigin = (origin: string) =>
+  unwrap(api.PUT("/auth/passkeys/origin", { body: { origin } }));
+
 // People
 
 export const fetchManagedProfiles = () => unwrap(api.GET("/profiles"));

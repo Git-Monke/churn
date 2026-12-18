@@ -7,7 +7,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 /**
- * Overlays never cover the native control bar, whose buttons sit in the last
+ * Overlays never cover the custom control bar, whose controls sit in the last
  * 76px of the frame.
  */
 const CONTROL_BAR_INSET = "bottom-19";
@@ -23,7 +23,7 @@ export function EndedOverlay({
 }) {
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 top-0 ${CONTROL_BAR_INSET} flex items-center justify-center bg-background/75 px-6`}
+      className={`pointer-events-none absolute inset-x-0 top-0 z-20 ${CONTROL_BAR_INSET} flex items-center justify-center bg-background/75 px-6`}
     >
       <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5">
         <Button type="button" className="h-12 gap-2 px-5" onClick={onWatchAgain}>
@@ -41,7 +41,7 @@ export function EndedOverlay({
 export function PlaybackErrorOverlay({ onRetry }: { onRetry: () => void }) {
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 top-0 ${CONTROL_BAR_INSET} flex items-center justify-center bg-background/75 px-6`}
+      className={`pointer-events-none absolute inset-x-0 top-0 z-20 ${CONTROL_BAR_INSET} flex items-center justify-center bg-background/75 px-6`}
     >
       <div
         role="alert"
@@ -72,7 +72,7 @@ export function SkipIntroButton({ onClick }: { onClick: () => void }) {
     <Button
       type="button"
       variant="outline"
-      className={`motion-overlay-fade absolute right-5 ${CONTROL_BAR_INSET} h-11 px-4 shadow-lg`}
+      className={`motion-overlay-fade absolute right-5 z-20 ${CONTROL_BAR_INSET} h-11 px-4 shadow-lg`}
       onClick={onClick}
     >
       <SkipForwardIcon className="size-4" />

@@ -74,6 +74,27 @@ fn every_supported_distro_has_install_steps() {
 }
 
 #[test]
+fn every_supported_distro_has_nvidia_toolkit_steps() {
+    for distro in [Distro::Ubuntu, Distro::Debian, Distro::Fedora, Distro::Arch] {
+        let steps = distro
+            .nvidia_container_toolkit_steps()
+            .expect("supported distro needs toolkit steps");
+        assert!(!steps.is_empty(), "{distro:?} has no toolkit steps");
+        assert!(
+            steps
+                .iter()
+                .any(|step| step.command.contains("nvidia-container-toolkit")),
+            "{distro:?} does not install nvidia-container-toolkit"
+        );
+    }
+    assert!(
+        Distro::Unsupported("nixos".to_string())
+            .nvidia_container_toolkit_steps()
+            .is_none()
+    );
+}
+
+#[test]
 fn uid_is_read_from_proc_status() {
     assert_eq!(
         system::parse_uid("Name:\tchurn\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\n"),

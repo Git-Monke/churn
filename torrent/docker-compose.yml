@@ -182,6 +182,7 @@ services:
       - QBITTORRENT_URL=http://127.0.0.1:8080
       - GLUETUN_CONTROL_URL=http://127.0.0.1:8000
       - QBIT_WATCH_INTERVAL_SECONDS=${QBIT_WATCH_INTERVAL_SECONDS:-5}
+      - QBIT_WATCH_EXIT_INTERVAL_SECONDS=${QBIT_WATCH_EXIT_INTERVAL_SECONDS:-60}
       - QBIT_WATCH_DHT_STALL_SECONDS=${QBIT_WATCH_DHT_STALL_SECONDS:-30}
     volumes:
       - ./config/qbittorrent:/qbittorrent-config:ro    # API key only
@@ -234,7 +235,7 @@ services:
       prowlarr:
         condition: service_started
     volumes:
-      - ./config/prowlarr:/prowlarr-config    # writable: records which indexers were seeded
+      - ./config/prowlarr:/prowlarr-config:ro
       - ./config/qbittorrent:/qbittorrent-config:ro
       # Same-machine wiring: the server stack writes Sonarr/Radarr API keys here.
       - ../server/config/sonarr:/sonarr-config:ro

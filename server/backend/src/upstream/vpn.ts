@@ -67,7 +67,6 @@ export function mapVpnStatus(payload: unknown): VpnStatusResponse {
     ip: optionalString(exitRaw.ip),
     country: optionalString(exitRaw.country),
     organization: optionalString(exitRaw.organization),
-    matchesGluetun: requireBoolean(exitRaw.matchesGluetun, "exit.matchesGluetun"),
   };
 
   const dns = requireObject(root.dns, "dns");
@@ -98,8 +97,8 @@ export function mapVpnStatus(payload: unknown): VpnStatusResponse {
 
   const checkDetails: Record<VpnCheckId, string> = {
     tunnel_exit: checks.tunnelExit
-      ? `The public exit matches Gluetun's tunnel address (${exitDescription})`
-      : `The public exit (${exitDescription}) does not match Gluetun's tunnel address`,
+      ? `The VPN is running and the public exit is ${exitDescription}`
+      : `The VPN is not running or the public exit (${exitDescription}) is not a public address`,
     kill_switch: checks.killSwitch
       ? "Direct traffic through eth0 cannot reach the internet"
       : "Traffic through eth0 reached the internet; the kill switch is not effective",
@@ -121,7 +120,7 @@ export function mapVpnStatus(payload: unknown): VpnStatusResponse {
   };
 
   const checkLabels: Record<VpnCheckId, string> = {
-    tunnel_exit: "Public exit is the tunnel's exit",
+    tunnel_exit: "Traffic exits through the VPN tunnel",
     kill_switch: "Direct interface egress is blocked",
     dns: "DNS uses Gluetun's tunnel resolver",
     ipv6: "IPv6 is disabled in the shared namespace",

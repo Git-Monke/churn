@@ -65,13 +65,13 @@ other machines, bind the published port to
   `nameserver 127.0.0.1`. DNS is answered by gluetun's local DoT resolver.
 - IPv6 is disabled in the shared namespace because the imported tunnel config
   is IPv4-only.
-- `vpn-check` requires the public exit to be the tunnel exit: the address the
-  internet sees from inside the namespace must equal the one Gluetun reports on
-  its control API (`/v1/publicip/ip`), and neither may be private or CGNAT. That
-  is provider-neutral, and stronger than "the exit belongs to provider X"
-  because it also catches egress that avoided the tunnel. It also verifies that
-  direct `eth0` egress is blocked and that the DNS configuration is right.
-  qBittorrent, Prowlarr, and FlareSolverr wait for it to complete successfully.
+- `vpn-check` requires Gluetun's control API (`/v1/vpn/status`) to report the
+  tunnel running and the address the internet sees from inside the namespace to
+  be a public IPv4 address. It does not compare against Gluetun's cached
+  `/v1/publicip/ip`: providers can rotate the exit address without
+  reconnecting, leaving that cache stale. It also verifies that direct `eth0`
+  egress is blocked and that the DNS configuration is right. qBittorrent,
+  Prowlarr, and FlareSolverr wait for it to complete successfully.
 - `vpn-status` runs the same checks on demand from the same network namespace
   and serves them as JSON on `127.0.0.1:8098`. The dashboard's Services → VPN
   tab uses it to show the provider, protocol, live exit IP, boundary checks, and
@@ -88,20 +88,22 @@ built on the old exit: DHT drops to zero nodes, the status shows `firewalled`,
 and every download sits at 0% with no data arriving. Nothing recovers until
 qBittorrent is restarted.
 
-`qbit-watch` runs in the same namespace and reads Gluetun's control API
-(`/v1/vpn/status`, `/v1/publicip/ip`). It restarts qBittorrent, through
-`POST /api/v2/app/shutdown`, when the tunnel comes back after being down, when
-the exit IP changes, when DHT has reported zero nodes for 30s, or when
-qBittorrent's own `last_external_address_v4` still disagrees with Gluetun's exit
-IP after 10 minutes. The linuxserver image supervises qbittorrent-nox with s6,
-so that shutdown restarts the process inside the same container: no Docker
-socket, no namespace recreation, and the kill switch is never lifted.
+`qbit-watch` runs in the same namespace, reads Gluetun's control API
+(`/v1/vpn/status`), and probes the live public egress on its own cadence. It
+restarts qBittorrent, through `POST /api/v2/app/shutdown`, when the tunnel comes
+back after being down, when the live egress IP differs from the baseline the
+current qBittorrent session started on, or when DHT has reported zero nodes for
+30s. It does not use Gluetun's cached `/v1/publicip/ip` or qBittorrent's
+`last_external_address_v4`, both of which can stay stale after an exit rotation.
+The linuxserver image supervises qbittorrent-nox with s6, so that shutdown
+restarts the process inside the same container: no Docker socket, no namespace
+recreation, and the kill switch is never lifted.
 
 Restarts are clamped by a 3-minute cooldown, and the DHT rule is suspended for
 2 minutes after each restart so a bootstrapping session is not restarted again.
-Tune it with `QBIT_WATCH_INTERVAL_SECONDS` and `QBIT_WATCH_DHT_STALL_SECONDS` in
-`torrent/.env`. `QBIT_WATCH_DRY_RUN=1` logs what it would restart without
-touching qBittorrent.
+Tune it with `QBIT_WATCH_INTERVAL_SECONDS`, `QBIT_WATCH_EXIT_INTERVAL_SECONDS`
+and `QBIT_WATCH_DHT_STALL_SECONDS` in `torrent/.env`. `QBIT_WATCH_DRY_RUN=1`
+logs what it would restart without touching qBittorrent.
 
 This covers Gluetun restarting its tunnel in place. It does not cover
 `docker restart gluetun`, which recreates the namespace and takes `qbit-watch`
@@ -127,8 +129,8 @@ covers has changed). The full gate:
 3. starts the whole pinned stack in a throwaway Compose project, requires
    `vpn-check` to pass, `vpn-status` to report `secure: true` with every check,
    and a probe in a separate container inside the shared namespace to see the
-   same address Gluetun reports (unreachable apps are reported as a warning,
-   not a gate failure: an app crash is not a leak);
+   same address `vpn-status` recorded (unreachable apps are reported as a
+   warning, not a gate failure: an app crash is not a leak);
 4. breaks each control on purpose (a leaking `resolv.conf`, a public `HOST_IP`,
    an `iptables` rule that re-opens `eth0`, a blackholed tunnel) and requires
    the checks to fail closed;

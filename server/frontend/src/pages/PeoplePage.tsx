@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CopyIcon,
@@ -15,6 +15,7 @@ import {
   deleteProfile,
   fetchManagedProfiles,
   resetProfilePin,
+  updatePasskeyOrigin,
 } from "@/api/client";
 import type { ManagedProfile } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePasskeyAvailability } from "@/features/auth/passkeys";
 import {
   DiskShareLimitDialog,
   DiskShareSettings,
@@ -219,6 +221,8 @@ export function PeoplePage() {
         </CardContent>
       </Card>
 
+      <PasskeyDomainCard />
+
       {limitTarget && limitShare ? (
         <DiskShareLimitDialog
           profile={limitTarget}
@@ -267,6 +271,88 @@ export function PeoplePage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function PasskeyDomainCard() {
+  const queryClient = useQueryClient();
+  const { configured, isLoading, isError } = usePasskeyAvailability();
+  const [origin, setOrigin] = useState("");
+  const mutation = useMutation({
+    mutationFn: updatePasskeyOrigin,
+    onSuccess: (data) => {
+      setOrigin(data.origin);
+      toast.success("Passkey domain updated", {
+        description: `Passkeys now use ${data.origin}. Existing passkeys were kept for the old address.`,
+      });
+      void queryClient.invalidateQueries({ queryKey: ["passkey-availability"] });
+      void queryClient.invalidateQueries({ queryKey: ["passkeys"] });
+    },
+    onError: (error) => {
+      toast.error("Could not update passkey domain", { description: error.message });
+    },
+  });
+
+  useEffect(() => {
+    setOrigin(configured ?? "");
+  }, [configured]);
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = origin.trim();
+    if (!trimmed) return;
+    mutation.mutate(trimmed);
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Passkeys</CardTitle>
+        <CardDescription>
+          Passkeys work only at the address below. Change it when Churn moves to a
+          new URL; existing passkeys are kept, so they work again if you switch
+          back. People sign in with their password at the new address and add new
+          passkeys there.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <Skeleton className="h-9 w-full" />
+        ) : isError ? (
+          <p className="text-sm text-destructive">
+            Could not load the passkey address. Refresh the page to try again.
+          </p>
+        ) : (
+          <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={onSubmit}>
+            <div className="flex flex-1 flex-col gap-2">
+              <Label htmlFor="passkey-origin">Passkey domain</Label>
+              <Input
+                id="passkey-origin"
+                name="origin"
+                type="url"
+                placeholder="https://churn.example.com"
+                value={origin}
+                onChange={(event) => setOrigin(event.target.value)}
+                disabled={mutation.isPending}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </div>
+            <Button
+              type="submit"
+              disabled={
+                mutation.isPending || !origin.trim() || origin.trim() === configured
+              }
+            >
+              {mutation.isPending ? (
+                <Loader2Icon data-icon="inline-start" className="animate-spin" />
+              ) : null}
+              Update passkey domain
+            </Button>
+          </form>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

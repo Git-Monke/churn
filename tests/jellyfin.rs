@@ -7,6 +7,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use churn::envfile;
+use churn::gpu::Acceleration;
 use churn::jellyfin::{self, Credentials, Jellyfin};
 
 struct Request {
@@ -501,9 +502,11 @@ fn a_library_with_our_name_elsewhere_gets_the_media_folder_added() {
 }
 
 #[test]
-fn library_options_enable_monitoring_and_stop_nfo_writing() {
+fn library_options_enable_monitoring_and_trickplay_and_stop_nfo_writing() {
     let updates = Arc::new(std::sync::Mutex::new(Vec::new()));
     let updates_for_handler = Arc::clone(&updates);
+    let refreshed = Arc::new(AtomicBool::new(false));
+    let refreshed_for_handler = Arc::clone(&refreshed);
 
     let server = mock_server(
         move |request| match (request.method.as_str(), request.path()) {
@@ -517,6 +520,8 @@ fn library_options_enable_monitoring_and_stop_nfo_writing() {
                     "ItemId":"movies-id",
                     "LibraryOptions":{
                         "EnableRealtimeMonitor":false,
+                        "EnableTrickplayImageExtraction":false,
+                        "ExtractTrickplayImagesDuringLibraryScan":false,
                         "SaveLocalMetadata":true,
                         "EnableInternetProviders":false,
                         "MetadataSavers":["Nfo","Emby"],
@@ -530,6 +535,8 @@ fn library_options_enable_monitoring_and_stop_nfo_writing() {
                     "ItemId":"shows-id",
                     "LibraryOptions":{
                         "EnableRealtimeMonitor":true,
+                        "EnableTrickplayImageExtraction":true,
+                        "ExtractTrickplayImagesDuringLibraryScan":true,
                         "SaveLocalMetadata":false,
                         "EnableInternetProviders":true,
                         "MetadataSavers":[],
@@ -546,6 +553,10 @@ fn library_options_enable_monitoring_and_stop_nfo_writing() {
                     .push(request.body.clone());
                 (204, String::new())
             }
+            ("POST", "/Library/Refresh") => {
+                refreshed_for_handler.store(true, Ordering::Relaxed);
+                (204, String::new())
+            }
             _ => (404, "{}".into()),
         },
     );
@@ -557,9 +568,18 @@ fn library_options_enable_monitoring_and_stop_nfo_writing() {
 
     let updates = updates.lock().unwrap();
     assert_eq!(updates.len(), 1, "the configured library is left alone");
+    assert!(refreshed.load(Ordering::Relaxed));
     let body: serde_json::Value = serde_json::from_str(&updates[0]).expect("json body");
     assert_eq!(body["Id"], "movies-id");
     assert_eq!(body["LibraryOptions"]["EnableRealtimeMonitor"], true);
+    assert_eq!(
+        body["LibraryOptions"]["EnableTrickplayImageExtraction"],
+        true
+    );
+    assert_eq!(
+        body["LibraryOptions"]["ExtractTrickplayImagesDuringLibraryScan"],
+        true
+    );
     assert_eq!(body["LibraryOptions"]["SaveLocalMetadata"], false);
     assert_eq!(body["LibraryOptions"]["EnableInternetProviders"], true);
     assert_eq!(
@@ -594,9 +614,9 @@ fn library_options_are_a_noop_when_already_configured() {
                 200,
                 r#"[
                 {"Name":"Movies","CollectionType":"movies","Locations":["/data/media/movies"],"ItemId":"movies-id",
-                 "LibraryOptions":{"EnableRealtimeMonitor":true,"SaveLocalMetadata":false,"EnableInternetProviders":true,"MetadataSavers":[],"TypeOptions":[{"MetadataSavers":[]}]}},
+                 "LibraryOptions":{"EnableRealtimeMonitor":true,"EnableTrickplayImageExtraction":true,"ExtractTrickplayImagesDuringLibraryScan":true,"SaveLocalMetadata":false,"EnableInternetProviders":true,"MetadataSavers":[],"TypeOptions":[{"MetadataSavers":[]}]}},
                 {"Name":"Shows","CollectionType":"tvshows","Locations":["/data/media/tv"],"ItemId":"shows-id",
-                 "LibraryOptions":{"EnableRealtimeMonitor":true,"SaveLocalMetadata":false,"EnableInternetProviders":true,"MetadataSavers":[],"TypeOptions":[{"MetadataSavers":[]}]}}
+                 "LibraryOptions":{"EnableRealtimeMonitor":true,"EnableTrickplayImageExtraction":true,"ExtractTrickplayImagesDuringLibraryScan":true,"SaveLocalMetadata":false,"EnableInternetProviders":true,"MetadataSavers":[],"TypeOptions":[{"MetadataSavers":[]}]}}
             ]"#
                 .into(),
             ),
@@ -743,4 +763,167 @@ fn restart_waits_until_jellyfin_is_serving_again() {
         .restart_and_wait("api-key", Duration::from_secs(5))
         .expect("restart should wait for the new process");
     assert!(restarted.load(Ordering::Relaxed));
+}
+
+fn encoding_config_server(
+    initial: serde_json::Value,
+) -> (
+    MockServer,
+    Arc<std::sync::Mutex<serde_json::Value>>,
+    Arc<std::sync::atomic::AtomicUsize>,
+) {
+    let config = Arc::new(std::sync::Mutex::new(initial));
+    let posts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let config_for_handler = Arc::clone(&config);
+    let posts_for_handler = Arc::clone(&posts);
+    let server = mock_server(
+        move |request| match (request.method.as_str(), request.path()) {
+            ("GET", "/System/Configuration/Encoding") => {
+                assert_eq!(request.header("x-emby-token"), Some("api-key"));
+                (200, config_for_handler.lock().unwrap().to_string())
+            }
+            ("POST", "/System/Configuration/Encoding") => {
+                assert_eq!(request.header("x-emby-token"), Some("api-key"));
+                let body: serde_json::Value =
+                    serde_json::from_str(&request.body).expect("json body");
+                *config_for_handler.lock().unwrap() = body;
+                posts_for_handler.fetch_add(1, Ordering::Relaxed);
+                (204, String::new())
+            }
+            _ => (404, "{}".into()),
+        },
+    );
+    (server, config, posts)
+}
+
+#[test]
+fn nvidia_encoding_settings_are_applied_once_and_preserve_other_fields() {
+    let (server, config, posts) = encoding_config_server(serde_json::json!({
+        "HardwareAccelerationType": "none",
+        "EnableHardwareEncoding": false,
+        "EnableDecodingColorDepth10Hevc": false,
+        "HardwareDecodingCodecs": ["mpeg2video"],
+        "VaapiDevice": "/dev/dri/renderD999",
+        "OtherSetting": "keep-me"
+    }));
+
+    let client = Jellyfin::new(&server.base_url, Duration::from_secs(2));
+    assert!(
+        client
+            .ensure_hardware_acceleration("api-key", &Acceleration::Nvidia)
+            .expect("encoding setup should succeed")
+    );
+    assert_eq!(posts.load(Ordering::Relaxed), 1);
+
+    let saved = config.lock().unwrap();
+    assert_eq!(saved["HardwareAccelerationType"], "nvenc");
+    assert_eq!(saved["EnableHardwareEncoding"], true);
+    assert_eq!(saved["EnableDecodingColorDepth10Hevc"], true);
+    assert_eq!(
+        saved["HardwareDecodingCodecs"],
+        serde_json::json!(["h264", "hevc"])
+    );
+    assert_eq!(saved["VaapiDevice"], "/dev/dri/renderD999");
+    assert_eq!(saved["OtherSetting"], "keep-me");
+    drop(saved);
+
+    assert!(
+        !client
+            .ensure_hardware_acceleration("api-key", &Acceleration::Nvidia)
+            .expect("encoding check should succeed")
+    );
+    assert_eq!(
+        posts.load(Ordering::Relaxed),
+        1,
+        "an already configured encoding block must not be rewritten"
+    );
+}
+
+#[test]
+fn amd_encoding_settings_set_vaapi_and_the_render_node() {
+    let (server, config, posts) = encoding_config_server(serde_json::json!({
+        "HardwareAccelerationType": "none",
+        "VaapiDevice": "",
+        "OtherSetting": "keep-me"
+    }));
+
+    let client = Jellyfin::new(&server.base_url, Duration::from_secs(2));
+    assert!(
+        client
+            .ensure_hardware_acceleration(
+                "api-key",
+                &Acceleration::Amd {
+                    render_node: "/dev/dri/renderD128".to_string(),
+                    gids: vec![122],
+                },
+            )
+            .expect("encoding setup should succeed")
+    );
+    assert_eq!(posts.load(Ordering::Relaxed), 1);
+
+    let saved = config.lock().unwrap();
+    assert_eq!(saved["HardwareAccelerationType"], "vaapi");
+    assert_eq!(saved["VaapiDevice"], "/dev/dri/renderD128");
+    assert_eq!(saved["EnableHardwareEncoding"], true);
+    assert_eq!(saved["EnableDecodingColorDepth10Hevc"], true);
+    assert_eq!(
+        saved["HardwareDecodingCodecs"],
+        serde_json::json!(["h264", "hevc"])
+    );
+    assert_eq!(saved["OtherSetting"], "keep-me");
+}
+
+#[test]
+fn disabling_acceleration_only_changes_the_acceleration_type() {
+    let (server, config, posts) = encoding_config_server(serde_json::json!({
+        "HardwareAccelerationType": "nvenc",
+        "EnableHardwareEncoding": true,
+        "EnableDecodingColorDepth10Hevc": true,
+        "HardwareDecodingCodecs": ["h264", "hevc"],
+        "VaapiDevice": "/dev/dri/renderD128",
+        "OtherSetting": "keep-me"
+    }));
+
+    let client = Jellyfin::new(&server.base_url, Duration::from_secs(2));
+    assert!(
+        client
+            .ensure_hardware_acceleration("api-key", &Acceleration::None)
+            .expect("encoding setup should succeed")
+    );
+    assert_eq!(posts.load(Ordering::Relaxed), 1);
+
+    let saved = config.lock().unwrap();
+    assert_eq!(saved["HardwareAccelerationType"], "none");
+    assert_eq!(
+        saved["HardwareDecodingCodecs"],
+        serde_json::json!(["h264", "hevc"])
+    );
+    assert_eq!(saved["VaapiDevice"], "/dev/dri/renderD128");
+    assert_eq!(saved["OtherSetting"], "keep-me");
+}
+
+#[test]
+fn ready_waits_for_health_not_just_public_info() {
+    let health_polls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let health_polls_for_handler = Arc::clone(&health_polls);
+    let server = mock_server(
+        move |request| match (request.method.as_str(), request.path()) {
+            ("GET", "/System/Info/Public") => (200, r#"{"StartupWizardCompleted":true}"#.into()),
+            ("GET", "/health") => {
+                let poll = health_polls_for_handler.fetch_add(1, Ordering::Relaxed);
+                if poll < 2 {
+                    (503, "Jellyfin Startup".into())
+                } else {
+                    (200, "Healthy".into())
+                }
+            }
+            _ => (404, "{}".into()),
+        },
+    );
+
+    let client = Jellyfin::new(&server.base_url, Duration::from_secs(2));
+    client
+        .wait_until_ready(Duration::from_secs(5))
+        .expect("readiness should wait for the health endpoint");
+    assert_eq!(health_polls.load(Ordering::Relaxed), 3);
 }

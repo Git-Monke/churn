@@ -33,6 +33,15 @@ export interface JellyfinAuthenticationResult {
   ServerId?: string;
 }
 
+export interface JellyfinTrickplayInfo {
+  Width: number;
+  Height: number;
+  TileWidth: number;
+  TileHeight: number;
+  ThumbnailCount: number;
+  Interval: number;
+}
+
 export interface JellyfinItem {
   Id?: string;
   Name?: string;
@@ -69,6 +78,8 @@ export interface JellyfinItem {
   BackdropImageTags?: string[];
   /** Poster tag of the series an episode belongs to. */
   SeriesPrimaryImageTag?: string;
+  /** Keyed by media source id, then thumbnail width as a decimal string. */
+  Trickplay?: Record<string, Record<string, JellyfinTrickplayInfo>>;
 }
 
 export interface JellyfinMediaStream {
@@ -181,7 +192,7 @@ const LIBRARY_QUERY = new URLSearchParams({
   EnableImageTypes: "Primary",
 });
 const DETAIL_FIELDS =
-  "ProductionYear,RunTimeTicks,CommunityRating,OfficialRating,Genres,Overview,ProviderIds,PremiereDate";
+  "ProductionYear,RunTimeTicks,CommunityRating,OfficialRating,Genres,Overview,ProviderIds,PremiereDate,Trickplay";
 const RESUME_FIELDS =
   "RunTimeTicks,SeriesId,ParentIndexNumber,IndexNumber,ImageTags,BackdropImageTags,SeriesPrimaryImageTag";
 

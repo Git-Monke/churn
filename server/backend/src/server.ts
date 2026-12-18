@@ -20,7 +20,7 @@ import { createDiskShareService } from "./disk-shares.js";
 import { createIndexerService } from "./indexers.js";
 import { createMediaAttributionStore } from "./media-attribution.js";
 import { createMediaCache } from "./media-cache.js";
-import { createPasskeyStore } from "./passkey-store.js";
+import { createPasskeyOriginStore, createPasskeyStore } from "./passkey-store.js";
 import { registerPasskeyRoutes } from "./routes/passkeys.js";
 import { createReleaseSearchService } from "./release-search.js";
 import { createReleaseEventStore } from "./release-events.js";
@@ -76,10 +76,13 @@ export async function buildServer(
   registerSecurityHeaders(app);
   mkdirSync(config.stateDir, { recursive: true });
   const passkeyStore = createPasskeyStore(config.stateDir);
+  const passkeyOriginStore = createPasskeyOriginStore(config.stateDir, config.passkeyOrigin);
   const sessionStore = createMemorySessionStore({
     ttlMs: config.sessionTtlMs,
     stateDir: config.stateDir,
-    passkeyIsValid: (id) => !!config.passkeyOrigin && passkeyStore.get(id)?.origin === config.passkeyOrigin,
+    // Old-origin passkeys are kept so a domain switch can be reversed; their
+    // sessions stay valid as long as the credential itself still exists.
+    passkeyIsValid: (id) => passkeyStore.get(id) !== undefined,
     onWarning: (message) => app.log.warn(message),
   });
   app.decorate("sessionStore", sessionStore);
@@ -232,7 +235,7 @@ export async function buildServer(
 
   registerHealthRoutes(app);
   registerAuthRoutes(app, config, { store: sessionStore, throttle: loginThrottle });
-  const passkeys = registerPasskeyRoutes(app, config, passkeyStore, sessionStore, loginThrottle);
+  const passkeys = registerPasskeyRoutes(app, config, passkeyStore, passkeyOriginStore, sessionStore, loginThrottle);
   registerProfileRoutes(app, config, {
     store: sessionStore,
     revokePasskeys: passkeys.revokeForUser,

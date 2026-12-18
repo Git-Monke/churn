@@ -7,12 +7,14 @@
 #
 #   * /etc/resolv.conf uses Gluetun's local DNS resolver only (no host/Docker
 #     nameserver fallback that could leak DNS outside the tunnel),
-#   * the exit address Gluetun believes it connected with is the address the
-#     internet reports from inside this namespace, and
+#   * Gluetun reports its tunnel running and the address the internet reports
+#     from inside this namespace is a public IPv4 address, and
 #   * the physical Docker interface (eth0) cannot reach the internet directly.
 #
-# The exit-IP comparison works for every provider Gluetun supports, so no
-# provider gets a bespoke check here.
+# The exit check does not compare against Gluetun's cached /v1/publicip/ip:
+# providers can rotate the exit address without reconnecting, leaving that
+# cache stale. Running status plus a public observed address plus a blocked
+# eth0 proves egress through the tunnel for every provider.
 #
 # The firewall in Gluetun is the actual kill switch. This check catches a
 # broken firewall, a wrong VPN provider/config or a broad
@@ -77,14 +79,17 @@ while [ "$attempt" -le "$attempts" ]; do
     sleep "$delay"
 done
 
-if ! vpn_fetch_gluetun_exit; then
-    fail "Gluetun does not report a tunnel exit IP (is the tunnel up?)"
+if ! vpn_fetch_vpn_status; then
+    fail "Gluetun does not report VPN status (is the tunnel up?)"
 fi
-if ! vpn_exit_matches_gluetun; then
-    printf 'gluetun exit: %s\nobserved exit: %s\n' \
-        "${VPN_GLUETUN_EXIT_IP:-none}" "${VPN_OBSERVED_IP:-none}" >&2
+if ! vpn_tunnel_running; then
+    fail "Gluetun reports VPN status ${VPN_STATE:-unknown}, expected running"
+fi
+log "Gluetun tunnel status is running"
+if ! vpn_is_public_ipv4 "$VPN_OBSERVED_IP"; then
+    printf 'observed egress: %s\n' "${VPN_OBSERVED_IP:-none}" >&2
     printf '%s\n' "${VPN_OBSERVED_BODY:-}" >&2
-    fail "public egress does not match the tunnel exit"
+    fail "public egress is not a public IPv4 address"
 fi
 log "egress is the $provider tunnel exit ($VPN_OBSERVED_IP)"
 

@@ -21,6 +21,21 @@ export const PasskeyAvailability = model(
 );
 export type PasskeyAvailability = Static<typeof PasskeyAvailability>;
 
+export const PasskeyOrigin = model(
+  "PasskeyOrigin",
+  Type.Object({ origin: Type.String() }, { description: "The address passkeys now use." }),
+);
+export type PasskeyOrigin = Static<typeof PasskeyOrigin>;
+
+export const PasskeyOriginRequest = model(
+  "PasskeyOriginRequest",
+  Type.Object(
+    { origin: Type.String({ description: "HTTPS origin, or http://localhost for development." }) },
+    { description: "The address people open Churn at." },
+  ),
+);
+export type PasskeyOriginRequest = Static<typeof PasskeyOriginRequest>;
+
 export const Passkey = model(
   "Passkey",
   Type.Object({

@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { SESSION_COOKIE_NAME } from "../src/auth.js";
 import { loadConfig } from "../src/config.js";
 import { createPasskeyStore, type PasskeyRecord } from "../src/passkey-store.js";
 import { passkeyHandle } from "../src/routes/passkeys.js";
@@ -83,6 +84,86 @@ describe("passkey routes", () => {
       await app.close();
     }
   });
+
+  it("lets an admin move the passkey origin while keeping old passkeys", async () => {
+    const dir = temporaryDir();
+    const newOrigin = "https://new.example.com";
+    createPasskeyStore(dir).add({
+      id: "credential", origin, publicKey: "example", counter: 0, userId: "admin",
+      accessToken: "fixture-token", deviceId: "device-id", label: "Laptop",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    const config = () => loadConfig({
+      serverDir: dir, readDotEnv: false,
+      env: { CHURN_STATE_DIR: dir, CHURN_PASSKEY_ORIGIN: origin },
+    });
+    let app = await buildServer(config());
+    try {
+      const admin = app.sessionStore.create(
+        { id: "admin", name: "admin", isAdmin: true }, "token", { kind: "admin", deviceId: "device-id" },
+      );
+      const regular = app.sessionStore.create(
+        { id: "regular", name: "regular", isAdmin: false }, "token", { kind: "direct", deviceId: "device-id" },
+      );
+      const adminCookie = `${SESSION_COOKIE_NAME}=${admin.cookieValue}`;
+      const regularCookie = `${SESSION_COOKIE_NAME}=${regular.cookieValue}`;
+      const update = (cookie: string | undefined, value: unknown, headers = {
+        host: "new.example.com", origin: newOrigin,
+      }) => app.inject({
+        method: "PUT",
+        url: "/api/auth/passkeys/origin",
+        headers: { ...headers, ...(cookie ? { cookie } : {}) },
+        payload: { origin: value },
+      });
+
+      expect((await update(undefined, newOrigin)).statusCode).toBe(401);
+      const forbidden = await update(regularCookie, newOrigin);
+      expect(forbidden.statusCode).toBe(403);
+      expect(forbidden.json()).toMatchObject({ error: { code: "forbidden" } });
+      for (const invalid of ["http://churn.example.com/path", "ftp://churn.example.com", "not a url"]) {
+        const rejected = await update(adminCookie, invalid);
+        expect(rejected.statusCode).toBe(400);
+        expect(rejected.json()).toMatchObject({ error: { code: "invalid_request" } });
+      }
+      expect((await app.inject("/api/auth/passkeys/available")).json()).toEqual({ origin });
+
+      const changed = await update(adminCookie, newOrigin);
+      expect(changed.statusCode).toBe(200);
+      expect(changed.json()).toEqual({ origin: newOrigin });
+      expect((await app.inject("/api/auth/passkeys/available")).json()).toEqual({ origin: newOrigin });
+      expect(statSync(path.join(dir, "passkey-origin.json")).mode & 0o777).toBe(0o600);
+      expect(createPasskeyStore(dir).get("credential")?.origin).toBe(origin);
+      expect((await app.inject({
+        method: "GET", url: "/api/auth/passkeys", headers: { cookie: adminCookie },
+      })).json()).toEqual([]);
+
+      await app.close();
+      app = await buildServer(config());
+      expect((await app.inject("/api/auth/passkeys/available")).json()).toEqual({ origin: newOrigin });
+      expect(createPasskeyStore(dir).get("credential")?.origin).toBe(origin);
+
+      const restartedAdmin = app.sessionStore.create(
+        { id: "admin", name: "admin", isAdmin: true }, "token", { kind: "admin", deviceId: "device-id" },
+      );
+      const restartedCookie = `${SESSION_COOKIE_NAME}=${restartedAdmin.cookieValue}`;
+      const back = await app.inject({
+        method: "PUT",
+        url: "/api/auth/passkeys/origin",
+        headers: { cookie: restartedCookie, host: "churn.example.com", origin },
+        payload: { origin },
+      });
+      expect(back.statusCode).toBe(200);
+      expect(back.json()).toEqual({ origin });
+      expect((await app.inject({
+        method: "GET", url: "/api/auth/passkeys", headers: { cookie: restartedCookie },
+      })).json()).toEqual([
+        { id: "credential", label: "Laptop", createdAt: "2026-01-01T00:00:00.000Z" },
+      ]);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("keeps each person's passkey a separate credential", () => {
     const shared = "jellyfin-user";
     const jacob = passkeyHandle(origin, shared, "profile-jacob").toString("base64url");

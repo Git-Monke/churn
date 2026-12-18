@@ -531,7 +531,7 @@ function parseCookieSecure(value: string | undefined): CookieSecureSetting {
   throw new Error(`invalid CHURN_COOKIE_SECURE: ${value}`);
 }
 
-function parsePasskeyOrigin(value: string | undefined): string | undefined {
+export function parsePasskeyOrigin(value: string | undefined): string | undefined {
   const configured = nonEmpty(value);
   if (!configured) return undefined;
   let origin: URL;

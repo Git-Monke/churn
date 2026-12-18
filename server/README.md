@@ -226,6 +226,14 @@ Use the same address on all devices where you want to use the passkey. The
 short plain HTTP hostname and LAN IP do not support passkeys. Plain HTTP
 `localhost` works for local development.
 
+An administrator can also change the address without restarting or rebuilding:
+sign in with a password, open **People**, and use **Update passkey domain** in
+the **Passkeys** section. Churn saves the address in
+`passkey-origin.json` in its state directory; that saved value takes precedence
+over `CHURN_PASSKEY_ORIGIN` on restart. Existing passkeys are kept for their old
+address, so they become available again if you switch back. At the new address,
+sign in with a password and create new passkeys.
+
 Any person can create a passkey. On the sign-in screen, choose **Set up a
 passkey**, pick the person, and name the passkey — the field starts as
 *Name's Passkey* — then enter their password and confirm the browser prompt.
@@ -258,8 +266,9 @@ Churn stores each passkey’s public key and a separate, user-scoped Jellyfin
 device token in `passkeys.json` in its state directory. Treat this file like
 `auth-state.json` when backing up Churn. Removing a passkey ends the Churn
 sessions created with it and attempts to revoke its Jellyfin device token.
-If you change the configured address or revoke the corresponding device in
-Jellyfin, sign in with your password and enroll again.
+After changing the passkey address, sign in with your password at the new
+address and enroll a new passkey. If Jellyfin revokes the corresponding device,
+sign in with your password and enroll again.
 
 ## API
 
@@ -279,6 +288,7 @@ Jellyfin, sign in with your password and enroll again.
 | `PATCH /api/indexers/:id` | Admin: turn an indexer on or off |
 | `POST /api/indexers/:id/test` | Admin: test the connection to an indexer |
 | `DELETE /api/indexers/:id` | Admin: remove an indexer from Prowlarr |
+| `PUT /api/auth/passkeys/origin` | Admin: change the address passkeys use, keeping old passkeys |
 | `POST /api/auth/logout` | Destroy the session and clear the cookie |
 | `GET /api/auth/session` | Current session state (200 even when signed out) |
 | `GET /api/status` | Jellyfin/Sonarr/Radarr health, version and latency |

@@ -57,25 +57,54 @@ vpn_json_value() {
         head -n 1
 }
 
-# What Gluetun believes its own tunnel address is. This is provider-neutral:
-# every provider's tunnel is reflected by the same control endpoint, so no
-# provider needs a bespoke exit checker. Sets VPN_GLUETUN_EXIT_IP.
-vpn_fetch_gluetun_exit() {
+# True for a public IPv4 unicast address. Rejects malformed values, private
+# ranges, loopback, link-local, CGNAT, multicast and 224+, so a captive portal
+# or broken fetch cannot satisfy the egress check.
+vpn_is_public_ipv4() {
+    ip=${1:-}
+    case "$ip" in
+        '' | *[!0-9.]* | .* | *. | *..*) return 1 ;;
+    esac
+    old_ifs=$IFS
+    IFS=.
+    # shellcheck disable=SC2086
+    set -- $ip
+    IFS=$old_ifs
+    [ "$#" -eq 4 ] || return 1
+    for octet in "$@"; do
+        case "$octet" in
+            '' | 0?*) return 1 ;;
+        esac
+        [ "$octet" -le 255 ] || return 1
+    done
+    [ "$1" -ge 1 ] && [ "$1" -le 223 ] || return 1
+    ! vpn_is_local_ipv4 "$ip"
+}
+
+# Gluetun's live tunnel state from its control API. Read fresh on each check;
+# unlike /v1/publicip/ip it cannot go stale when the provider rotates the exit
+# address without reconnecting. Sets VPN_STATE.
+vpn_fetch_vpn_status() {
     body=$(curl -4 -fsS \
         --connect-timeout "${VPN_GLUETUN_CONNECT_TIMEOUT:-2}" \
         --max-time "${VPN_GLUETUN_MAX_TIME:-4}" \
-        "${VPN_GLUETUN_CONTROL_URL:-http://127.0.0.1:8000}/v1/publicip/ip" 2>/dev/null) || {
-        VPN_GLUETUN_EXIT_IP=
+        "${VPN_GLUETUN_CONTROL_URL:-http://127.0.0.1:8000}/v1/vpn/status" 2>/dev/null) || {
+        VPN_STATE=
         return 1
     }
-    VPN_GLUETUN_EXIT_IP=$(vpn_json_value "$body" public_ip)
-    [ -n "$VPN_GLUETUN_EXIT_IP" ]
+    VPN_STATE=$(vpn_json_value "$body" status)
+    [ -n "$VPN_STATE" ]
+}
+
+vpn_tunnel_running() {
+    [ "${VPN_STATE:-}" = "running" ]
 }
 
 # What the internet sees when the request leaves this namespace. Sent through
-# the tunnel, so a kill switch that silently falls back to eth0 shows up here as
-# a mismatch instead of looking like a healthy VPN. Sets VPN_OBSERVED_BODY and
-# VPN_OBSERVED_IP.
+# the tunnel; the caller pairs it with vpn_tunnel_running and
+# vpn_direct_egress_blocked instead of comparing against a cached exit address,
+# because providers can rotate exits within one session. Sets VPN_OBSERVED_BODY
+# and VPN_OBSERVED_IP.
 vpn_fetch_observed_exit() {
     VPN_OBSERVED_BODY=$(curl -4 -fsS \
         --connect-timeout "${VPN_CHECK_CONNECT_TIMEOUT:-5}" \
@@ -87,18 +116,6 @@ vpn_fetch_observed_exit() {
     }
     VPN_OBSERVED_IP=$(vpn_json_value "$VPN_OBSERVED_BODY" ip)
     [ -n "$VPN_OBSERVED_IP" ]
-}
-
-# The proof that egress is the tunnel, for any provider: the address Gluetun
-# says it connected with must equal the address the outside world reports.
-# Both sides must be a public IPv4 address, so a private or loopback value on
-# either side cannot satisfy the match.
-vpn_exit_matches_gluetun() {
-    [ -n "${VPN_GLUETUN_EXIT_IP:-}" ] || return 1
-    [ -n "${VPN_OBSERVED_IP:-}" ] || return 1
-    vpn_is_local_ipv4 "$VPN_GLUETUN_EXIT_IP" && return 1
-    vpn_is_local_ipv4 "$VPN_OBSERVED_IP" && return 1
-    [ "$VPN_GLUETUN_EXIT_IP" = "$VPN_OBSERVED_IP" ]
 }
 
 # Prove the kill switch: bind the request to the non-VPN Docker interface. If

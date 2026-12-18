@@ -300,6 +300,31 @@
         },
         "description": "Whether passkeys can be used."
       },
+      "PasskeyOrigin": {
+        "type": "object",
+        "required": [
+          "origin"
+        ],
+        "properties": {
+          "origin": {
+            "type": "string"
+          }
+        },
+        "description": "The address passkeys now use."
+      },
+      "PasskeyOriginRequest": {
+        "type": "object",
+        "required": [
+          "origin"
+        ],
+        "properties": {
+          "origin": {
+            "type": "string",
+            "description": "HTTPS origin, or http://localhost for development."
+          }
+        },
+        "description": "The address people open Churn at."
+      },
       "Passkey": {
         "type": "object",
         "required": [
@@ -1460,9 +1485,6 @@
       },
       "VpnExit": {
         "type": "object",
-        "required": [
-          "matchesGluetun"
-        ],
         "properties": {
           "ip": {
             "type": "string"
@@ -1472,10 +1494,6 @@
           },
           "organization": {
             "type": "string"
-          },
-          "matchesGluetun": {
-            "type": "boolean",
-            "description": "Whether the observed exit equals the address Gluetun connected with."
           }
         }
       },
@@ -2807,6 +2825,43 @@
           }
         }
       },
+      "PlaybackTrickplay": {
+        "type": "object",
+        "required": [
+          "width",
+          "height",
+          "tileWidth",
+          "tileHeight",
+          "intervalMs",
+          "thumbnailCount"
+        ],
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tileWidth": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tileHeight": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "intervalMs": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "thumbnailCount": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
       "PlaybackItem": {
         "type": "object",
         "required": [
@@ -2940,6 +2995,9 @@
           },
           "segments": {
             "$ref": "#/components/schemas/IntroDbSegments"
+          },
+          "trickplay": {
+            "$ref": "#/components/schemas/PlaybackTrickplay"
           }
         }
       },
@@ -4003,6 +4061,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PasskeyAvailability"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/passkeys/origin": {
+      "put": {
+        "operationId": "updatePasskeyOrigin",
+        "summary": "Change the address passkeys use",
+        "tags": [
+          "passkeys"
+        ],
+        "description": "Administrators only. Existing passkeys are kept for the old address.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyOriginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The address passkeys now use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOrigin"
                 }
               }
             }
@@ -5576,6 +5676,76 @@
           },
           "416": {
             "description": "The requested range is outside the file."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/items/{itemId}/trickplay/{width}/{tileIndex}": {
+      "get": {
+        "operationId": "getTrickplayTile",
+        "summary": "Get a sprite sheet of scrub preview thumbnails",
+        "tags": [
+          "playback"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{1,128}$"
+            },
+            "in": "query",
+            "name": "mediaSourceId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{1,128}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,5}$"
+            },
+            "in": "path",
+            "name": "width",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,6}$"
+            },
+            "in": "path",
+            "name": "tileIndex",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A trickplay thumbnail sprite sheet.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
           },
           "default": {
             "description": "The request failed.",

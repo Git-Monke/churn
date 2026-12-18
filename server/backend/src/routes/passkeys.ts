@@ -13,6 +13,7 @@ import {
 import { Type } from "typebox";
 
 import {
+  requireAdmin,
   requireAuth,
   type AuthContext,
   type AuthSessionKind,
@@ -20,9 +21,9 @@ import {
   type LoginThrottle,
   type SessionStore,
 } from "../auth.js";
-import type { AppConfig } from "../config.js";
+import { parsePasskeyOrigin, type AppConfig } from "../config.js";
 import { ApiError, isUnauthorized } from "../errors.js";
-import type { PasskeyRecord, PasskeyStore } from "../passkey-store.js";
+import type { PasskeyOriginStore, PasskeyRecord, PasskeyStore } from "../passkey-store.js";
 import { Session } from "../schemas/auth.js";
 import { ErrorResponse, noContent, ref } from "../schemas/common.js";
 import {
@@ -30,6 +31,8 @@ import {
   PasskeyAuthenticationOptions,
   PasskeyAuthenticationResult,
   PasskeyAvailability,
+  PasskeyOrigin,
+  PasskeyOriginRequest,
   PasskeyRegistrationOptions,
   PasskeyRegistrationRequest,
   PasskeyRegistrationResult,
@@ -94,11 +97,11 @@ export function registerPasskeyRoutes(
   app: FastifyInstance,
   config: AppConfig,
   store: PasskeyStore,
+  originStore: PasskeyOriginStore,
   sessions: SessionStore,
   throttle: LoginThrottle,
 ) {
   const api = app.withTypeProvider<TypeBoxTypeProvider>();
-  const origin = config.passkeyOrigin;
   const challenges = new Map<string, Challenge>();
 
   function client(token?: string, deviceId?: string) {
@@ -121,8 +124,8 @@ export function registerPasskeyRoutes(
     }
   }
 
-  const timer = origin ? setInterval(cleanExpired, 30_000) : undefined;
-  timer?.unref();
+  const timer = setInterval(cleanExpired, 30_000);
+  timer.unref();
   app.addHook("onClose", async () => {
     clearInterval(timer);
     const pending = [...challenges.values()];
@@ -132,6 +135,7 @@ export function registerPasskeyRoutes(
 
   function requireOrigin(request: FastifyRequest, reply: FastifyReply): string {
     reply.header("cache-control", "no-store");
+    const origin = originStore.get();
     if (!origin || request.headers.origin !== origin) {
       throw new ApiError(403, "passkey_origin", "Open Churn at its configured HTTPS address to use passkeys.");
     }
@@ -173,12 +177,12 @@ export function registerPasskeyRoutes(
     if (challenge.registration) void revoke(challenge.registration);
   }
 
-  function issue(request: FastifyRequest, reply: FastifyReply, expected: string, registration?: PendingRegistration) {
+  function issue(request: FastifyRequest, reply: FastifyReply, expected: string, origin: string, registration?: PendingRegistration) {
     ensureRoom(request.ip);
     const id = randomUUID();
     challenges.set(id, { expected, registration, ip: request.ip, expiresAt: Date.now() + TTL });
     reply.setCookie(cookieName(!!registration), id, {
-      httpOnly: true, sameSite: "strict", secure: origin?.startsWith("https:"),
+      httpOnly: true, sameSite: "strict", secure: origin.startsWith("https:"),
       path: "/api/auth/passkeys", maxAge: TTL / 1000,
     });
   }
@@ -225,7 +229,39 @@ export function registerPasskeyRoutes(
     },
   }, async (_request, reply) => {
     reply.header("cache-control", "no-store");
-    return { origin: origin ?? null };
+    return { origin: originStore.get() ?? null };
+  });
+
+  api.put("/api/auth/passkeys/origin", {
+    schema: {
+      operationId: "updatePasskeyOrigin",
+      tags: ["passkeys"],
+      summary: "Change the address passkeys use",
+      description: "Administrators only. Existing passkeys are kept for the old address.",
+      body: ref(PasskeyOriginRequest),
+      response: {
+        200: ref(PasskeyOrigin),
+        default: ref(ErrorResponse),
+      },
+    },
+  }, async (request, reply) => {
+    reply.header("cache-control", "no-store");
+    requireAdmin(request);
+    let origin: string | undefined;
+    try {
+      origin = parsePasskeyOrigin(request.body.origin);
+    } catch {
+      origin = undefined;
+    }
+    if (!origin) {
+      throw new ApiError(
+        400,
+        "invalid_request",
+        "Enter an HTTPS address such as https://churn.example.com. Use http://localhost for development.",
+      );
+    }
+    originStore.set(origin);
+    return { origin };
   });
 
   api.get("/api/auth/passkeys", {
@@ -241,6 +277,7 @@ export function registerPasskeyRoutes(
   }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     const auth = requireAuth(request);
+    const origin = originStore.get();
     return store
       .list(auth.user.id)
       .filter((record) => record.origin === origin && record.profileId === auth.profileId)
@@ -305,7 +342,7 @@ export function registerPasskeyRoutes(
         attestationType: "none",
         authenticatorSelection: { residentKey: "required", userVerification: "required" },
       });
-      issue(request, reply, options.challenge, {
+      issue(request, reply, options.challenge, expectedOrigin, {
         label: label.trim(), user, profileId: profile?.id, deviceId, accessToken,
       });
       throttle.reset(key);
@@ -417,7 +454,7 @@ export function registerPasskeyRoutes(
     const options = await generateAuthenticationOptions({
       rpID: new URL(expectedOrigin).hostname, userVerification: "required", timeout: TTL,
     });
-    issue(request, reply, options.challenge);
+    issue(request, reply, options.challenge, expectedOrigin);
     return options;
   });
 

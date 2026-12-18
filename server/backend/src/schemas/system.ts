@@ -133,9 +133,6 @@ export const VpnExit = model(
     ip: Type.Optional(Type.String()),
     country: Type.Optional(Type.String()),
     organization: Type.Optional(Type.String()),
-    matchesGluetun: Type.Boolean({
-      description: "Whether the observed exit equals the address Gluetun connected with.",
-    }),
   }),
 );
 export type VpnExit = Static<typeof VpnExit>;

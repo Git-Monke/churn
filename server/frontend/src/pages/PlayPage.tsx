@@ -18,6 +18,7 @@ import type {
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PlayerControls } from "@/features/player/PlayerControls";
 import {
   EndedOverlay,
   PlaybackErrorOverlay,
@@ -191,6 +192,7 @@ export function PlayPage({
   });
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const playerFrameRef = useRef<HTMLDivElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   // Direct stream already being replaced; one failure can fire several events.
   const directFallbackRef = useRef<string | null>(null);
@@ -1394,14 +1396,27 @@ export function PlayPage({
     }
   }
 
-  function toggleFullscreen() {
+  function handleSeek(seconds: number) {
     const video = videoRef.current;
-    if (!video || document.fullscreenEnabled !== true) return;
+    if (!video) {
+      return;
+    }
+    const duration = video.duration;
+    if (!Number.isFinite(duration) || duration <= 0) {
+      return;
+    }
+    const target = Math.max(0, Math.min(seconds, duration - 1));
+    seekTo(video, Math.round(target * TICKS_PER_SECOND), true);
+  }
+
+  function toggleFullscreen() {
+    const frame = playerFrameRef.current;
+    if (!frame || document.fullscreenEnabled !== true) return;
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => {});
       return;
     }
-    void video.requestFullscreen().catch(() => {
+    void frame.requestFullscreen().catch(() => {
       toast.error("Fullscreen is unavailable in this browser window.");
     });
   }
@@ -1500,15 +1515,18 @@ export function PlayPage({
         <ChevronLeftIcon className="size-4" aria-hidden />
         {backLabel}
       </a>
-      <div className="churn-player-frame relative mx-auto aspect-video w-full overflow-hidden bg-black">
+      <div
+        ref={playerFrameRef}
+        className="churn-player-frame relative mx-auto aspect-video w-full overflow-hidden bg-black"
+      >
         <video
           ref={videoRef}
           className="size-full bg-black"
-          controls
           playsInline
           preload="metadata"
           poster={item.imageUrl}
           src={item.playbackMethod === "direct" ? item.streamUrl : undefined}
+          onClick={togglePlay}
           onLoadedMetadata={handleLoadedMetadata}
           onPlay={handlePlay}
           onPause={handlePause}
@@ -1534,6 +1552,17 @@ export function PlayPage({
             />
           ))}
         </video>
+        <PlayerControls
+          videoRef={videoRef}
+          frameRef={playerFrameRef}
+          itemId={item.id}
+          mediaSourceId={item.mediaSourceId}
+          trickplay={item.trickplay}
+          onTogglePlay={togglePlay}
+          onToggleMute={toggleMute}
+          onSeek={handleSeek}
+          onToggleFullscreen={toggleFullscreen}
+        />
         <div
           data-visible={showWait}
           className="motion-buffering pointer-events-none absolute inset-0 flex items-center justify-center"
@@ -1676,9 +1705,9 @@ function reportBody(
   };
 }
 
-function seekTo(video: HTMLVideoElement, ticks: number): void {
+function seekTo(video: HTMLVideoElement, ticks: number, allowEnd = false): void {
   const seconds = ticks / TICKS_PER_SECOND;
-  if (Number.isFinite(video.duration) && seconds >= video.duration - 1) {
+  if (!allowEnd && Number.isFinite(video.duration) && seconds >= video.duration - 1) {
     return;
   }
   try {

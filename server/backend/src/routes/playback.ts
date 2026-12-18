@@ -93,6 +93,14 @@ const ItemQuery = Type.Object({
 });
 const DownloadQuery = Type.Object({ mediaSourceId: Type.Optional(PlaybackIdParam) });
 const SubtitleQuery = Type.Object({ mediaSourceId: PlaybackIdParam });
+const TrickplayParams = Type.Object({
+  itemId: PlaybackIdParam,
+  width: Type.String({ pattern: "^[0-9]{1,5}$" }),
+  tileIndex: Type.String({ pattern: "^[0-9]{1,6}$" }),
+});
+const TrickplayQuery = Type.Object({
+  mediaSourceId: Type.Optional(PlaybackIdParam),
+});
 const StreamQuery = Type.Object({
   mediaSourceId: Type.Optional(PlaybackIdParam),
   playSessionId: Type.Optional(PlaybackIdParam),
@@ -522,6 +530,49 @@ export function registerPlaybackRoutes(
     },
   );
 
+  app.get<{ Params: Static<typeof TrickplayParams>; Querystring: Static<typeof TrickplayQuery> }>(
+    "/api/playback/items/:itemId/trickplay/:width/:tileIndex",
+    {
+      schema: {
+        operationId: "getTrickplayTile",
+        tags: ["playback"],
+        summary: "Get a sprite sheet of scrub preview thumbnails",
+        params: TrickplayParams,
+        querystring: TrickplayQuery,
+        response: {
+          200: fileContent("image/jpeg", "A trickplay thumbnail sprite sheet."),
+          default: ref(ErrorResponse),
+        },
+      },
+    },
+    async (request, reply) => {
+      const auth = requireAuth(request);
+      const { itemId, width, tileIndex } = request.params;
+      const mediaSourceId = request.query.mediaSourceId;
+      const client = createJellyfinClient(
+        config.services.jellyfin,
+        config.requestTimeoutMs,
+        auth.accessToken,
+        { deviceId: auth.deviceId },
+      );
+      const query = mediaSourceId
+        ? `?MediaSourceId=${encodeURIComponent(mediaSourceId)}`
+        : "";
+      const upstreamUrl =
+        `${config.services.jellyfin.url}/Videos/${encodeURIComponent(itemId)}` +
+        `/Trickplay/${width}/${tileIndex}.jpg${query}`;
+      return proxyUpstreamMedia(
+        request,
+        reply,
+        client,
+        upstreamUrl,
+        itemId,
+        config.services.jellyfin.url,
+        "private, max-age=3600",
+      );
+    },
+  );
+
   app.get<{ Params: Static<typeof SubtitleParams>; Querystring: Static<typeof SubtitleQuery> }>(
     "/api/playback/items/:itemId/subtitles/:index",
     {
@@ -639,8 +690,9 @@ async function proxyUpstreamMedia(
   upstreamUrl: string,
   itemId: string,
   jellyfinBaseUrl: string,
+  cacheControl = "no-store",
 ): Promise<FastifyReply> {
-  reply.header("cache-control", "no-store");
+  reply.header("cache-control", cacheControl);
   reply.header("referrer-policy", "no-referrer");
 
   // Abort the upstream transfer when the browser goes away (seek, tab close).

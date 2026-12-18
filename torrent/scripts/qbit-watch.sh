@@ -13,11 +13,13 @@
 # when:
 #
 #   * Gluetun's tunnel comes back up after being down (a reconnect), or
-#   * Gluetun's exit IP changes, or
-#   * DHT has reported zero nodes for longer than the stall threshold, or
-#   * qBittorrent's own external address has disagreed with Gluetun's exit for
-#     longer than the divergence threshold (the reconnect was missed, e.g. the
-#     watcher itself restarted after the fact).
+#   * the live public egress IP changes from the baseline qBittorrent's session
+#     started with, or
+#   * DHT has reported zero nodes for longer than the stall threshold.
+#
+# The egress check probes the internet fresh instead of reading Gluetun's
+# /v1/publicip/ip: providers can rotate the exit address without reconnecting,
+# leaving Gluetun's cache stale and qBittorrent's session stuck.
 #
 # Every restart is clamped by a cooldown so a VPN that flaps cannot turn into a
 # restart loop, and the DHT rule is suspended for a grace period afterwards so
@@ -29,10 +31,10 @@ gluetun_control=${GLUETUN_CONTROL_URL:-http://127.0.0.1:8000}
 config_root=${QBITTORRENT_CONFIG_ROOT:-/qbittorrent-config}
 
 interval=${QBIT_WATCH_INTERVAL_SECONDS:-5}
+exit_interval=${QBIT_WATCH_EXIT_INTERVAL_SECONDS:-60}
 stall_seconds=${QBIT_WATCH_DHT_STALL_SECONDS:-30}
 grace_seconds=${QBIT_WATCH_GRACE_SECONDS:-120}
 cooldown_seconds=${QBIT_WATCH_RESTART_COOLDOWN_SECONDS:-180}
-divergence_seconds=${QBIT_WATCH_IP_DIVERGENCE_SECONDS:-600}
 api_timeout=${QBIT_WATCH_API_TIMEOUT_SECONDS:-5}
 restart_wait=${QBIT_WATCH_RESTART_WAIT_SECONDS:-60}
 # Set to 1 to log what would be restarted without touching qBittorrent. Used by
@@ -140,13 +142,13 @@ load_key || exit 1
 # Baseline state. Empty means "not observed yet": the first sample is the
 # baseline, never a reason to restart.
 last_vpn_status=
-last_exit_ip=
+session_exit_ip=
 dht_zero_since=
-divergence_since=
 last_restart=0
 suppressed_until=0
+next_exit_check=0
 
-log "watching qBittorrent's VPN session (interval ${interval}s, DHT stall ${stall_seconds}s)"
+log "watching qBittorrent's VPN session (interval ${interval}s, egress probe ${exit_interval}s, DHT stall ${stall_seconds}s)"
 
 while :; do
     now=$(now_seconds)
@@ -157,36 +159,36 @@ while :; do
         vpn_status=$(json_string "$QBIT_WATCH_BODY" status)
     fi
 
-    exit_ip=
-    if fetch "$gluetun_control/v1/publicip/ip"; then
-        exit_ip=$(json_string "$QBIT_WATCH_BODY" public_ip)
-    fi
-
-    # A reconnect is visible as status leaving "running" and later returning,
-    # or (if the watcher missed the down phase) as a new exit IP.
-    if [ -n "$vpn_status" ] && [ -n "$last_vpn_status" ]; then
-        if [ "$last_vpn_status" != "running" ] && [ "$vpn_status" = "running" ]; then
-            reason="VPN reconnected"
-        elif [ -n "$exit_ip" ] && [ -n "$last_exit_ip" ] &&
-            [ "$exit_ip" != "$last_exit_ip" ] && [ "$vpn_status" = "running" ]; then
-            reason="VPN exit changed to $exit_ip"
-        fi
+    # A reconnect is visible as status leaving "running" and later returning.
+    if [ -n "$vpn_status" ] && [ -n "$last_vpn_status" ] &&
+        [ "$last_vpn_status" != "running" ] && [ "$vpn_status" = "running" ]; then
+        reason="VPN reconnected"
     fi
     if [ -n "$vpn_status" ]; then
         last_vpn_status=$vpn_status
     fi
-    if [ -n "$exit_ip" ]; then
-        last_exit_ip=$exit_ip
+
+    # Probe the live public egress on its own cadence. A change from the
+    # session baseline means qBittorrent is still bound to the old exit.
+    if [ "$now" -ge "$next_exit_check" ]; then
+        next_exit_check=$((now + exit_interval))
+        if [ -z "$reason" ] && fetch "${QBIT_WATCH_EXIT_URL:-https://ipinfo.io/json}"; then
+            exit_ip=$(json_string "$QBIT_WATCH_BODY" ip)
+            if [ -n "$exit_ip" ]; then
+                if [ -z "$session_exit_ip" ]; then
+                    session_exit_ip=$exit_ip
+                elif [ "$exit_ip" != "$session_exit_ip" ]; then
+                    reason="VPN egress changed to $exit_ip"
+                fi
+            fi
+        fi
     fi
 
-    # qBittorrent's own view of the outside world, used only to catch a
-    # reconnect that happened while this watcher was not looking.
     transfer_info=
     if [ -z "$reason" ] && [ "$now" -ge "$suppressed_until" ]; then
         transfer_info=$(qbittorrent_api "$qbittorrent/api/v2/transfer/info" || true)
     fi
     if [ -n "$transfer_info" ]; then
-        qb_external=$(json_string "$transfer_info" last_external_address_v4)
         dht_nodes=$(json_number "$transfer_info" dht_nodes)
         if [ -n "$dht_nodes" ]; then
             if [ "$dht_nodes" = "0" ]; then
@@ -200,17 +202,6 @@ while :; do
                 dht_zero_since=
             fi
         fi
-        if [ -z "$reason" ] && [ -n "$exit_ip" ] && [ -n "$qb_external" ] &&
-            [ "$qb_external" != "$exit_ip" ]; then
-            if [ -z "$divergence_since" ]; then
-                divergence_since=$now
-            fi
-            if [ $((now - divergence_since)) -ge "$divergence_seconds" ]; then
-                reason="qBittorrent still sees $qb_external, VPN exit is $exit_ip"
-            fi
-        else
-            divergence_since=
-        fi
     fi
 
     if [ -n "$reason" ]; then
@@ -220,7 +211,7 @@ while :; do
             last_restart=$(now_seconds)
             suppressed_until=$((last_restart + grace_seconds))
             dht_zero_since=
-            divergence_since=
+            session_exit_ip=
         else
             # The shutdown request failed, usually because qBittorrent is
             # already down. Back off like a real restart so the log does not

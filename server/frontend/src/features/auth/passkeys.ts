@@ -17,7 +17,7 @@ import {
 import type { PasskeyEnrollInput } from "@/api/types";
 
 export function usePasskeyAvailability() {
-  const { data } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["passkey-availability"],
     queryFn: fetchPasskeyAvailability,
     staleTime: 60_000,
@@ -27,6 +27,8 @@ export function usePasskeyAvailability() {
   return {
     available: window.isSecureContext && configured === window.location.origin,
     configured,
+    isLoading,
+    isError,
   };
 }
 

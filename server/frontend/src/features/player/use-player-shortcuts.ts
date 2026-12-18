@@ -20,8 +20,8 @@ export interface ShortcutKeyEvent {
 interface ShortcutTarget {
   tagName?: string;
   isContentEditable?: boolean;
-  /** `<input type>`; text-like inputs swallow the player shortcuts. */
-  type?: string;
+  role?: string;
+  getAttribute?: (name: string) => string | null;
 }
 
 function asTarget(target: unknown): ShortcutTarget | undefined {
@@ -30,22 +30,14 @@ function asTarget(target: unknown): ShortcutTarget | undefined {
     : undefined;
 }
 
-const TEXT_INPUT_TYPES = new Set([
-  "text",
-  "search",
-  "email",
-  "password",
-  "number",
-  "tel",
-  "url",
-  "date",
-  "datetime-local",
-  "month",
-  "time",
-  "week",
-]);
+const INTERACTIVE_ROLES: Record<string, true> = {
+  slider: true,
+  button: true,
+  menuitem: true,
+  option: true,
+};
 
-function isTextEntryTarget(target: ShortcutTarget | undefined): boolean {
+function isInteractiveTarget(target: ShortcutTarget | undefined): boolean {
   if (!target) {
     return false;
   }
@@ -53,21 +45,17 @@ function isTextEntryTarget(target: ShortcutTarget | undefined): boolean {
     return true;
   }
   const tag = target.tagName?.toUpperCase();
-  if (tag === "TEXTAREA" || tag === "SELECT") {
+  if (tag === "TEXTAREA" || tag === "SELECT" || tag === "INPUT" || tag === "BUTTON" || tag === "A") {
     return true;
   }
-  if (tag === "INPUT") {
-    const type = (target.type ?? "text").toLowerCase();
-    // Checkboxes, radios and buttons keep their native space/arrow behaviour.
-    return TEXT_INPUT_TYPES.has(type);
-  }
-  return false;
+  const role = (target.getAttribute?.("role") ?? target.role ?? "").trim().toLowerCase();
+  return INTERACTIVE_ROLES[role] === true;
 }
 
 /**
  * Map a keydown to a player action. Returns `undefined` for anything the page
- * must not handle: modifier chords, text fields, the `<video>` element itself
- * (native shortcuts own it) and open menus/dialogs.
+ * must not handle: modifier chords, controls and text fields, ARIA interactive
+ * roles, and open menus/dialogs.
  */
 export function resolvePlayerShortcut(
   event: ShortcutKeyEvent,
@@ -77,7 +65,7 @@ export function resolvePlayerShortcut(
     return undefined;
   }
   const target = asTarget(event.target);
-  if (isTextEntryTarget(target) || target?.tagName?.toUpperCase() === "VIDEO") {
+  if (isInteractiveTarget(target)) {
     return undefined;
   }
 

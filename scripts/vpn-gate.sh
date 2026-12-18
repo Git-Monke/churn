@@ -773,39 +773,38 @@ report_coverage() {
   note "this is an application fault, not a VPN leak; the security checks above still hold"
 }
 
-# The exit must be the tunnel's, not merely "some network": the address the
-# internet sees from inside the namespace has to equal the one Gluetun says it
-# connected with. That is provider-neutral, so it holds for all six providers,
-# and it is stronger than "the exit belongs to provider X" because it also
-# catches an egress that avoided the tunnel.
+# The exit check proves egress through the tunnel without trusting Gluetun's
+# cached /v1/publicip/ip (providers can rotate the exit address without
+# reconnecting, leaving that cache stale). vpn-status reports tunnelExit true
+# only when Gluetun says the tunnel is running and the observed egress is a
+# public IPv4 address; the kill-switch check separately proves eth0 is blocked.
 assert_tunnel_exit() {
-  local observed gluetun
+  local observed
   observed=$(jq -r '.exit.ip // empty' "$tmp/status.json" 2>/dev/null || true)
-  gluetun=$(jq -r '.exit.gluetunIp // empty' "$tmp/status.json" 2>/dev/null || true)
 
-  jq -e '.checks.tunnelExit == true and .exit.matchesGluetun == true' \
+  jq -e '.checks.tunnelExit == true' \
     "$tmp/status.json" >/dev/null 2>&1 ||
     { jq '{provider, protocol, exit, checks}' "$tmp/status.json" >&2 || true
       fail "the public exit is not the tunnel exit" \
-        "vpn-status reported observed=${observed:-none} gluetun=${gluetun:-none}"; }
+        "vpn-status reported observed=${observed:-none}"; }
 
-  [ -n "$observed" ] && [ -n "$gluetun" ] ||
-    fail "vpn-status reported no exit addresses" "the exit check did not complete"
+  [ -n "$observed" ] ||
+    fail "vpn-status reported no exit address" "the exit check did not complete"
 
-  case "$observed$gluetun" in
+  case "$observed" in
     10.* | 127.* | 192.168.* | 169.254.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].* | \
       100.6[4-9].* | 100.[7-9][0-9].* | 100.1[01][0-9].* | 100.12[0-7].*)
       fail "the reported exit address is private or CGNAT" \
-        "egress is not leaving through the tunnel: observed=$observed gluetun=$gluetun"
+        "egress is not leaving through the tunnel: observed=$observed"
       ;;
   esac
 
-  say "  exit: $observed ($(jq -r '.exit.country // "?"' "$tmp/status.json")) is the tunnel Gluetun reports"
+  say "  exit: $observed ($(jq -r '.exit.country // "?"' "$tmp/status.json")) is the tunnel exit"
 }
 
 # Containers in the shared namespace must be in it, and a probe there must
-# independently observe the same exit address Gluetun reports. The probe is a
-# separate container, so it cannot be fooled by what vpn-status recorded.
+# independently observe the same exit address vpn-status recorded. The probe is
+# a separate container, so it cannot be fooled by what vpn-status cached.
 assert_namespace_membership() {
   local gluetun mode
   gluetun=$(docker inspect -f '{{.Id}}' "$(container_name gluetun)" 2>/dev/null || true)
@@ -826,16 +825,16 @@ assert_namespace_membership() {
       "the tunnel is not usable from the apps' namespace"
   fi
 
-  local probed gluetun_ip
+  local probed recorded
   probed=$(jq -r '.ip // empty' "$tmp/probe.json" 2>/dev/null || true)
-  gluetun_ip=$(jq -r '.exit.gluetunIp // empty' "$tmp/status.json" 2>/dev/null || true)
-  [ -n "$gluetun_ip" ] ||
+  recorded=$(jq -r '.exit.ip // empty' "$tmp/status.json" 2>/dev/null || true)
+  [ -n "$recorded" ] ||
     fail "vpn-status recorded no tunnel address" "cannot compare the namespace probe against it"
-  [ "$probed" = "$gluetun_ip" ] ||
+  [ "$probed" = "$recorded" ] ||
     { jq '{ip, country, org}' "$tmp/probe.json" >&2 || true
       fail "the namespace probe egressed elsewhere" \
-        "probe saw ${probed:-none} but Gluetun reports $gluetun_ip"; }
-  say "  namespace probe: independent container sees $probed, the tunnel address"
+        "probe saw ${probed:-none} but vpn-status observed $recorded"; }
+  say "  namespace probe: independent container sees $probed, the recorded exit"
 }
 
 stage_live() {

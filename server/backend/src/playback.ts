@@ -7,11 +7,13 @@ import type {
   PlaybackQualityOption,
   PlaybackReport,
   PlaybackSubtitle,
+  PlaybackTrickplay,
 } from "./schemas/playback.js";
 import type {
   JellyfinItem,
   JellyfinMediaSource,
   JellyfinMediaStream,
+  JellyfinTrickplayInfo,
   PlaybackInfoResponse,
   PlaybackProgressInfo,
   PlaybackStartInfo,
@@ -759,6 +761,59 @@ function mapSubtitles(
   return tracks;
 }
 
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
+function selectTrickplay(
+  item: JellyfinItem,
+  mediaSourceId: string | undefined,
+): PlaybackTrickplay | undefined {
+  if (!mediaSourceId) {
+    return undefined;
+  }
+  const entries = item.Trickplay?.[mediaSourceId];
+  if (!entries) {
+    return undefined;
+  }
+  const widths: Array<{ width: number; info: JellyfinTrickplayInfo }> = [];
+  for (const [key, info] of Object.entries(entries)) {
+    if (!/^[0-9]+$/.test(key)) {
+      continue;
+    }
+    const width = Number(key);
+    if (isPositiveInteger(width)) {
+      widths.push({ width, info });
+    }
+  }
+  widths.sort((a, b) => a.width - b.width);
+  const selected =
+    widths.find((candidate) => candidate.width >= 320) ??
+    widths[widths.length - 1];
+  if (!selected) {
+    return undefined;
+  }
+  const { width, info } = selected;
+  if (
+    !isPositiveInteger(info.Width) ||
+    !isPositiveInteger(info.Height) ||
+    !isPositiveInteger(info.TileWidth) ||
+    !isPositiveInteger(info.TileHeight) ||
+    !isPositiveInteger(info.ThumbnailCount) ||
+    !isPositiveInteger(info.Interval)
+  ) {
+    return undefined;
+  }
+  return {
+    width,
+    height: info.Height,
+    tileWidth: info.TileWidth,
+    tileHeight: info.TileHeight,
+    intervalMs: info.Interval,
+    thumbnailCount: info.ThumbnailCount,
+  };
+}
+
 export function mapPlaybackItem(
   item: JellyfinItem,
   source: JellyfinMediaSource | undefined,
@@ -790,6 +845,7 @@ export function mapPlaybackItem(
     qualities: availablePlaybackQualities(source),
     audioTracks: mapAudioTracks(source),
     subtitles: mapSubtitles(itemId, source),
+    trickplay: selectTrickplay(item, source?.Id),
   };
   assignIfDefined(playback, "audioTrack", tracks.audio);
   assignIfDefined(playback, "burnedSubtitle", tracks.subtitle);

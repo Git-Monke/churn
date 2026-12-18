@@ -485,14 +485,15 @@ After the server stack starts, churn completes Jellyfin's first-run setup,
 creates an API key named `churn`, and writes it to `server/.env` as
 `JELLYFIN_API_KEY`. It makes sure `Movies` and `Shows` libraries cover
 `/data/media/movies` and `/data/media/tv`, with real-time monitoring on,
-internet metadata on and `.nfo` writing off; a library that already points at
-either folder is reused as it is. It also removes any `/data` library path so
-Jellyfin does not index qBittorrent's in-progress downloads, and adds the
-private LAN ranges and Tailscale's `100.64.0.0/10` range to Jellyfin's LAN
-networks, so LAN and tailnet clients (including Churn's playback proxy) reach
-Jellyfin while remote access stays disabled. The installer asks for a Jellyfin admin
-username and password when needed; the password is not saved. Reruns reuse a
-valid key. Sonarr and Radarr keys are read automatically from
+trickplay extraction on, internet metadata on and `.nfo` writing off; a library
+that already points at either folder is reused as it is. It also removes any
+`/data` library path so Jellyfin does not index qBittorrent's in-progress
+downloads, and adds the private LAN ranges and Tailscale's `100.64.0.0/10`
+range to Jellyfin's LAN networks, so LAN and tailnet clients (including
+Churn's playback proxy) reach Jellyfin while remote access stays disabled. The
+installer asks for a Jellyfin admin username and password when needed; the
+password is not saved. Reruns reuse a valid key. Sonarr and Radarr keys are
+read automatically from
 `server/config/*/config.xml`.
 
 Production build:
@@ -729,11 +730,12 @@ The torrent stack is designed to fail closed, not merely to prefer the VPN:
   allow the `dns:` option together with `network_mode: service:gluetun`, so the
   mount is what prevents a host or Docker nameserver fallback.
 - Before qBittorrent, Prowlarr or FlareSolverr starts, `vpn-check` verifies that
-  the public exit is the tunnel exit — the address the internet sees from
-  inside the namespace equals the one Gluetun reports on its control API — that
-  `eth0` cannot reach the internet directly, and that DNS is using Gluetun's
-  resolver. The check is provider-neutral, so it holds for all six providers.
-  A failure stops the dependent containers from starting.
+  Gluetun reports its tunnel running, the address the internet sees from inside
+  the namespace is a public IPv4 address, `eth0` cannot reach the internet
+  directly, and DNS is using Gluetun's resolver. It does not compare against
+  Gluetun's cached `/v1/publicip/ip`, because providers can rotate exits without
+  reconnecting. The check is provider-neutral, so it holds for all six
+  providers. A failure stops the dependent containers from starting.
 - `vpn-status` stays running beside the apps and exposes the same live checks as
   JSON on `127.0.0.1:8098`. It shares Gluetun's namespace, so the dashboard's
   Services → VPN tab tests the same path qBittorrent uses. The port is bound to

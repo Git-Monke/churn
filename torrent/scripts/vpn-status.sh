@@ -66,9 +66,9 @@ while :; do
     sleep "$delay"
 done
 
-vpn_fetch_gluetun_exit || true
+vpn_fetch_vpn_status || true
 tunnel_exit=0
-if vpn_exit_matches_gluetun; then
+if vpn_tunnel_running && vpn_is_public_ipv4 "${VPN_OBSERVED_IP:-}"; then
     tunnel_exit=1
 fi
 
@@ -151,8 +151,6 @@ cat <<EOF
   },
   "exit": {
     "ip": "$(vpn_json_token "${VPN_OBSERVED_IP:-}")",
-    "gluetunIp": "$(vpn_json_token "${VPN_GLUETUN_EXIT_IP:-}")",
-    "matchesGluetun": $(json_bool "$tunnel_exit"),
     "country": "$(vpn_json_text "$(vpn_json_value "$observed_json" country)")",
     "organization": "$(vpn_json_text "$(vpn_json_value "$observed_json" org)")"
   },

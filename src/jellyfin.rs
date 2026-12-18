@@ -147,7 +147,10 @@ impl Jellyfin {
         let started = Instant::now();
         loop {
             let last_error = match self.public_info() {
-                Ok(info) => return Ok(info),
+                Ok(info) => match self.health() {
+                    Ok(()) => return Ok(info),
+                    Err(err) => err.to_string(),
+                },
                 Err(err) => err.to_string(),
             };
             if started.elapsed() >= wait {
@@ -158,6 +161,19 @@ impl Jellyfin {
             }
             std::thread::sleep(Duration::from_secs(1));
         }
+    }
+
+    /// The public endpoint answers before Jellyfin finishes starting the
+    /// server; `/health` stays 503 until the encoding and network APIs work.
+    fn health(&self) -> io::Result<()> {
+        let response = self.send(ureq::get(&format!("{}/health", self.base_url)))?;
+        if response.status != 200 {
+            return Err(io::Error::other(format!(
+                "Jellyfin health check returned HTTP {}",
+                response.status
+            )));
+        }
+        Ok(())
     }
 
     pub fn public_info(&self) -> io::Result<PublicInfo> {
@@ -420,10 +436,6 @@ impl Jellyfin {
             }
         }
 
-        if !changes.is_empty() {
-            self.refresh_library(api_key)?;
-        }
-
         // Re-read so libraries just created above are included.
         let folders = self.list_virtual_folders(api_key)?;
         for (_, _, path) in MEDIA_LIBRARIES {
@@ -433,6 +445,12 @@ impl Jellyfin {
             if let Some(change) = self.ensure_library_options(api_key, folder)? {
                 changes.push(change);
             }
+        }
+
+        // Refresh after the options are in place so a fresh scan extracts
+        // trickplay images and uses the configured library settings.
+        if !changes.is_empty() {
+            self.refresh_library(api_key)?;
         }
 
         Ok(changes)
@@ -497,15 +515,86 @@ impl Jellyfin {
         Ok(true)
     }
 
+    /// Point Jellyfin's encoding configuration at the detected GPU, leaving
+    /// every field churn does not manage unchanged.
+    ///
+    /// Returns whether the configuration changed and needs a Jellyfin restart
+    /// to take effect.
+    pub fn ensure_hardware_acceleration(
+        &self,
+        api_key: &str,
+        acceleration: &crate::gpu::Acceleration,
+    ) -> io::Result<bool> {
+        use crate::gpu::Acceleration;
+
+        let response = self.send(
+            ureq::get(&format!("{}/System/Configuration/Encoding", self.base_url))
+                .set("X-Emby-Token", api_key),
+        )?;
+        if response.status != 200 {
+            return Err(http_error(
+                "read Jellyfin encoding configuration",
+                &response,
+            ));
+        }
+
+        let mut config: serde_json::Value = decode(&response, "Jellyfin encoding configuration")?;
+        if !config.is_object() {
+            return Err(io::Error::other(
+                "Jellyfin returned a non-object encoding configuration",
+            ));
+        }
+
+        let acceleration_type = match acceleration {
+            Acceleration::None => "none",
+            Acceleration::Nvidia => "nvenc",
+            Acceleration::Amd { .. } => "vaapi",
+        };
+        let mut changed = set_option(
+            &mut config,
+            "HardwareAccelerationType",
+            json!(acceleration_type),
+        );
+
+        if !matches!(acceleration, Acceleration::None) {
+            changed |= set_option(&mut config, "EnableHardwareEncoding", json!(true));
+            changed |= set_option(&mut config, "EnableDecodingColorDepth10Hevc", json!(true));
+            changed |= set_option(
+                &mut config,
+                "HardwareDecodingCodecs",
+                json!(["h264", "hevc"]),
+            );
+        }
+        if let Acceleration::Amd { render_node, .. } = acceleration {
+            changed |= set_option(&mut config, "VaapiDevice", json!(render_node));
+        }
+
+        if !changed {
+            return Ok(false);
+        }
+
+        expect_no_content(
+            self.send_json(
+                ureq::post(&format!("{}/System/Configuration/Encoding", self.base_url))
+                    .set("X-Emby-Token", api_key),
+                config,
+            )?,
+            "configure Jellyfin hardware acceleration",
+        )?;
+        Ok(true)
+    }
+
     /// Configure one managed library, leaving every option churn does not set
     /// exactly as it was.
     ///
     /// Real-time monitoring lets the library catch up on its own; churn still
     /// asks for a scan after an import, but a scan that starts too early finds
-    /// nothing. Internet providers are what give a typed library its film and
-    /// series identities, and the NFO saver is what writes `.nfo` files into the
-    /// media tree, so it is switched off at both levels Jellyfin stores saver
-    /// lists.
+    /// nothing. Trickplay extraction gives the web player's seek bar preview
+    /// thumbnails, and extracting during scans means new media gets them
+    /// without editing the library by hand. Internet providers are what give a
+    /// typed library its film and series identities, and the NFO saver is what
+    /// writes `.nfo` files into the media tree, so it is switched off at both
+    /// levels Jellyfin stores saver lists.
     fn ensure_library_options(
         &self,
         api_key: &str,
@@ -518,6 +607,12 @@ impl Jellyfin {
 
         let mut updated = options.clone();
         let mut changed = set_option(&mut updated, "EnableRealtimeMonitor", json!(true));
+        changed |= set_option(&mut updated, "EnableTrickplayImageExtraction", json!(true));
+        changed |= set_option(
+            &mut updated,
+            "ExtractTrickplayImagesDuringLibraryScan",
+            json!(true),
+        );
         changed |= set_option(&mut updated, "SaveLocalMetadata", json!(false));
         changed |= set_option(&mut updated, "EnableInternetProviders", json!(true));
         changed |= drop_nfo_savers(&mut updated);
@@ -537,7 +632,7 @@ impl Jellyfin {
             "configure Jellyfin library options",
         )?;
         Ok(Some(format!(
-            "configured Jellyfin library {} (real-time monitoring on, NFO writing off)",
+            "configured Jellyfin library {} (real-time monitoring on, trickplay extraction on, NFO writing off)",
             folder.name.as_deref().unwrap_or("(unnamed)")
         )))
     }

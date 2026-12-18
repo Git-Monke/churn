@@ -22,6 +22,7 @@ use cliclack::{
 use churn::assets;
 use churn::envfile;
 use churn::funnel;
+use churn::gpu;
 use churn::jellyfin::{self, Credentials, Jellyfin};
 use churn::live::LiveLog;
 use churn::migrate;
@@ -1277,16 +1278,7 @@ fn setup_jellyfin(
     // was owner-only heals here instead of needing a manual chmod.
     Stack::Server.share_env()?;
     let env = envfile::read(&env_path);
-    let jellyfin_port = env
-        .get("JELLYFIN_PORT")
-        .and_then(|value| ports::validate_port(value).ok())
-        .unwrap_or_else(|| Port::Jellyfin.default_port());
-    let base_url = std::env::var("JELLYFIN_URL")
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .or_else(|| env.get("JELLYFIN_URL").cloned())
-        .unwrap_or_else(|| format!("http://127.0.0.1:{jellyfin_port}"));
-    let client = Jellyfin::new(base_url, Duration::from_secs(5));
+    let (client, existing_key) = jellyfin_client_for_server();
 
     let progress = spinner();
     progress.start("waiting for Jellyfin");
@@ -1306,10 +1298,6 @@ fn setup_jellyfin(
         }
     };
 
-    let existing_key = std::env::var(jellyfin::API_KEY_ENV)
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .or_else(|| env.get(jellyfin::API_KEY_ENV).cloned());
     let existing_key = match existing_key {
         Some(key) => match client.validate_api_key(&key) {
             Ok(true) => {
@@ -1402,6 +1390,117 @@ fn setup_jellyfin(
     }
 
     restart_dashboard("the Jellyfin API key")
+}
+
+/// Build the Jellyfin client from `server/.env` and the environment, and return
+/// the stored API key when one exists.
+fn jellyfin_client_for_server() -> (Jellyfin, Option<String>) {
+    let env = envfile::read(&Stack::Server.env_path());
+    let jellyfin_port = env
+        .get("JELLYFIN_PORT")
+        .and_then(|value| ports::validate_port(value).ok())
+        .unwrap_or_else(|| Port::Jellyfin.default_port());
+    let base_url = std::env::var("JELLYFIN_URL")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| env.get("JELLYFIN_URL").cloned())
+        .unwrap_or_else(|| format!("http://127.0.0.1:{jellyfin_port}"));
+    let client = Jellyfin::new(base_url, Duration::from_secs(5));
+    let api_key = std::env::var(jellyfin::API_KEY_ENV)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| env.get(jellyfin::API_KEY_ENV).cloned());
+    (client, api_key)
+}
+
+fn configure_jellyfin_gpu(acceleration: &gpu::Acceleration) -> io::Result<()> {
+    let (client, api_key) = jellyfin_client_for_server();
+    let api_key = api_key.ok_or_else(|| io::Error::other("no Jellyfin API key in server/.env"))?;
+
+    let progress = spinner();
+    progress.start("waiting for Jellyfin");
+    match client.wait_until_ready(Duration::from_secs(120)) {
+        Ok(_) => progress.stop("Jellyfin is ready"),
+        Err(err) => {
+            progress.stop("Jellyfin did not become ready");
+            return Err(err);
+        }
+    }
+
+    let progress = spinner();
+    progress.start("checking Jellyfin GPU settings");
+    match client.ensure_hardware_acceleration(&api_key, acceleration) {
+        Ok(true) => {
+            progress.stop("Jellyfin GPU settings applied");
+            let progress = spinner();
+            progress.start("restarting Jellyfin to apply GPU settings");
+            match client.restart_and_wait(&api_key, Duration::from_secs(120)) {
+                Ok(()) => progress.stop("Jellyfin restarted"),
+                Err(err) => {
+                    progress.stop("could not restart Jellyfin");
+                    return Err(err);
+                }
+            }
+        }
+        Ok(false) => progress.stop("Jellyfin GPU settings are already configured"),
+        Err(err) => {
+            progress.stop("could not apply Jellyfin GPU settings");
+            return Err(err);
+        }
+    }
+    Ok(())
+}
+
+/// Prepare GPU transcoding for the server stack, falling back to the CPU with a
+/// warning whenever host setup fails.
+fn prepare_gpu(dry_run: bool) -> io::Result<gpu::Acceleration> {
+    let detection = gpu::detect();
+    for warning in &detection.warnings {
+        log::warning(warning)?;
+    }
+
+    match detection.acceleration {
+        gpu::Acceleration::Nvidia => {
+            if dry_run {
+                if !system::which("nvidia-ctk") {
+                    log::info("would install the NVIDIA Container Toolkit")?;
+                }
+                let runtimes = Command::new("docker")
+                    .args(["info", "--format", "{{json .Runtimes}}"])
+                    .output()
+                    .ok()
+                    .filter(|output| output.status.success())
+                    .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+                    .unwrap_or_default();
+                if !gpu::daemon_has_nvidia_runtime(&runtimes) {
+                    log::info("would register the NVIDIA runtime with Docker")?;
+                }
+                return Ok(gpu::Acceleration::Nvidia);
+            }
+            match gpu::provision_nvidia_toolkit(&system::Distro::from_host()) {
+                Ok(()) => {
+                    log::success("GPU transcoding enabled: NVIDIA NVENC")?;
+                    Ok(gpu::Acceleration::Nvidia)
+                }
+                Err(err) => {
+                    log::warning(format!(
+                        "could not enable the NVIDIA container runtime: {err}; falling back to CPU transcoding"
+                    ))?;
+                    Ok(gpu::Acceleration::None)
+                }
+            }
+        }
+        gpu::Acceleration::Amd { render_node, gids } => {
+            log::success(format!(
+                "GPU transcoding enabled: AMD VA-API ({render_node})"
+            ))?;
+            Ok(gpu::Acceleration::Amd { render_node, gids })
+        }
+        gpu::Acceleration::None => {
+            log::info("no usable NVIDIA/AMD GPU detected; Jellyfin will transcode with the CPU")?;
+            Ok(gpu::Acceleration::None)
+        }
+    }
 }
 
 /// The dashboard reads `.env` at boot, but churn writes some keys only after the
@@ -1516,7 +1615,12 @@ fn scripted_jellyfin_credentials(
     Ok(Credentials { username, password })
 }
 
-fn write_stacks(chosen: &[Stack], answers: &Answers, dry_run: bool) -> io::Result<()> {
+fn write_stacks(
+    chosen: &[Stack],
+    answers: &Answers,
+    acceleration: &gpu::Acceleration,
+    dry_run: bool,
+) -> io::Result<()> {
     let root = envfile::root();
     let progress = spinner();
     for (index, stack) in chosen.iter().enumerate() {
@@ -1540,6 +1644,12 @@ fn write_stacks(chosen: &[Stack], answers: &Answers, dry_run: bool) -> io::Resul
         // root-owned /config and it dies on `mkdir /config/log`.
         let owner = stack_owner_for(answers);
         let result = assets::materialize(&root, *stack)
+            .and_then(|()| {
+                if *stack == Stack::Server {
+                    gpu::write_override(&Stack::Server.dir(), acceleration)?;
+                }
+                Ok(())
+            })
             .and_then(|()| stack.apply(answers))
             .and_then(|path| {
                 stack::prepare_config_dirs(&root, *stack, owner)?;
@@ -1630,11 +1740,12 @@ fn installed_stacks_in(root: &Path, chosen: &[Stack]) -> Vec<Stack> {
 /// recreates changed ones and removes containers whose service is gone. The
 /// pinned app images are not touched, so this never upgrades Jellyfin, Sonarr,
 /// Radarr, qBittorrent or Prowlarr.
-fn reconcile_stacks(chosen: &[Stack], dry_run: bool) -> io::Result<()> {
+fn reconcile_stacks(chosen: &[Stack], dry_run: bool) -> io::Result<Option<gpu::Acceleration>> {
     let installed = installed_stacks(chosen);
     if installed.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
+    let mut acceleration = None;
 
     for (index, stack) in installed.iter().enumerate() {
         let header = format!(
@@ -1643,6 +1754,14 @@ fn reconcile_stacks(chosen: &[Stack], dry_run: bool) -> io::Result<()> {
             installed.len(),
             stack.key()
         );
+
+        if *stack == Stack::Server {
+            let accel = prepare_gpu(dry_run)?;
+            if !dry_run {
+                gpu::write_override(&stack.dir(), &accel)?;
+            }
+            acceleration = Some(accel);
+        }
 
         if dry_run {
             // `churn update --dry-run` needs no root, so a Docker it cannot
@@ -1704,7 +1823,7 @@ fn reconcile_stacks(chosen: &[Stack], dry_run: bool) -> io::Result<()> {
             }
         }
     }
-    Ok(())
+    Ok(acceleration)
 }
 
 /// Stop/remove containers and delete generated state, while keeping the media
@@ -2514,7 +2633,7 @@ fn update_host(args: &Args) -> io::Result<()> {
             ))?;
         }
         if reconcile_needed {
-            reconcile_stacks(&reconcile_targets, true)?;
+            let _ = reconcile_stacks(&reconcile_targets, true)?;
         }
         finish_update(child, "dry run complete — nothing downloaded or started")?;
         return Ok(());
@@ -2598,12 +2717,26 @@ fn update_host(args: &Args) -> io::Result<()> {
         }));
     }
 
-    if reconcile_needed && let Err(err) = reconcile_stacks(&reconcile_targets, false) {
-        let backup = if child { backup_hint() } else { None };
-        return Err(io::Error::other(match backup {
-            Some(path) => format!("{err}\nprevious churn binary kept at {}", path.display()),
-            None => err.to_string(),
-        }));
+    let acceleration = if reconcile_needed {
+        match reconcile_stacks(&reconcile_targets, false) {
+            Ok(accel) => accel,
+            Err(err) => {
+                let backup = if child { backup_hint() } else { None };
+                return Err(io::Error::other(match backup {
+                    Some(path) => {
+                        format!("{err}\nprevious churn binary kept at {}", path.display())
+                    }
+                    None => err.to_string(),
+                }));
+            }
+        }
+    } else {
+        None
+    };
+    if let Some(accel) = acceleration
+        && let Err(err) = configure_jellyfin_gpu(&accel)
+    {
+        log::warning(format!("could not apply Jellyfin GPU settings: {err}"))?;
     }
 
     cleanup_update_backup();
@@ -3089,7 +3222,12 @@ fn run(args: Args) -> io::Result<bool> {
         return Ok(true);
     }
 
-    write_stacks(&chosen, &answers, args.dry_run)?;
+    let acceleration = if chosen.contains(&Stack::Server) {
+        prepare_gpu(args.dry_run)?
+    } else {
+        gpu::Acceleration::None
+    };
+    write_stacks(&chosen, &answers, &acceleration, args.dry_run)?;
     // The passkey origin must be in `server/.env` before the dashboard's first
     // start, so a fresh install does not need a second recreate.
     if let Some(node) = &funnel_node
@@ -3117,6 +3255,11 @@ fn run(args: Args) -> io::Result<bool> {
     }
     if chosen.contains(&Stack::Server) {
         setup_jellyfin(args.dry_run, non_interactive, &supplied)?;
+        if !args.dry_run
+            && let Err(err) = configure_jellyfin_gpu(&acceleration)
+        {
+            log::warning(format!("could not apply Jellyfin GPU settings: {err}"))?;
+        }
     }
 
     let mut steps = String::new();

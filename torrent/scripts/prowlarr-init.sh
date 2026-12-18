@@ -17,9 +17,6 @@
 #   * registers qBittorrent in Sonarr and Radarr using the `tv`/`movies`
 #     categories.
 #
-# Each default indexer is seeded once and then recorded, so one that was turned
-# off or removed in churn or Prowlarr stays that way on later runs.
-#
 # Every step is idempotent. Existing download clients are updated as well as
 # created, so a rotated qBittorrent API key is picked up on rerun.
 #
@@ -33,8 +30,6 @@ qbittorrent=${QBITTORRENT_URL:-http://localhost:8080}
 flaresolverr=${FLARESOLVERR_URL:-http://localhost:8191}
 flaresolverr_tag=flaresolverr
 prowlarr_config=${PROWLARR_CONFIG_ROOT:-/prowlarr-config}/config.xml
-# Kept beside Prowlarr's own config, so wiping that config also resets seeding.
-seeded_indexers=${PROWLARR_CONFIG_ROOT:-/prowlarr-config}/.churn-seeded-indexers
 qbittorrent_config=${QBITTORRENT_CONFIG_ROOT:-/qbittorrent-config}/qBittorrent/qBittorrent.conf
 sonarr_config=${SONARR_CONFIG_ROOT:-/sonarr-config}/config.xml
 radarr_config=${RADARR_CONFIG_ROOT:-/radarr-config}/config.xml
@@ -443,32 +438,6 @@ EOF
     fi
 }
 
-# An indexer seeded by an earlier run belongs to the user now: never add it back
-# and never change whether it is enabled. Only keep its FlareSolverr tag.
-retag_seeded_indexer() {
-    name=$1
-
-    # Fetch before parsing: a failed request must not look like a removal.
-    all=$(curl -fsS -H "X-Api-Key: $api_key" "$prowlarr/api/v1/indexer") || return 1
-    existing=$(printf '%s\n' "$all" | json_object_for_name "$name")
-    if [ -z "$existing" ]; then
-        echo "$name was removed from Prowlarr; leaving it out"
-        return 0
-    fi
-    id=$(printf '%s\n' "$existing" | json_id_from_object)
-    if [ -n "$id" ] && [ -n "$flaresolverr_tag_id" ]; then
-        if ! curl -fsS -X PUT \
-            -H "X-Api-Key: $api_key" \
-            -H "Content-Type: application/json" \
-            --data-binary "{\"ids\": [$id], \"tags\": [$flaresolverr_tag_id], \"applyTags\": \"add\"}" \
-            "$prowlarr/api/v1/indexer/bulk" >/dev/null; then
-            echo "warning: could not tag $name for FlareSolverr" >&2
-            return 1
-        fi
-    fi
-    echo "$name was set up before; keeping its current state"
-}
-
 # Cloudflare returns HTTP 451 (Unavailable For Legal Reasons) for some sites
 # from countries with court-ordered blocks (for example EZTV, 1337x, YTS and
 # The Pirate Bay from a Dutch exit). FlareSolverr cannot solve a 451, so those
@@ -496,12 +465,7 @@ for indexer in $indexers; do
             continue
             ;;
     esac
-    if [ -f "$seeded_indexers" ] && grep -Fqx -- "$indexer" "$seeded_indexers"; then
-        retag_seeded_indexer "$name" || true
-    elif ensure_indexer "$name" "$indexer" "$base_url"; then
-        printf '%s\n' "$indexer" >>"$seeded_indexers" \
-            || echo "warning: could not record $name in $seeded_indexers" >&2
-    fi
+    ensure_indexer "$name" "$indexer" "$base_url" || true
 done
 IFS=$old_ifs
 

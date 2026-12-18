@@ -58,6 +58,18 @@ impl Distro {
             Distro::Unsupported(_) => None,
         }
     }
+
+    /// Commands that install the NVIDIA Container Toolkit, or `None` when churn
+    /// cannot install it on this distribution.
+    pub fn nvidia_container_toolkit_steps(&self) -> Option<&'static [InstallStep]> {
+        match self {
+            Distro::Ubuntu => Some(UBUNTU_NVIDIA_STEPS),
+            Distro::Debian => Some(DEBIAN_NVIDIA_STEPS),
+            Distro::Fedora => Some(FEDORA_NVIDIA_STEPS),
+            Distro::Arch => Some(ARCH_NVIDIA_STEPS),
+            Distro::Unsupported(_) => None,
+        }
+    }
 }
 
 /// Parse `/etc/os-release` and map it onto a supported distro family.
@@ -141,7 +153,7 @@ pub fn which(program: &str) -> bool {
         .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
 }
 
-fn command_succeeds(program: &str, args: &[&str]) -> bool {
+pub(crate) fn command_succeeds(program: &str, args: &[&str]) -> bool {
     Command::new(program)
         .args(args)
         .stdout(Stdio::null())
@@ -797,6 +809,68 @@ const ARCH_STEPS: &[InstallStep] = &[
         command: "systemctl enable --now docker",
     },
 ];
+
+const UBUNTU_NVIDIA_STEPS: &[InstallStep] = &[
+    InstallStep {
+        description: "updating package lists",
+        command: "apt-get update",
+    },
+    InstallStep {
+        description: "installing NVIDIA toolkit prerequisites",
+        command: "apt-get install -y --no-install-recommends ca-certificates curl gnupg2",
+    },
+    InstallStep {
+        description: "adding the NVIDIA Container Toolkit repository",
+        command: "curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg && curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#' > /etc/apt/sources.list.d/nvidia-container-toolkit.list",
+    },
+    InstallStep {
+        description: "updating package lists",
+        command: "apt-get update",
+    },
+    InstallStep {
+        description: "installing the NVIDIA Container Toolkit",
+        command: "DEBIAN_FRONTEND=noninteractive apt-get install -y nvidia-container-toolkit",
+    },
+];
+
+const DEBIAN_NVIDIA_STEPS: &[InstallStep] = &[
+    InstallStep {
+        description: "updating package lists",
+        command: "apt-get update",
+    },
+    InstallStep {
+        description: "installing NVIDIA toolkit prerequisites",
+        command: "apt-get install -y --no-install-recommends ca-certificates curl gnupg2",
+    },
+    InstallStep {
+        description: "adding the NVIDIA Container Toolkit repository",
+        command: "curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg && curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#' > /etc/apt/sources.list.d/nvidia-container-toolkit.list",
+    },
+    InstallStep {
+        description: "updating package lists",
+        command: "apt-get update",
+    },
+    InstallStep {
+        description: "installing the NVIDIA Container Toolkit",
+        command: "DEBIAN_FRONTEND=noninteractive apt-get install -y nvidia-container-toolkit",
+    },
+];
+
+const FEDORA_NVIDIA_STEPS: &[InstallStep] = &[
+    InstallStep {
+        description: "adding the NVIDIA Container Toolkit repository",
+        command: "curl -s -L https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo | tee /etc/yum.repos.d/nvidia-container-toolkit.repo",
+    },
+    InstallStep {
+        description: "installing the NVIDIA Container Toolkit",
+        command: "dnf install -y nvidia-container-toolkit",
+    },
+];
+
+const ARCH_NVIDIA_STEPS: &[InstallStep] = &[InstallStep {
+    description: "installing the NVIDIA Container Toolkit",
+    command: "pacman -S --noconfirm nvidia-container-toolkit",
+}];
 
 #[cfg(test)]
 mod tests {

@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { parsePasskeyOrigin } from "./config.js";
+
 export interface PasskeyRecord {
   id: string;
   origin: string;
@@ -76,3 +78,36 @@ export function createPasskeyStore(stateDir: string) {
 }
 
 export type PasskeyStore = ReturnType<typeof createPasskeyStore>;
+
+/** The address passkeys use, overridden from the admin page and kept across restarts. */
+export function createPasskeyOriginStore(stateDir: string, fallback?: string) {
+  const file = path.join(stateDir, "passkey-origin.json");
+  let origin = fallback;
+  try {
+    const saved: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const value = saved && typeof saved === "object" && !Array.isArray(saved)
+      ? (saved as Record<string, unknown>).origin
+      : undefined;
+    const parsed = typeof value === "string" ? parsePasskeyOrigin(value) : undefined;
+    if (!parsed) throw new Error("Invalid Churn passkey origin store");
+    origin = parsed;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+
+  return {
+    get: () => origin,
+    set(next: string) {
+      const temp = `${file}.${randomUUID()}.tmp`;
+      try {
+        writeFileSync(temp, JSON.stringify({ origin: next }), { mode: 0o600, flag: "wx" });
+        renameSync(temp, file);
+      } finally {
+        rmSync(temp, { force: true });
+      }
+      origin = next;
+    },
+  };
+}
+
+export type PasskeyOriginStore = ReturnType<typeof createPasskeyOriginStore>;
