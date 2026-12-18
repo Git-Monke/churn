@@ -71,9 +71,7 @@ const TrackQuery = {
   ),
 };
 
-const ItemQuery = Type.Object({
-  quality: Type.Optional(PlaybackQuality),
-  ...TrackQuery,
+const DirectQuery = {
   direct: Type.Optional(
     Type.String({
       pattern: "^[a-z0-9-]+(,[a-z0-9-]+)*$",
@@ -81,10 +79,17 @@ const ItemQuery = Type.Object({
       description:
         "Comma-separated formats this player can decode beyond the common ones: " +
         "`mp4-hvc1-main`, `mp4-hvc1-main10`, `mp4-hev1-main`, `mp4-hev1-main10`, " +
-        "`mkv-h264`, `mkv-hevc-main`, `mkv-hevc-main10`. Matching files are streamed " +
-        "as they are instead of converted. Unknown names are ignored.",
+        "`mkv-h264`, `mkv-hevc-main`, `mkv-hevc-main10`, `hls-vp9-8`, `hls-vp9-10`, " +
+        "`hls-av1-8`, `hls-av1-10`. Matching files are streamed as they are, or have " +
+        "their video copied into HLS while audio is converted. Unknown names are ignored.",
     }),
   ),
+};
+
+const ItemQuery = Type.Object({
+  quality: Type.Optional(PlaybackQuality),
+  ...TrackQuery,
+  ...DirectQuery,
 });
 const DownloadQuery = Type.Object({ mediaSourceId: Type.Optional(PlaybackIdParam) });
 const SubtitleQuery = Type.Object({ mediaSourceId: PlaybackIdParam });
@@ -97,6 +102,7 @@ const HlsQuery = Type.Object({
   playSessionId: Type.Optional(PlaybackIdParam),
   quality: Type.Optional(PlaybackQuality),
   ...TrackQuery,
+  ...DirectQuery,
 });
 
 /** Players may report without a body; it means nothing is known yet. */
@@ -187,15 +193,15 @@ export function registerPlaybackRoutes(
         ? quality
         : "max";
       const tracks = resolveTracks(picked.source, requestedTracks(request.query));
+      const formats = new Set(
+        (request.query.direct ?? "").split(",").filter(Boolean),
+      );
       // Any explicit tier has to be transcoded; only `max` may direct-play.
       const directPlay =
         appliedQuality === "max" &&
         picked.directPlay &&
         tracksAllowDirectPlay(picked.source, tracks) &&
-        canBrowserDirectPlay(
-          picked.source,
-          new Set(request.query.direct?.split(",")),
-        );
+        canBrowserDirectPlay(picked.source, formats);
       const streamUrl = directPlay
         ? playbackStreamPath(itemId, picked.source?.Id, picked.playSessionId)
         : playbackHlsPath(
@@ -204,6 +210,7 @@ export function registerPlaybackRoutes(
             picked.playSessionId,
             appliedQuality,
             tracks,
+            appliedQuality === "max" ? request.query.direct : undefined,
           );
       const mapped = mapPlaybackItem(
         item,
@@ -345,6 +352,7 @@ export function registerPlaybackRoutes(
         playSessionId,
         hlsQuality,
         resolveTracks(source, requestedTracks(request.query)),
+        new Set((request.query.direct ?? "").split(",").filter(Boolean)),
       );
       return proxyUpstreamMedia(
         request,

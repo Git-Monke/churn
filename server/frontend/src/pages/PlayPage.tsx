@@ -756,6 +756,14 @@ export function PlayPage({
             hls?.recoverMediaError();
           }
 
+          if (
+            data.type !== HlsConstructor.ErrorTypes.NETWORK_ERROR &&
+            item.streamUrl.includes("direct=")
+          ) {
+            void fallBackFromOptionalFormats(item);
+            return;
+          }
+
           const failingTicks =
             typeof data.frag?.start === "number"
               ? Math.round(data.frag.start * TICKS_PER_SECOND)
@@ -829,7 +837,7 @@ export function PlayPage({
     // A browser that cannot decode the video track of a direct stream may play
     // its audio over a black frame without ever firing `error`.
     if (item?.playbackMethod === "direct" && video.videoWidth === 0) {
-      void fallBackFromDirectPlay(item);
+      void fallBackFromOptionalFormats(item);
       return;
     }
     const pendingSwitch = switchRef.current;
@@ -1257,22 +1265,26 @@ export function PlayPage({
   function handleVideoError() {
     const current = itemRef.current;
     if (current?.playbackMethod === "hls") {
+      if (current.streamUrl.includes("direct=")) {
+        void fallBackFromOptionalFormats(current);
+        return;
+      }
       recoverStream();
       return;
     }
     if (current) {
-      void fallBackFromDirectPlay(current);
+      void fallBackFromOptionalFormats(current);
       return;
     }
     setMediaIssue("codec");
   }
 
   /**
-   * The browser claimed support for a direct stream it could not play. Ask once
-   * more without the optional formats, which normally returns a transcode, and
-   * continue from the same position.
+   * The browser claimed support for an optional direct format or HLS video
+   * copy it could not play. Ask once more without the optional formats, which
+   * normally returns an H.264 transcode, and continue from the same position.
    */
-  async function fallBackFromDirectPlay(failed: PlaybackItem) {
+  async function fallBackFromOptionalFormats(failed: PlaybackItem) {
     if (directFallbackRef.current === failed.streamUrl) {
       return;
     }

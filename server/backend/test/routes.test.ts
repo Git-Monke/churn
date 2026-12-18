@@ -258,8 +258,6 @@ function vpnAgentPayload(overrides: Record<string, unknown> = {}): Record<string
     },
     exit: {
       ip: "185.65.134.10",
-      gluetunIp: "185.65.134.10",
-      matchesGluetun: true,
       country: "Netherlands",
       organization: "Mullvad VPN",
     },
@@ -304,7 +302,6 @@ describe("vpn", () => {
         ip: "185.65.134.10",
         country: "Netherlands",
         organization: "Mullvad VPN",
-        matchesGluetun: true,
       },
       dnsNameservers: ["127.0.0.1"],
       firewallException: "192.168.1.10/32",
@@ -5681,11 +5678,145 @@ describe("playback", () => {
       .find((url) => url.includes("/Videos/item-1/master.m3u8?"));
     expect(master).toBeDefined();
     expect(master).toContain("VideoCodec=h264");
+    expect(master).toContain("SegmentContainer=ts");
     expect(master).toContain("AudioCodec=aac");
     expect(master).toContain("MaxHeight=822");
     expect(master).toContain("MediaSourceId=source-1");
     expect(master).toContain("PlaySessionId=session-1");
     expect(master).not.toContain("api_key");
+    await app.close();
+  });
+
+  it("copies browser-decodable MKV video into HLS while converting audio", async () => {
+    const cases = [
+      {
+        name: "HEVC Main 10",
+        video: { Type: "Video", Codec: "hevc", Profile: "Main 10", Height: 1080 },
+        direct: "mp4-hvc1-main10",
+        videoCodec: "h264,hevc",
+      },
+      {
+        name: "VP9 Profile 0 8-bit",
+        video: { Type: "Video", Codec: "vp9", Profile: "Profile 0", BitDepth: 8, Height: 1080 },
+        direct: "hls-vp9-8",
+        videoCodec: "h264,vp9",
+      },
+      {
+        name: "AV1 Main 10-bit",
+        video: { Type: "Video", Codec: "av1", Profile: "Main", BitDepth: 10, Height: 1080 },
+        direct: "hls-av1-10",
+        videoCodec: "h264,av1",
+      },
+    ];
+
+    for (const testCase of cases) {
+      const fetchMock = installFetch((url) => {
+        if (url.includes("/PlaybackInfo?")) {
+          return jsonResponse({
+            PlaySessionId: "session-1",
+            MediaSources: [
+              {
+                Id: "source-1",
+                Container: "mkv",
+                Bitrate: 8_785_944,
+                SupportsDirectPlay: true,
+                MediaStreams: [
+                  testCase.video,
+                  { Type: "Audio", Codec: "eac3", Channels: 6 },
+                ],
+              },
+            ],
+          });
+        }
+        if (/\/Items\/item-1\?/.test(url)) {
+          return jsonResponse(playbackItem);
+        }
+        if (url.includes("/Videos/item-1/master.m3u8?")) {
+          return new Response("#EXTM3U\nmain.m3u8\n", {
+            headers: { "content-type": "application/vnd.apple.mpegurl" },
+          });
+        }
+        throw new Error(`unexpected URL ${url}`);
+      });
+
+      const app = await buildAuthedServer(makeConfig());
+      const metadata = await app.inject({
+        method: "GET",
+        url: `/api/playback/items/item-1?direct=${testCase.direct}`,
+      });
+      expect(metadata.statusCode, testCase.name).toBe(200);
+      const item = metadata.json().item;
+      expect(item, testCase.name).toMatchObject({
+        directPlay: false,
+        playbackMethod: "hls",
+        streamUrl:
+          "/api/playback/items/item-1/hls.m3u8?mediaSourceId=source-1" +
+          `&playSessionId=session-1&direct=${testCase.direct}`,
+      });
+
+      const manifest = await app.inject({ method: "GET", url: item.streamUrl });
+      expect(manifest.statusCode, testCase.name).toBe(200);
+      const master = fetchMock.mock.calls
+        .map(([url]) => String(url))
+        .find((url) => url.includes("/Videos/item-1/master.m3u8?"));
+      expect(master, testCase.name).toBeDefined();
+      expect(master, testCase.name).toContain(
+        `VideoCodec=${encodeURIComponent(testCase.videoCodec)}`,
+      );
+      expect(master, testCase.name).toContain("SegmentContainer=mp4");
+      expect(master, testCase.name).toContain("AudioCodec=aac");
+      await app.close();
+    }
+  });
+
+  it("never copies video for a non-max quality tier", async () => {
+    const fetchMock = installFetch((url) => {
+      if (url.includes("/PlaybackInfo?")) {
+        return jsonResponse({
+          PlaySessionId: "session-1",
+          MediaSources: [
+            {
+              Id: "source-1",
+              Container: "mkv",
+              Bitrate: 8_785_944,
+              SupportsDirectPlay: true,
+              MediaStreams: [
+                { Type: "Video", Codec: "vp9", Profile: "Profile 0", BitDepth: 8, Height: 1080 },
+                { Type: "Audio", Codec: "eac3", Channels: 6 },
+              ],
+            },
+          ],
+        });
+      }
+      if (/\/Items\/item-1\?/.test(url)) {
+        return jsonResponse(playbackItem);
+      }
+      if (url.includes("/Videos/item-1/master.m3u8?")) {
+        return new Response("#EXTM3U\nmain.m3u8\n", {
+          headers: { "content-type": "application/vnd.apple.mpegurl" },
+        });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(makeConfig());
+    const metadata = await app.inject({
+      method: "GET",
+      url: "/api/playback/items/item-1?quality=medium&direct=hls-vp9-8",
+    });
+    expect(metadata.statusCode).toBe(200);
+    const item = metadata.json().item;
+    expect(item.directPlay).toBe(false);
+    expect(item.streamUrl).not.toContain("direct=");
+
+    const manifest = await app.inject({ method: "GET", url: item.streamUrl });
+    expect(manifest.statusCode).toBe(200);
+    const master = fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .find((url) => url.includes("/Videos/item-1/master.m3u8?"));
+    expect(master).toBeDefined();
+    expect(master).toContain("VideoCodec=h264");
+    expect(master).toContain("SegmentContainer=ts");
     await app.close();
   });
 
@@ -5750,6 +5881,8 @@ describe("playback", () => {
       .map(([url]) => String(url))
       .find((url) => url.includes("/Videos/item-1/master.m3u8?"));
     expect(master).toBeDefined();
+    expect(master).toContain("VideoCodec=h264");
+    expect(master).toContain("SegmentContainer=ts");
     expect(master).toContain("MaxHeight=720");
     expect(master).toContain("VideoBitrate=5000000");
     await app.close();

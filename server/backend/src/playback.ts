@@ -106,6 +106,7 @@ export function playbackHlsPath(
   playSessionId?: string,
   quality?: PlaybackQuality,
   tracks: PlaybackTracks = {},
+  direct?: string,
 ): string {
   const params = new URLSearchParams();
   if (mediaSourceId) {
@@ -122,6 +123,9 @@ export function playbackHlsPath(
   }
   if (tracks.subtitle !== undefined) {
     params.set("subtitle", String(tracks.subtitle));
+  }
+  if (direct) {
+    params.set("direct", direct);
   }
   const suffix = params.size > 0 ? `?${params.toString()}` : "";
   return `/api/playback/items/${encodeURIComponent(itemId)}/hls.m3u8${suffix}`;
@@ -469,6 +473,92 @@ export function canBrowserDirectPlay(
   );
 }
 
+type HlsCopyCodec = "hevc" | "vp9" | "av1";
+
+/**
+ * Video codec Jellyfin can copy into HLS while audio is converted, when the
+ * browser advertised a decoder for it. Undefined when the stream must be
+ * re-encoded to H.264.
+ */
+function hlsCopyStreamCodec(
+  stream: JellyfinMediaStream,
+  formats: ReadonlySet<string>,
+): HlsCopyCodec | undefined {
+  if (stream.VideoRangeType === "DOVI") {
+    return undefined;
+  }
+  const codec = stream.Codec?.toLowerCase();
+  const profile = stream.Profile?.toLowerCase() ?? "";
+  if (codec === "hevc") {
+    const hevcProfile = HEVC_PROFILES[profile];
+    if (
+      !hevcProfile ||
+      (!formats.has(`mp4-hvc1-${hevcProfile}`) &&
+        !formats.has(`mp4-hev1-${hevcProfile}`))
+    ) {
+      return undefined;
+    }
+    return "hevc";
+  }
+  if (codec === "vp9") {
+    const bitDepth = stream.BitDepth ?? 8;
+    const knownProfile =
+      profile === "" ||
+      (profile === "profile 0" && bitDepth === 8) ||
+      (profile === "profile 2" && bitDepth === 10);
+    if (
+      (bitDepth !== 8 && bitDepth !== 10) ||
+      !knownProfile ||
+      !formats.has(`hls-vp9-${bitDepth}`)
+    ) {
+      return undefined;
+    }
+    return "vp9";
+  }
+  if (codec === "av1") {
+    const bitDepth = stream.BitDepth ?? 8;
+    if (
+      (bitDepth !== 8 && bitDepth !== 10) ||
+      (profile !== "" && profile !== "main") ||
+      !formats.has(`hls-av1-${bitDepth}`)
+    ) {
+      return undefined;
+    }
+    return "av1";
+  }
+  return undefined;
+}
+
+/**
+ * Video codec to copy into HLS for this source, or undefined to transcode to
+ * H.264. Burned subtitles and non-max quality force a re-encode.
+ */
+function hlsCopyCodec(
+  source: JellyfinMediaSource | undefined,
+  quality: PlaybackQuality,
+  tracks: PlaybackTracks,
+  formats: ReadonlySet<string>,
+): HlsCopyCodec | undefined {
+  if (!source || quality !== "max" || tracks.subtitle !== undefined) {
+    return undefined;
+  }
+  const video = (source.MediaStreams ?? []).filter(
+    (stream) => stream.Type === "Video",
+  );
+  if (video.length === 0) {
+    return undefined;
+  }
+  let copyCodec: HlsCopyCodec | undefined;
+  for (const stream of video) {
+    const codec = hlsCopyStreamCodec(stream, formats);
+    if (!codec || (copyCodec !== undefined && codec !== copyCodec)) {
+      return undefined;
+    }
+    copyCodec = codec;
+  }
+  return copyCodec;
+}
+
 /**
  * Build the upstream Jellyfin stream URL the backend proxies. Concatenate
  * instead of using `new URL("/...")` so a base path survives. The URL never
@@ -497,7 +587,9 @@ export function buildJellyfinStreamUrl(
  *
  * Jellyfin copies video that already fits the request instead of encoding it.
  * "h264" alone also fits 10-bit H.264, which browsers cannot decode, so name the
- * profiles they can. The first one is what Jellyfin encodes to.
+ * profiles they can. The first one is what Jellyfin encodes to. A copyable
+ * HEVC/VP9/AV1 stream the browser advertised is offered after h264, which
+ * remains the fallback transcode; copied streams ship in fMP4.
  */
 export function buildJellyfinHlsUrl(
   baseUrl: string,
@@ -506,14 +598,16 @@ export function buildJellyfinHlsUrl(
   playSessionId: string | undefined,
   quality: PlaybackQuality = "max",
   tracks: PlaybackTracks = {},
+  formats: ReadonlySet<string> = new Set(),
 ): string {
   const { height: maxHeight, bitrate: videoBitrate } = qualityTranscodeCaps(
     source,
     quality,
   );
+  const copyCodec = hlsCopyCodec(source, quality, tracks, formats);
 
   const params = new URLSearchParams({
-    VideoCodec: "h264",
+    VideoCodec: copyCodec ? `h264,${copyCodec}` : "h264",
     // Jellyfin reads per-codec options only from keys that start in lower case.
     "h264-profile": "high,main,baseline,constrainedbaseline,constrainedhigh,progressivehigh",
     "h264-videobitdepth": "8",
@@ -522,7 +616,7 @@ export function buildJellyfinHlsUrl(
     AudioBitrate: "192000",
     MaxHeight: String(maxHeight),
     VideoBitrate: String(videoBitrate),
-    SegmentContainer: "ts",
+    SegmentContainer: copyCodec ? "mp4" : "ts",
   });
   if (source?.Id) {
     params.set("MediaSourceId", source.Id);

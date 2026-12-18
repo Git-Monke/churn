@@ -3414,7 +3414,7 @@ export interface operations {
                 audio?: string;
                 /** @description `index` of a `burnIn` subtitle track to draw into the picture. */
                 subtitle?: string;
-                /** @description Comma-separated formats this player can decode beyond the common ones: `mp4-hvc1-main`, `mp4-hvc1-main10`, `mp4-hev1-main`, `mp4-hev1-main10`, `mkv-h264`, `mkv-hevc-main`, `mkv-hevc-main10`. Matching files are streamed as they are instead of converted. Unknown names are ignored. */
+                /** @description Comma-separated formats this player can decode beyond the common ones: `mp4-hvc1-main`, `mp4-hvc1-main10`, `mp4-hev1-main`, `mp4-hev1-main10`, `mkv-h264`, `mkv-hevc-main`, `mkv-hevc-main10`, `hls-vp9-8`, `hls-vp9-10`, `hls-av1-8`, `hls-av1-10`. Matching files are streamed as they are, or have their video copied into HLS while audio is converted. Unknown names are ignored. */
                 direct?: string;
             };
             header?: never;
@@ -3456,6 +3456,8 @@ export interface operations {
                 audio?: string;
                 /** @description `index` of a `burnIn` subtitle track to draw into the picture. */
                 subtitle?: string;
+                /** @description Comma-separated formats this player can decode beyond the common ones: `mp4-hvc1-main`, `mp4-hvc1-main10`, `mp4-hev1-main`, `mp4-hev1-main10`, `mkv-h264`, `mkv-hevc-main`, `mkv-hevc-main10`, `hls-vp9-8`, `hls-vp9-10`, `hls-av1-8`, `hls-av1-10`. Matching files are streamed as they are, or have their video copied into HLS while audio is converted. Unknown names are ignored. */
+                direct?: string;
             };
             header?: never;
             path: {

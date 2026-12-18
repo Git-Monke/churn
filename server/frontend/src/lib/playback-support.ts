@@ -22,8 +22,28 @@ export function supportedDirectFormats(canPlayType: CanPlayType): string[] {
   );
 }
 
+/**
+ * Video codecs Jellyfin can copy into HLS while audio is converted. Tested
+ * through MediaSource because the copied video ships in fMP4 segments.
+ */
+const HLS_COPY_FORMATS: ReadonlyArray<readonly [name: string, mimeType: string]> = [
+  ["hls-vp9-8", 'video/mp4; codecs="vp09.00.41.08"'],
+  ["hls-vp9-10", 'video/mp4; codecs="vp09.02.41.10"'],
+  ["hls-av1-8", 'video/mp4; codecs="av01.0.08M.08"'],
+  ["hls-av1-10", 'video/mp4; codecs="av01.0.08M.10"'],
+];
+
+/** Names of the HLS copy formats `isTypeSupported` accepts. */
+export function supportedHlsCopyFormats(
+  isTypeSupported: (mimeType: string) => boolean,
+): string[] {
+  return HLS_COPY_FORMATS.filter(([, mimeType]) => isTypeSupported(mimeType)).map(
+    ([name]) => name,
+  );
+}
+
 let browserFormats: string[] | undefined;
-// Items whose direct stream failed here even though the browser claimed support.
+// Items whose optional stream failed here even though the browser claimed support.
 const failedItems = new Set<string>();
 
 /** The `direct` parameter for one item, or undefined to ask for the safe set. */
@@ -33,7 +53,14 @@ export function directFormatsParam(itemId: string): string | undefined {
   }
   if (!browserFormats) {
     const video = document.createElement("video");
-    browserFormats = supportedDirectFormats((mimeType) => video.canPlayType(mimeType));
+    const mseFormats =
+      typeof MediaSource === "undefined"
+        ? []
+        : supportedHlsCopyFormats((mimeType) => MediaSource.isTypeSupported(mimeType));
+    browserFormats = [
+      ...supportedDirectFormats((mimeType) => video.canPlayType(mimeType)),
+      ...mseFormats,
+    ];
   }
   return browserFormats.length > 0 ? browserFormats.join(",") : undefined;
 }

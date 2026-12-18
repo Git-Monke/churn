@@ -15,7 +15,12 @@ import {
   rewriteHlsPlaylist,
   tracksAllowDirectPlay,
 } from "../src/playback.js";
-import type { JellyfinItem } from "../src/upstream/jellyfin.js";
+import type { PlaybackQuality } from "../src/schemas/playback.js";
+import type {
+  JellyfinItem,
+  JellyfinMediaSource,
+  JellyfinMediaStream,
+} from "../src/upstream/jellyfin.js";
 
 describe("playback URLs", () => {
   it("builds a same-origin stream path without a token", () => {
@@ -30,6 +35,18 @@ describe("playback URLs", () => {
   it("builds a same-origin HLS manifest path", () => {
     expect(playbackHlsPath("item-1", "source-1", "session-1")).toBe(
       "/api/playback/items/item-1/hls.m3u8?mediaSourceId=source-1&playSessionId=session-1",
+    );
+    expect(
+      playbackHlsPath(
+        "item-1",
+        "source-1",
+        "session-1",
+        "max",
+        {},
+        "mp4-hvc1-main10,hls-vp9-10",
+      ),
+    ).toBe(
+      "/api/playback/items/item-1/hls.m3u8?mediaSourceId=source-1&playSessionId=session-1&direct=mp4-hvc1-main10%2Chls-vp9-10",
     );
   });
 
@@ -78,6 +95,190 @@ describe("playback URLs", () => {
     expect(url).toContain("MediaSourceId=source-1");
     expect(url).toContain("PlaySessionId=session-1");
     expect(url).not.toContain("api_key");
+  });
+});
+
+describe("HLS video copy", () => {
+  const hlsParams = (
+    source: JellyfinMediaSource,
+    {
+      quality = "max",
+      tracks = {},
+      formats = [],
+    }: {
+      quality?: PlaybackQuality;
+      tracks?: { audio?: number; subtitle?: number };
+      formats?: string[];
+    } = {},
+  ): URLSearchParams =>
+    new URL(
+      buildJellyfinHlsUrl(
+        "https://media.example.test/jellyfin",
+        "item-1",
+        source,
+        "session-1",
+        quality,
+        tracks,
+        new Set(formats),
+      ),
+    ).searchParams;
+
+  const sourceWith = (
+    video: JellyfinMediaStream,
+    audio: JellyfinMediaStream = { Type: "Audio", Codec: "eac3", Channels: 6 },
+  ): JellyfinMediaSource => ({
+    Id: "source-1",
+    Bitrate: 15_000_000,
+    MediaStreams: [video, audio],
+  });
+
+  it("copies HEVC Main 10 into fMP4 while encoding AAC audio", () => {
+    const arrival = sourceWith({
+      Type: "Video",
+      Codec: "hevc",
+      Profile: "Main 10",
+      Width: 1920,
+      Height: 1080,
+    });
+    const baseline = hlsParams(arrival);
+    for (const format of ["mp4-hvc1-main10", "mp4-hev1-main10"]) {
+      const params = hlsParams(arrival, { formats: [format] });
+      expect(params.get("VideoCodec")).toBe("h264,hevc");
+      expect(params.get("SegmentContainer")).toBe("mp4");
+      expect(params.get("AudioCodec")).toBe("aac");
+      expect(params.get("h264-profile")?.split(",")[0]).toBe("high");
+      expect(params.get("h264-videobitdepth")).toBe("8");
+      expect(params.get("AudioBitrate")).toBe("192000");
+      expect(params.get("MaxAudioChannels")).toBe("2");
+      expect(params.get("MaxHeight")).toBe(baseline.get("MaxHeight"));
+      expect(params.get("VideoBitrate")).toBe(baseline.get("VideoBitrate"));
+    }
+  });
+
+  it("copies VP9 only with a matching bit-depth decoder", () => {
+    const vp9 = sourceWith({
+      Type: "Video",
+      Codec: "vp9",
+      Profile: "Profile 0",
+      BitDepth: 8,
+      Height: 1080,
+    });
+    const eightBit = hlsParams(vp9, { formats: ["hls-vp9-8"] });
+    expect(eightBit.get("VideoCodec")).toBe("h264,vp9");
+    expect(eightBit.get("SegmentContainer")).toBe("mp4");
+
+    const tenBit = sourceWith({
+      Type: "Video",
+      Codec: "vp9",
+      Profile: "Profile 2",
+      BitDepth: 10,
+      Height: 1080,
+    });
+    const copied = hlsParams(tenBit, { formats: ["hls-vp9-10"] });
+    expect(copied.get("VideoCodec")).toBe("h264,vp9");
+    expect(copied.get("SegmentContainer")).toBe("mp4");
+    const wrongDepth = hlsParams(tenBit, { formats: ["hls-vp9-8"] });
+    expect(wrongDepth.get("VideoCodec")).toBe("h264");
+    expect(wrongDepth.get("SegmentContainer")).toBe("ts");
+  });
+
+  it("copies AV1 only with a matching bit-depth decoder", () => {
+    for (const bitDepth of [8, 10]) {
+      const av1 = sourceWith({
+        Type: "Video",
+        Codec: "av1",
+        Profile: "Main",
+        BitDepth: bitDepth,
+        Height: 1080,
+      });
+      const copied = hlsParams(av1, { formats: [`hls-av1-${bitDepth}`] });
+      expect(copied.get("VideoCodec")).toBe("h264,av1");
+      expect(copied.get("SegmentContainer")).toBe("mp4");
+      const wrongDepth = hlsParams(av1, {
+        formats: [`hls-av1-${bitDepth === 8 ? 10 : 8}`],
+      });
+      expect(wrongDepth.get("VideoCodec")).toBe("h264");
+      expect(wrongDepth.get("SegmentContainer")).toBe("ts");
+    }
+  });
+
+  it("keeps H.264/TS for every stream that must be re-encoded", () => {
+    const cases: Array<{ source: JellyfinMediaSource; formats?: string[]; options?: { quality?: PlaybackQuality; tracks?: { subtitle?: number } } }> = [
+      {
+        source: sourceWith({ Type: "Video", Codec: "hevc", Profile: "Main 10" }),
+      },
+      {
+        source: sourceWith({ Type: "Video", Codec: "hevc", Profile: "Main 10" }),
+        formats: ["mkv-hevc-main10"],
+      },
+      {
+        source: sourceWith({ Type: "Video", Codec: "hevc", Profile: "Main 10" }),
+        formats: ["mp4-hvc1-main10"],
+        options: { quality: "medium" },
+      },
+      {
+        source: sourceWith({ Type: "Video", Codec: "hevc", Profile: "Main 10" }),
+        formats: ["mp4-hvc1-main10"],
+        options: { tracks: { subtitle: 2 } },
+      },
+      {
+        source: sourceWith({
+          Type: "Video",
+          Codec: "hevc",
+          Profile: "Main 10",
+          VideoRangeType: "DOVI",
+        }),
+        formats: ["mp4-hvc1-main10"],
+      },
+      {
+        source: sourceWith({ Type: "Video", Codec: "hevc", Profile: "Main 12" }),
+        formats: ["mp4-hvc1-main10"],
+      },
+      {
+        source: sourceWith({ Type: "Video", Codec: "h264", Profile: "High" }),
+        formats: ["mp4-hvc1-main10", "hls-vp9-8", "hls-av1-8"],
+      },
+      {
+        source: sourceWith({ Type: "Video", Codec: "vp9", Profile: "Profile 1", BitDepth: 8 }),
+        formats: ["hls-vp9-8"],
+      },
+      {
+        source: sourceWith({ Type: "Video", Codec: "vp9", Profile: "Profile 0", BitDepth: 12 }),
+        formats: ["hls-vp9-10"],
+      },
+      {
+        source: sourceWith({ Type: "Video", Codec: "av1", Profile: "High", BitDepth: 8 }),
+        formats: ["hls-av1-8"],
+      },
+      {
+        source: sourceWith({ Type: "Video", Codec: "av1", Profile: "Main", BitDepth: 12 }),
+        formats: ["hls-av1-10"],
+      },
+      {
+        source: sourceWith({ Type: "Video", Codec: "vp9", Profile: "Profile 0", BitDepth: 8 }),
+        formats: ["hls-vp9-10"],
+      },
+      {
+        source: sourceWith({ Type: "Video", Codec: "av1", Profile: "Main", BitDepth: 8 }),
+        formats: ["hls-av1-10"],
+      },
+      {
+        source: {
+          Id: "source-1",
+          MediaStreams: [
+            { Type: "Video", Codec: "hevc", Profile: "Main 10" },
+            { Type: "Video", Codec: "vp9", Profile: "Profile 0", BitDepth: 8 },
+          ],
+        },
+        formats: ["mp4-hvc1-main10", "hls-vp9-8"],
+      },
+    ];
+
+    for (const { source, formats = [], options = {} } of cases) {
+      const params = hlsParams(source, { ...options, formats });
+      expect(params.get("VideoCodec"), JSON.stringify(source)).toBe("h264");
+      expect(params.get("SegmentContainer"), JSON.stringify(source)).toBe("ts");
+    }
   });
 });
 
