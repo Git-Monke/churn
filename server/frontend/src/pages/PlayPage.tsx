@@ -19,6 +19,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PlayerControls } from "@/features/player/PlayerControls";
+import { togglePlayerFullscreen } from "@/features/player/fullscreen";
 import {
   EndedOverlay,
   PlaybackErrorOverlay,
@@ -1411,14 +1412,16 @@ export function PlayPage({
 
   function toggleFullscreen() {
     const frame = playerFrameRef.current;
-    if (!frame || document.fullscreenEnabled !== true) return;
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => {});
-      return;
-    }
-    void frame.requestFullscreen().catch(() => {
-      toast.error("Fullscreen is unavailable in this browser window.");
-    });
+    if (!frame) return;
+    void togglePlayerFullscreen(frame, videoRef.current)
+      .then((result) => {
+        if (result === "unavailable") {
+          toast.error("Fullscreen is unavailable in this browser window.");
+        }
+      })
+      .catch(() => {
+        toast.error("Fullscreen is unavailable in this browser window.");
+      });
   }
 
   function toggleMute() {

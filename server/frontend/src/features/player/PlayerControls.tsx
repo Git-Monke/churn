@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 import { formatClock } from "@/features/player/playback-meta";
+import { currentFullscreenElement } from "@/features/player/fullscreen";
 import {
   locateTrickplayThumbnail,
   trickplayTileUrl,
@@ -183,7 +184,7 @@ export function PlayerControls({
 
   useEffect(() => {
     const update = () => {
-      setFullscreen(document.fullscreenElement !== null);
+      setFullscreen(currentFullscreenElement() === frameRef.current);
       // Fullscreen can move or clear DOM focus without a matching blur event.
       // Re-sync and restart the hide timer so the bar does not stay stuck open.
       setFocusInside(isKeyboardFocusInside(document.activeElement, controlsRef.current));
@@ -191,7 +192,11 @@ export function PlayerControls({
     };
     update();
     document.addEventListener("fullscreenchange", update);
-    return () => document.removeEventListener("fullscreenchange", update);
+    document.addEventListener("webkitfullscreenchange", update);
+    return () => {
+      document.removeEventListener("fullscreenchange", update);
+      document.removeEventListener("webkitfullscreenchange", update);
+    };
   }, [revealControls]);
 
   useEffect(() => {
