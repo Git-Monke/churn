@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { fetchStatus } from "@/api/client";
+import { installFireTvDpadFocus } from "@/lib/fire-tv-dpad";
 import { Toaster } from "@/components/ui/sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AppHeader } from "@/components/AppHeader";
@@ -21,6 +22,7 @@ import { ServicesPage } from "@/pages/ServicesPage";
 import { ShowPage } from "@/pages/ShowPage";
 
 export default function App() {
+  useEffect(() => installFireTvDpadFocus(), []);
   return (
     <>
       <AuthProvider>
@@ -87,13 +89,13 @@ function Dashboard({ onManagePasskeys, onChangePassword }: {
   );
 
   return (
-    <div className={`flex min-h-dvh w-full flex-col${signedIn ? " motion-signin-arrive" : ""}`}>
+    <div className={`app-frame flex min-h-dvh w-full flex-col${signedIn ? " motion-signin-arrive" : ""}`}>
       <AppHeader
         route={route}
         onManagePasskeys={onManagePasskeys}
         onChangePassword={onChangePassword}
       />
-      <main ref={main} tabIndex={-1} data-title-from-library={poster ? "" : undefined} className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 sm:px-6 lg:px-10">
+      <main ref={main} tabIndex={-1} data-title-from-library={poster ? "" : undefined} className="app-main mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 sm:px-6 lg:px-10">
         {route.page === "services" ? (
           <ServicesPage
             status={statusQuery.data}
@@ -137,15 +139,15 @@ function Dashboard({ onManagePasskeys, onChangePassword }: {
 
 function AppLoading() {
   return (
-    <div className="flex min-h-dvh w-full flex-col">
-      <div className="flex h-17 items-center border-b">
+    <div className="app-frame flex min-h-dvh w-full flex-col">
+      <div className="app-header-row flex h-17 items-center border-b">
         <div className="mx-auto flex w-full max-w-content items-center gap-8 px-4 sm:px-6 lg:px-10">
           <Skeleton className="h-6 w-20" />
           <Skeleton className="h-4 w-24" />
           <Skeleton className="ml-auto h-8 w-32" />
         </div>
       </div>
-      <div className="mx-auto flex w-full max-w-content flex-col gap-8 px-4 py-6 sm:px-6 lg:px-10">
+      <div className="app-main mx-auto flex w-full max-w-content flex-col gap-8 px-4 py-6 sm:px-6 lg:px-10">
         <Skeleton className="h-64 w-full rounded-xl" />
       </div>
     </div>

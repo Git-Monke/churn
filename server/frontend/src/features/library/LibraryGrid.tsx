@@ -4,13 +4,14 @@ import { MotionImage } from "@/components/MotionImage";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryEntry } from "@/features/library/library-entries";
 import { entryHref, entryTitle } from "@/features/library/library-entries";
+import { posterImageProps } from "@/lib/poster-image";
 
 export function LibraryGrid({ entries, newlyReady }: { entries: LibraryEntry[]; newlyReady: ReadonlySet<string> }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-5 gap-y-6">
-      {entries.map((entry) => (
+    <ul className="poster-grid grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-5 gap-y-6">
+      {entries.map((entry, index) => (
         <li key={entry.key}>
-          <LibraryCard entry={entry} ready={newlyReady.has(entry.key)} />
+          <LibraryCard entry={entry} ready={newlyReady.has(entry.key)} autofocus={index === 0} />
         </li>
       ))}
     </ul>
@@ -19,7 +20,7 @@ export function LibraryGrid({ entries, newlyReady }: { entries: LibraryEntry[]; 
 
 export function LibraryGridSkeleton() {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-5 gap-y-6">
+    <div className="poster-grid grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-5 gap-y-6">
       {Array.from({ length: 12 }).map((_, index) => (
         <Skeleton key={index} className="aspect-[2/3] w-full rounded-lg" />
       ))}
@@ -27,7 +28,15 @@ export function LibraryGridSkeleton() {
   );
 }
 
-function LibraryCard({ entry, ready }: { entry: LibraryEntry; ready: boolean }) {
+function LibraryCard({
+  entry,
+  ready,
+  autofocus,
+}: {
+  entry: LibraryEntry;
+  ready: boolean;
+  autofocus: boolean;
+}) {
   const title = entryTitle(entry) || "Untitled";
   const imageUrl =
     entry.library?.imageUrl ?? entry.requested?.imageUrl ?? entry.activity?.imageUrl;
@@ -40,6 +49,7 @@ function LibraryCard({ entry, ready }: { entry: LibraryEntry; ready: boolean }) 
       {showPoster ? (
         <MotionImage
           src={imageUrl}
+          {...posterImageProps(imageUrl, "(max-width: 1199px) 17vw, 240px")}
           alt={`${title} poster`}
           loading="lazy"
           className="size-full object-cover"
@@ -71,7 +81,12 @@ function LibraryCard({ entry, ready }: { entry: LibraryEntry; ready: boolean }) 
   }
 
   return (
-    <a href={href} data-library-title className={`${className} motion-poster-card`}>
+    <a
+      href={href}
+      data-library-title
+      data-dpad-autofocus={autofocus ? "" : undefined}
+      className={`${className} motion-poster-card`}
+    >
       {poster}
     </a>
   );

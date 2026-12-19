@@ -3,15 +3,28 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { Tabs as TabsPrimitive } from "radix-ui"
 
+import { isFireTvDisplay } from "@/lib/fire-tv"
+
+const ARROW_KEYS: Record<string, true> = {
+  ArrowLeft: true,
+  ArrowRight: true,
+  ArrowUp: true,
+  ArrowDown: true,
+}
+
 function Tabs({
   className,
   orientation = "horizontal",
+  activationMode,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.Root>) {
+  const fireTv = isFireTvDisplay()
   return (
     <TabsPrimitive.Root
       data-slot="tabs"
       data-orientation={orientation}
+      orientation={orientation}
+      activationMode={fireTv ? "manual" : activationMode}
       className={cn(
         "group/tabs flex gap-2 data-horizontal:flex-col",
         className
@@ -39,23 +52,41 @@ const tabsListVariants = cva(
 function TabsList({
   className,
   variant = "default",
+  tabIndex,
+  onKeyDownCapture,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List> &
   VariantProps<typeof tabsListVariants>) {
+  const fireTv = isFireTvDisplay();
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
       data-variant={variant}
       className={cn(tabsListVariants({ variant }), className)}
       {...props}
+      {...(fireTv ? { tabIndex: -1 } : tabIndex === undefined ? {} : { tabIndex })}
+      {...(fireTv
+        ? {
+            onKeyDownCapture: (event: React.KeyboardEvent<HTMLDivElement>) => {
+              onKeyDownCapture?.(event)
+              if (!event.defaultPrevented && ARROW_KEYS[event.key]) {
+                event.stopPropagation()
+              }
+            },
+          }
+        : onKeyDownCapture === undefined
+          ? {}
+          : { onKeyDownCapture })}
     />
-  )
+  );
 }
 
 function TabsTrigger({
   className,
+  tabIndex,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
+  const fireTv = isFireTvDisplay();
   return (
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
@@ -67,6 +98,7 @@ function TabsTrigger({
         className
       )}
       {...props}
+      {...(fireTv ? { tabIndex: 0 } : tabIndex === undefined ? {} : { tabIndex })}
     />
   )
 }

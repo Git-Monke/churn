@@ -25,6 +25,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/features/auth/AuthProvider";
+import { isFireTvDisplay } from "@/lib/fire-tv";
 import {
   canUsePasskeys,
   createPasskey,
@@ -68,7 +69,11 @@ function profileInitials(profiles: ProfileSummary[]) {
 export function LoginPage() {
   const { login, profileLogin, isPending, applySession } = useAuth();
   const { available: passkeysAvailable, configured: passkeyOrigin } = usePasskeyAvailability();
-  const passkeys = passkeysAvailable && canUsePasskeys();
+  const fireTv = isFireTvDisplay();
+  const passkeys = !fireTv && passkeysAvailable && canUsePasskeys();
+  const showProbe =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("probe") === "1";
   const [passkeyPending, setPasskeyPending] = useState(false);
   const prompt = useRef<AbortController | null>(null);
   useEffect(() => () => prompt.current?.abort(), []);
@@ -214,7 +219,7 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-8">
+    <main className="login-main flex min-h-dvh items-center justify-center px-4 py-8">
       <div className="flex w-full max-w-2xl flex-col gap-6">
         <div className="flex flex-col gap-1 text-center">
           <h1 className="font-heading text-3xl font-semibold tracking-tight">Churn</h1>
@@ -306,6 +311,7 @@ export function LoginPage() {
                     <PasswordInput
                       id="profile-password"
                       name="password"
+                      data-dpad-autofocus=""
                       inputMode={selected.passwordSet ? undefined : "numeric"}
                       autoComplete="current-password"
                       autoFocus={!passkeySetup}
@@ -321,6 +327,7 @@ export function LoginPage() {
                       <PasswordInput
                         id="profile-new-password"
                         name="new-password"
+                        data-dpad-autofocus=""
                         autoComplete="new-password"
                         autoFocus
                         value={newPassword}
@@ -351,6 +358,7 @@ export function LoginPage() {
                   <Button
                     type="button"
                     variant="outline"
+                    data-dpad-back=""
                     onClick={resetProfileFlow}
                     disabled={busy}
                   >
@@ -395,7 +403,7 @@ export function LoginPage() {
                 {error ? <SignInError message={error} /> : null}
 
                 <ul className="flex flex-wrap items-start justify-center gap-4 sm:gap-5">
-                  {people.map((profile) => {
+                  {people.map((profile, index) => {
                     const initials = initialsById.get(profile.id) ?? "?";
                     return (
                       <li
@@ -404,6 +412,7 @@ export function LoginPage() {
                       >
                         <button
                           type="button"
+                          data-dpad-autofocus={index === 0 ? "" : undefined}
                           aria-label={
                             passkeySetup
                               ? `Set up a passkey for ${profile.name}`
@@ -414,7 +423,7 @@ export function LoginPage() {
                             (passkeySetup && !profile.passwordSet)
                           }
                           onClick={() => void selectProfile(profile)}
-                          className="flex size-24 items-center justify-center border border-border bg-muted font-heading font-semibold tracking-tight text-foreground transition-colors hover:border-primary hover:bg-primary/10 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-primary sm:size-26"
+                          className="flex size-24 items-center justify-center border border-border bg-muted font-heading font-semibold tracking-tight text-foreground transition-colors hover:border-primary hover:bg-primary/10 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-primary sm:size-26 fire:size-20"
                         >
                           <span
                             className={
@@ -428,7 +437,7 @@ export function LoginPage() {
                         </button>
                         <span
                           title={profile.name}
-                          className="max-w-24 truncate text-xs uppercase tracking-[0.07em] text-muted-foreground transition-colors group-hover:text-foreground sm:max-w-26"
+                          className="max-w-24 truncate text-xs uppercase tracking-[0.07em] text-muted-foreground transition-colors group-hover:text-foreground sm:max-w-26 fire:max-w-28 fire:text-base fire:text-foreground"
                         >
                           {profile.name}
                         </span>
@@ -454,11 +463,11 @@ export function LoginPage() {
                         setPasswordMode(passkeySetup ? "setup" : "sign-in");
                         setError(null);
                       }}
-                      className="flex size-24 items-center justify-center border border-input text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-primary sm:size-26"
+                      className="flex size-24 items-center justify-center border border-input text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-primary sm:size-26 fire:size-20"
                     >
                       <ShieldIcon className="size-8" strokeWidth={1.5} />
                     </button>
-                    <span className="text-xs uppercase tracking-[0.07em] text-muted-foreground transition-colors group-hover:text-foreground">
+                    <span className="text-xs uppercase tracking-[0.07em] text-muted-foreground transition-colors group-hover:text-foreground fire:text-base fire:text-foreground">
                       Admin
                     </span>
                   </li>
@@ -506,6 +515,8 @@ export function LoginPage() {
             )}
           </div>
         )}
+
+        {showProbe ? <ProbePanel /> : null}
       </div>
     </main>
   );
@@ -573,6 +584,7 @@ function AdminSignIn({
             <Input
               id="username"
               name="username"
+              data-dpad-autofocus=""
               autoComplete={passkeys ? "username webauthn" : "username"}
               autoFocus
               value={username}
@@ -613,6 +625,7 @@ function AdminSignIn({
             <Button
               type="button"
               variant="outline"
+              data-dpad-back=""
               onClick={onCancel}
               disabled={isPending}
             >
@@ -637,6 +650,53 @@ function AdminSignIn({
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+function ProbePanel() {
+  const hover = window.matchMedia("(hover: hover)").matches;
+  const pointerFine = window.matchMedia("(pointer: fine)").matches;
+  const pointerCoarse = window.matchMedia("(pointer: coarse)").matches;
+  const visualViewport = window.visualViewport;
+  const fireScale = document.documentElement.style.getPropertyValue("--fire-scale");
+  const rows: Array<[string, string]> = [
+    ["User agent", navigator.userAgent],
+    ["Viewport", `${window.innerWidth} × ${window.innerHeight}`],
+    [
+      "Visual viewport",
+      visualViewport
+        ? `${Math.round(visualViewport.width)} × ${Math.round(visualViewport.height)} · scale ${visualViewport.scale.toFixed(2)}`
+        : "unavailable",
+    ],
+    ["Screen", `${screen.width} × ${screen.height}`],
+    ["Pixel ratio", String(window.devicePixelRatio)],
+    [
+      "Media",
+      [
+        `hover:hover ${hover}`,
+        `hover:none ${!hover}`,
+        `pointer:fine ${pointerFine}`,
+        `pointer:coarse ${pointerCoarse}`,
+      ].join(" · "),
+    ],
+    ["Fire TV layout", isFireTvDisplay() ? "yes" : "no"],
+    ["Fire TV scale", fireScale || "—"],
+  ];
+
+  return (
+    <section
+      aria-label="Display probe"
+      className="border border-border bg-card p-3 text-xs text-muted-foreground"
+    >
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="font-medium text-foreground">{label}</dt>
+            <dd className="break-all font-mono">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 

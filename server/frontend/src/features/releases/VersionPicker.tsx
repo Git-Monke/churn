@@ -54,6 +54,7 @@ import {
   formatRelativeAge,
   formatReleaseAge,
 } from "@/lib/format";
+import { isFireTvDisplay } from "@/lib/fire-tv";
 import { cn } from "@/lib/utils";
 
 const MOVIE_SUBTITLE =
@@ -136,6 +137,7 @@ function VersionPickerCard({
 }: VersionPickerProps & { target: ReleaseSearchTarget }) {
   // A download already running means the body is folded and inert; do not
   // spend an indexer search loading options nobody can see.
+  const fireTv = isFireTvDisplay();
   const search = useReleaseSearch(target, { onGrabbed, enabled: downloadStatus === undefined });
   const groups = search.groups;
   const data = search.data;
@@ -223,7 +225,7 @@ function VersionPickerCard({
   const grabError = search.grabError;
 
   return (
-    <Card className="min-w-0 gap-0 rounded-xl bg-card p-6">
+    <Card className="min-w-0 gap-0 rounded-xl bg-card p-6" data-dpad-version-picker="">
       <div
         className="motion-picker-fold"
         data-collapsed={collapsed ? "true" : "false"}
@@ -246,19 +248,21 @@ function VersionPickerCard({
                   Close
                 </Button>
               ) : null}
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-10 px-3"
-                onClick={search.refresh}
-                disabled={search.refreshing || search.grabbing}
-              >
-                <RefreshCwIcon
-                  data-icon="inline-start"
-                  className={search.refreshing ? "animate-spin" : undefined}
-                />
-                {search.refreshing ? "Searching…" : "Search again"}
-              </Button>
+              {!fireTv ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-10 px-3"
+                  onClick={search.refresh}
+                  disabled={search.refreshing || search.grabbing}
+                >
+                  <RefreshCwIcon
+                    data-icon="inline-start"
+                    className={search.refreshing ? "animate-spin" : undefined}
+                  />
+                  {search.refreshing ? "Searching…" : "Search again"}
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -302,7 +306,12 @@ function VersionPickerCard({
                       }}
                       disabled={search.grabbing}
                     >
-                      <SelectTrigger size="sm" className="w-44" aria-label="Sort releases">
+                      <SelectTrigger
+                        size="sm"
+                        className="w-44"
+                        aria-label="Sort releases"
+                        data-dpad-picker-sort=""
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -319,6 +328,7 @@ function VersionPickerCard({
                   type="single"
                   spacing={2}
                   aria-label="Quality"
+                  data-dpad-picker-quality=""
                   disabled={search.grabbing}
                   value={selectedTier === null ? "" : String(selectedTier)}
                   onValueChange={(value) => {
@@ -387,6 +397,7 @@ function VersionPickerCard({
                     </div>
                     <Button
                       className="h-12 w-full px-5 sm:w-52"
+                      data-dpad-picker-download=""
                       aria-disabled={!bestRelease.canGrab || search.grabbing}
                       onClick={() => {
                         if (bestRelease.canGrab && !search.grabbing) download(bestRelease);
@@ -417,6 +428,7 @@ function VersionPickerCard({
                       variant="link"
                       size="sm"
                       className="h-auto px-0 text-sm underline"
+                      data-dpad-picker-alternatives=""
                       aria-expanded={alternativesOpen}
                       aria-controls={alternativesOpen ? "version-picker-alternatives" : undefined}
                       onClick={() => setAlternativesOpen((open) => !open)}
@@ -448,6 +460,7 @@ function VersionPickerCard({
                         <Button
                           variant="outline"
                           className="h-10 shrink-0 sm:ml-auto sm:w-44"
+                          data-dpad-picker-alternative=""
                           aria-disabled={!release.canGrab || search.grabbing}
                           onClick={() => {
                             if (release.canGrab && !search.grabbing) download(release);
@@ -505,6 +518,7 @@ function VersionPickerCard({
             <Button
               variant="outline"
               className="h-10 shrink-0 px-4"
+              data-dpad-picker-cancel=""
               onClick={onCancelDownload}
             >
               Cancel download
@@ -716,6 +730,7 @@ function SearchStatus({
       : `Searched ${finished} of ${sourceCount} sources${
           fetchedAt ? ` · ${formatRelativeAge(fetchedAt)}` : ""
         }`;
+  const fireTv = isFireTvDisplay();
 
   return (
     <div
@@ -723,13 +738,16 @@ function SearchStatus({
       aria-live="polite"
       aria-atomic="true"
     >
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground">
-            {text}
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-72">
+      {fireTv ? (
+        <span className="px-0 text-xs text-muted-foreground">{text}</span>
+      ) : (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground">
+              {text}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-72">
           <PopoverHeader>
             <PopoverTitle>Sources</PopoverTitle>
             <PopoverDescription>
@@ -753,9 +771,10 @@ function SearchStatus({
             {(progress?.indexers ?? []).length === 0 ? (
               <li className="text-sm text-muted-foreground">No sources reported yet.</li>
             ) : null}
-          </ul>
-        </PopoverContent>
-      </Popover>
+            </ul>
+          </PopoverContent>
+        </Popover>
+      )}
       {searching ? (
         <Progress
           value={sourceCount === 0 ? 0 : Math.round((finished / sourceCount) * 100)}

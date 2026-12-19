@@ -1510,12 +1510,13 @@ export function PlayPage({
   );
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" data-player-root="">
       <a
         href={backHref}
-        className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        data-dpad-play-back=""
+        className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground fire:min-h-11 fire:px-2 fire:text-base"
       >
-        <ChevronLeftIcon className="size-4" aria-hidden />
+        <ChevronLeftIcon className="size-4 fire:size-5" aria-hidden />
         {backLabel}
       </a>
       <div
@@ -1644,9 +1645,9 @@ function PlaybackMessage({
     <div className="flex flex-col gap-6">
       <a
         href={backHref}
-        className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground fire:min-h-11 fire:px-2 fire:text-base"
       >
-        <ChevronLeftIcon className="size-4" />
+        <ChevronLeftIcon className="size-4 fire:size-5" />
         {backLabel}
       </a>
       <Alert variant="destructive">

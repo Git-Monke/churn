@@ -1,5 +1,6 @@
 import type { ShowSeason } from "@/api/types";
 import { useSelectionUnderline } from "@/hooks/use-selection-underline";
+import { isFireTvDisplay } from "@/lib/fire-tv";
 import { cn } from "@/lib/utils";
 
 /**
@@ -16,11 +17,14 @@ export function SeasonTabs({
   onSelect: (seasonNumber: number) => void;
 }) {
   const { track, indicator, onClick } = useSelectionUnderline<HTMLDivElement>(selected, true);
+  const fireTv = isFireTvDisplay();
   return (
     <div
       ref={track}
       role="tablist"
       aria-label="Seasons"
+      data-dpad-season-tabs=""
+      data-dpad-row=""
       className="relative flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {seasons.map((season) => {
@@ -32,8 +36,13 @@ export function SeasonTabs({
             type="button"
             role="tab"
             aria-selected={active}
-            tabIndex={active || (selected === null && season === seasons[0]) ? 0 : -1}
+            tabIndex={
+              fireTv || active || (selected === null && season === seasons[0])
+                ? 0
+                : -1
+            }
             onKeyDown={(event) => {
+              if (fireTv) return;
               const index = seasons.indexOf(season);
               const nextIndex = {
                 ArrowLeft: (index - 1 + seasons.length) % seasons.length,

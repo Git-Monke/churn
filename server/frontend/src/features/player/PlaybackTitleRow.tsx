@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Synopsis } from "@/features/title/Synopsis";
 import { episodeCode, playbackMinutes } from "@/features/player/playback-meta";
 import { showHash, type ShowReturnContext } from "@/hooks/use-hash-route";
+import { isFireTvDisplay } from "@/lib/fire-tv";
 import { formatCalendarDate, formatRuntime } from "@/lib/format";
 
 export interface PlaybackTitleRowProps {
@@ -26,6 +27,7 @@ export interface PlaybackTitleRowProps {
  */
 export function PlaybackTitleRow({ item, from, onNext, download, settings }: PlaybackTitleRowProps) {
   const isEpisode = item.type === "Episode";
+  const fireTv = isFireTvDisplay();
   const minutes = playbackMinutes(item.runtimeTicks);
   const tokens: ReactNode[] = [];
 
@@ -35,12 +37,12 @@ export function PlaybackTitleRow({ item, from, onNext, download, settings }: Pla
       : item.seriesId
         ? `#/library/show/jellyfin/${encodeURIComponent(item.seriesId)}`
         : undefined;
-    if (item.seriesName && showHref) {
+    if (item.seriesName && showHref && !fireTv) {
       tokens.push(
         <a
           key="series"
           href={showHref}
-          className="text-foreground underline underline-offset-4 hover:text-primary"
+          className="text-foreground underline underline-offset-4 hover:text-primary fire:inline-flex fire:min-h-11 fire:items-center"
         >
           {item.seriesName}
         </a>,
@@ -53,15 +55,19 @@ export function PlaybackTitleRow({ item, from, onNext, download, settings }: Pla
       tokens.push(<span key="code">{code}</span>);
     }
   } else {
-    tokens.push(
-      <a
-        key="movie"
-        href={`#/library/movie/jellyfin/${encodeURIComponent(item.id)}`}
-        className="text-foreground underline underline-offset-4 hover:text-primary"
-      >
-        {item.name}
-      </a>,
-    );
+    if (fireTv) {
+      tokens.push(<span key="movie">{item.name}</span>);
+    } else {
+      tokens.push(
+        <a
+          key="movie"
+          href={`#/library/movie/jellyfin/${encodeURIComponent(item.id)}`}
+          className="text-foreground underline underline-offset-4 hover:text-primary fire:inline-flex fire:min-h-11 fire:items-center"
+        >
+          {item.name}
+        </a>,
+      );
+    }
     if (item.year) {
       tokens.push(<span key="year">{item.year}</span>);
     }
@@ -99,12 +105,17 @@ export function PlaybackTitleRow({ item, from, onNext, download, settings }: Pla
         ) : null}
       </div>
 
-      <div className="flex flex-none items-center gap-2.5 max-sm:w-full">
+      <div
+        className="flex flex-none items-center gap-2.5 max-sm:w-full"
+        data-dpad-row=""
+        data-dpad-player-actions=""
+      >
         {onNext ? (
           <Button
             type="button"
             variant="outline"
             className="h-12 max-w-70 gap-2 px-4"
+            data-dpad-play-next=""
             onClick={onNext}
           >
             <span className="text-muted-foreground">Next</span>

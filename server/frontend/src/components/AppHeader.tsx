@@ -41,10 +41,13 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
 
   return (
     <header className="border-b">
-      <div className="mx-auto flex w-full max-w-content flex-wrap items-center gap-x-6 px-4 sm:px-6 lg:px-10">
+      <div
+        className="app-header-row mx-auto flex w-full max-w-content flex-wrap items-center gap-x-6 px-4 sm:px-6 lg:px-10"
+        data-dpad-row=""
+      >
         <a
           href="#/library"
-          className="flex h-17 items-center font-heading text-2xl font-semibold tracking-tight lowercase"
+          className="fire-header-link flex h-17 items-center font-heading text-2xl font-semibold tracking-tight lowercase fire:text-xl"
         >
           churn
         </a>
@@ -62,9 +65,11 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 data-underline-active={active ? "" : undefined}
+                data-dpad-library={item.page === "library" ? "" : undefined}
                 onClick={(event) => onClick(event, !active)}
                 className={cn(
-                  "flex h-17 items-center border-b-2 px-1 text-sm font-medium transition-colors",
+                  "fire-header-link flex h-17 items-center border-b-2 px-1 text-sm font-medium transition-colors fire:text-base",
+                  item.page === "discover" && "fire-compact-hide",
                   active
                     ? "border-transparent text-foreground"
                     : "border-transparent text-muted-foreground hover:text-foreground",
@@ -78,8 +83,10 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
         </nav>
 
         {user ? (
-          <div className="ml-auto flex items-center gap-2 py-2">
-            <ShareMeter />
+          <div className="ml-auto flex items-center gap-2 py-2 fire:gap-2 fire:py-0">
+            <div className="fire-compact-hide contents">
+              <ShareMeter />
+            </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="h-auto gap-2 py-1 pr-1.5 pl-1">
@@ -90,7 +97,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
                   <ChevronDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuContent align="end" className="w-52 fire:w-56">
                 <DropdownMenuLabel className="truncate">{user.name}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>

@@ -16,7 +16,11 @@ import { cn } from "@/lib/utils";
 
 /** Rows are separated by rules, so the list itself has no vertical gap. */
 export function EpisodeList({ children }: { children: ReactNode }) {
-  return <ul className="flex flex-col">{children}</ul>;
+  return (
+    <ul className="flex flex-col" data-dpad-episode-list="">
+      {children}
+    </ul>
+  );
 }
 
 export function EpisodeRow({

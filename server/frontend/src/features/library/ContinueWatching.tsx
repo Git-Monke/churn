@@ -7,6 +7,7 @@ import {
   type ContinueWatchingCard,
 } from "@/features/library/continue-watching-items";
 import { useContinueWatching } from "@/features/library/use-continue-watching";
+import { posterImageProps } from "@/lib/poster-image";
 
 /**
  * Jellyfin's per-user resume list: the last episode in progress per show, plus
@@ -29,10 +30,10 @@ export function ContinueWatching() {
       >
         Continue watching
       </h2>
-      <ul className="flex gap-5 overflow-x-auto pb-1">
-        {items.map((item) => (
-          <li key={item.id} className="w-85 shrink-0">
-            <ResumeCard item={item} />
+      <ul className="continue-watching-row flex gap-5 overflow-x-auto pb-1 fire:gap-4">
+        {items.map((item, index) => (
+          <li key={item.id} className="continue-watching-card w-85 shrink-0 fire:w-[22rem]">
+            <ResumeCard item={item} autofocus={index === 0} />
           </li>
         ))}
       </ul>
@@ -40,16 +41,18 @@ export function ContinueWatching() {
   );
 }
 
-function ResumeCard({ item }: { item: ContinueWatchingCard }) {
+function ResumeCard({ item, autofocus }: { item: ContinueWatchingCard; autofocus: boolean }) {
   return (
     <a
       href={item.href}
+      data-dpad-autofocus={autofocus ? "" : undefined}
       className="group flex h-full flex-col gap-3 rounded-lg motion-poster-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
     >
       <div className="relative aspect-video overflow-hidden rounded-lg bg-secondary">
         {item.imageUrl ? (
           <MotionImage
             src={item.imageUrl}
+            {...posterImageProps(item.imageUrl, "(max-width: 1199px) 280px, 352px")}
             alt=""
             loading="lazy"
             className="size-full object-cover"
@@ -58,15 +61,15 @@ function ResumeCard({ item }: { item: ContinueWatchingCard }) {
           <div className="size-full bg-gradient-to-br from-secondary via-secondary/60 to-background" />
         )}
         <span className="absolute inset-0 flex items-center justify-center">
-          <span className="flex size-13 items-center justify-center rounded-full bg-background/70 text-foreground shadow-lg">
-            <PlayIcon className="size-5 translate-x-px" fill="currentColor" />
+          <span className="flex size-13 items-center justify-center rounded-full bg-background/70 text-foreground shadow-lg fire:size-12">
+            <PlayIcon className="size-5 translate-x-px fire:size-5" fill="currentColor" />
           </span>
         </span>
         {item.upNext ? null : (
           <Progress
             value={item.progress} smooth
             aria-label={`${item.title} playback progress`}
-            className="absolute inset-x-0 bottom-0 h-1 rounded-none bg-foreground/20"
+            className="absolute inset-x-0 bottom-0 h-1 rounded-none bg-foreground/20 fire:h-1.5"
           />
         )}
       </div>

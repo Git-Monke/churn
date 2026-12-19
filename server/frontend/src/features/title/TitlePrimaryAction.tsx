@@ -49,8 +49,8 @@ export function TitlePrimaryAction({ action }: { action: TitleAction }) {
   if (action.kind === "play") {
     return (
       <Button asChild className={`h-12 gap-3 px-5 text-base${justPlayable ? " motion-ready" : ""}`}>
-        <a href={action.href}>
-          <PlayIcon data-icon="inline-start" className="size-4" fill="currentColor" />
+        <a href={action.href} data-dpad-autofocus="">
+          <PlayIcon data-icon="inline-start" className="size-4 fire:size-5" fill="currentColor" />
           {action.label}
           {action.detail ? (
             <span className="text-sm opacity-75">{action.detail}</span>

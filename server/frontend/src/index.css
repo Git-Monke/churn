@@ -5,6 +5,25 @@
 @import "@fontsource-variable/space-grotesk";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant fire (&:where([data-fire-tv], [data-fire-tv] *));
+
+/* Hover colour changes are for pointers that actually hover; the Fire TV
+   cursor path uses the focus ring and pressed state below instead. */
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
+@custom-variant group-hover {
+  @media (hover: hover) {
+    &:is(:where(.group):hover *) {
+      @slot;
+    }
+  }
+}
 
 @theme inline {
     /* Indeterminate ping-pong sweep for the VPN leak test's running strip. */
@@ -425,6 +444,151 @@
   .churn-player-frame {
     max-width: none;
   }
+}
+
+/* Fire TV: overscan, compact density and the player frame sized from the
+   visible viewport (100dvh includes Silk's own chrome). */
+html[data-fire-tv] {
+  zoom: var(--fire-scale, 1);
+  font-size: 100%;
+  scroll-padding-block: calc(4.5vh / var(--fire-scale, 1));
+  scroll-padding-inline: calc(4.5vw / var(--fire-scale, 1));
+}
+
+html[data-fire-tv] .app-frame,
+html[data-fire-tv] .login-main {
+  min-height: calc(100dvh / var(--fire-scale, 1));
+  padding: calc(4.5vh / var(--fire-scale, 1)) calc(4.5vw / var(--fire-scale, 1));
+}
+
+html[data-fire-tv] .app-header-row {
+  flex-wrap: nowrap;
+  gap-inline: 0.75rem;
+  padding-inline: 0;
+}
+
+html[data-fire-tv] .app-header-row > nav {
+  flex-wrap: nowrap;
+  gap-inline: 0.5rem;
+}
+
+html[data-fire-tv] .app-header-row nav .fire-header-link {
+  min-width: 2.75rem;
+  justify-content: center;
+  padding-inline: 0.75rem;
+}
+
+html[data-fire-tv] .app-main {
+  gap: 1rem;
+  padding: 0;
+}
+
+@media (max-width: 1199px) {
+  html[data-fire-tv] .app-header-row,
+  html[data-fire-tv] .app-main {
+    max-width: none;
+  }
+
+  html[data-fire-tv] .fire-compact-hide {
+    display: none;
+  }
+
+  html[data-fire-tv] .fire-header-link {
+    height: 2.75rem;
+  }
+
+  html[data-fire-tv] .library-controls {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  html[data-fire-tv] .library-search {
+    width: 100%;
+  }
+
+  html[data-fire-tv] .genre-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+    scrollbar-width: thin;
+  }
+
+  html[data-fire-tv] .poster-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 1rem;
+  }
+
+  html[data-fire-tv] .continue-watching-card {
+    width: 17.5rem;
+  }
+}
+
+/* Cursor operation replaces hover colour with a clear focus ring and press
+   feedback. */
+html[data-fire-tv] :where(
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  [role="menuitemcheckbox"],
+  [role="tab"],
+  [role="slider"]
+):focus {
+  outline: calc(3px / var(--fire-scale, 1)) solid var(--primary);
+  outline-offset: calc(3px / var(--fire-scale, 1));
+}
+
+html[data-fire-tv] :where(
+  a,
+  button,
+  [role="button"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  [role="menuitemcheckbox"],
+  [role="tab"]
+):active:not(:disabled):not([aria-disabled="true"]) {
+  filter: brightness(1.25);
+  transform: scale(0.97);
+}
+
+html[data-fire-tv] .churn-player-frame {
+  /* Leave room for overscan, header, back link, title row and gaps so the
+     player settings menu stays above the fold on the short Silk canvas. */
+  max-width: min(100%, calc(((90dvh / var(--fire-scale, 1)) - 13rem) * 16 / 9));
+}
+
+html[data-fire-tv] [data-slot="tabs-list"] {
+  height: auto;
+  padding: 0.25rem;
+}
+
+html[data-fire-tv] [data-slot="tabs-trigger"] {
+  height: 2.75rem;
+  min-width: 2.75rem;
+  padding-inline: 1rem;
+  font-size: 1rem;
+}
+
+html[data-fire-tv] [data-slot="switch"]::after {
+  content: "";
+  inset: -15px -10px;
+}
+
+html[data-fire-tv] [data-slot="select-trigger"] {
+  min-height: 2.75rem;
+}
+
+html[data-fire-tv] [data-slot="select-item"] {
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+}
+
+html[data-fire-tv] [data-slot="input-group"] [data-slot="input-group-control"] {
+  height: 100%;
 }
 
 /* Arrival after an active sign-in: header, then content, in reading order. */

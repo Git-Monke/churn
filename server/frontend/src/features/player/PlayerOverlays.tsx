@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
  * Overlays never cover the custom control bar, whose controls sit in the last
  * 76px of the frame.
  */
-const CONTROL_BAR_INSET = "bottom-19";
+const CONTROL_BAR_INSET = "bottom-19 fire:bottom-33";
 
 export function EndedOverlay({
   onWatchAgain,
@@ -72,6 +72,7 @@ export function SkipIntroButton({ onClick }: { onClick: () => void }) {
     <Button
       type="button"
       variant="outline"
+      data-dpad-skip-intro=""
       className={`motion-overlay-fade absolute right-5 z-20 ${CONTROL_BAR_INSET} h-11 px-4 shadow-lg`}
       onClick={onClick}
     >

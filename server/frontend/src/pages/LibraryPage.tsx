@@ -193,7 +193,7 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
   );
 
   return (
-    <div className="flex flex-col [&>*+*]:mt-10 [&>*+*]:border-t [&>*+*]:border-border [&>*+*]:pt-10">
+    <div className="flex flex-col [&>*+*]:mt-10 [&>*+*]:border-t [&>*+*]:border-border [&>*+*]:pt-10 fire:[&>*+*]:mt-3 fire:[&>*+*]:pt-3">
       <Alerts
         libraryState={libraryQuery.data}
         libraryError={libraryQuery.error}
@@ -226,7 +226,7 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
             </span>
           </div>
 
-          <div className="ml-auto flex flex-wrap items-center gap-3">
+          <div className="library-controls ml-auto flex flex-wrap items-center gap-3">
             <ToggleGroup
               type="single"
               value={filter}
@@ -260,7 +260,7 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
             ) : null}
 
             {browseable.length > 0 ? (
-              <InputGroup className="w-full bg-card sm:w-65">
+              <InputGroup className="library-search w-full bg-card sm:w-65">
                 <InputGroupAddon>
                   <SearchIcon />
                 </InputGroupAddon>
@@ -293,7 +293,7 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
         </div>
 
         {genres.length > 0 ? (
-          <div role="group" aria-label="Filter by genre" className="flex flex-wrap gap-2">
+          <div role="group" aria-label="Filter by genre" className="genre-row flex flex-wrap gap-2">
             {genres.map((genre) => {
               const active = activeGenres.includes(genre);
               return (
@@ -311,7 +311,7 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
                   }
                   style={{ "--genre-color": genreColor(genre) } as CSSProperties}
                   className={cn(
-                    "rounded-full border-[color:var(--genre-color)]/50 text-muted-foreground data-[state=on]:bg-[color:var(--genre-color)]/15",
+                    "rounded-full border-[color:var(--genre-color)]/50 text-muted-foreground data-[state=on]:bg-[color:var(--genre-color)]/15 fire:shrink-0",
                     active && "border-[color:var(--genre-color)] text-foreground",
                   )}
                 >

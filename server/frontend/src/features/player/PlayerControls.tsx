@@ -21,6 +21,7 @@ import {
 
 import { formatClock } from "@/features/player/playback-meta";
 import { currentFullscreenElement } from "@/features/player/fullscreen";
+import { isFireTvDisplay } from "@/lib/fire-tv";
 import {
   locateTrickplayThumbnail,
   trickplayTileUrl,
@@ -32,7 +33,7 @@ const SEEK_STEP_SECONDS = 5;
 const SEEK_PAGE_SECONDS = 30;
 
 const CONTROL_BUTTON_CLASS =
-  "inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+  "inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white fire:size-11";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -76,6 +77,7 @@ export function PlayerControls({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
   const hideTimerRef = useRef<number | null>(null);
+  const hidingRef = useRef(false);
 
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -165,13 +167,20 @@ export function PlayerControls({
       hideTimerRef.current = null;
       const video = videoRef.current;
       const controls = controlsRef.current;
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       if (
         video &&
         !video.paused &&
         !video.ended &&
         controls &&
-        !isKeyboardFocusInside(document.activeElement, controls)
+        !controls.hasAttribute("inert") &&
+        (isFireTvDisplay() || !isKeyboardFocusInside(active, controls))
       ) {
+        if (isFireTvDisplay() && active && controls.contains(active)) {
+          hidingRef.current = true;
+          active.blur();
+          hidingRef.current = false;
+        }
         setVisible(false);
       }
     }, HIDE_CONTROLS_DELAY_MS);
@@ -200,7 +209,7 @@ export function PlayerControls({
   }, [revealControls]);
 
   useEffect(() => {
-    if (paused || ended || focusInside) {
+    if (paused || ended || (focusInside && !isFireTvDisplay())) {
       setVisible(true);
       clearHideTimer();
       return;
@@ -433,6 +442,7 @@ export function PlayerControls({
       return;
     }
     setFocusInside(false);
+    if (hidingRef.current) return;
     revealControls();
   }
 
@@ -441,6 +451,7 @@ export function PlayerControls({
   return (
     <div
       ref={controlsRef}
+      data-player-controls=""
       className={`absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-3 pb-2 pt-3 text-white transition-opacity duration-300${
         visible ? "" : " pointer-events-none opacity-0"
       }`}
@@ -453,6 +464,7 @@ export function PlayerControls({
         <div
           ref={timelineRef}
           role="slider"
+          data-dpad-player-timeline=""
           tabIndex={seekable ? 0 : -1}
           aria-label="Seek"
           aria-valuemin={0}
@@ -460,7 +472,7 @@ export function PlayerControls({
           aria-valuenow={Math.floor(displayTime)}
           aria-valuetext={`${formatClock(displayTime)} of ${formatClock(duration)}`}
           aria-disabled={seekable ? undefined : "true"}
-          className="flex h-5 cursor-pointer touch-none select-none items-center rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="flex h-5 cursor-pointer touch-none select-none items-center rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white fire:h-11"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
@@ -469,13 +481,13 @@ export function PlayerControls({
           onPointerLeave={handlePointerLeave}
           onKeyDown={handleKeyDown}
         >
-          <div className="relative h-1 w-full rounded-full bg-white/30">
+          <div className="relative h-1 w-full rounded-full bg-white/30 fire:h-1.5">
             <div
               className="h-full rounded-full bg-white"
               style={{ width: `${progressPercent}%` }}
             />
             <span
-              className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow"
+              className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow fire:size-4"
               style={{ left: `${progressPercent}%` }}
             />
           </div>
@@ -515,10 +527,11 @@ export function PlayerControls({
           </div>
         ) : null}
       </div>
-      <div className="flex h-8 items-center gap-1">
+      <div className="flex h-8 items-center gap-1 fire:h-11">
         <button
           type="button"
           className={CONTROL_BUTTON_CLASS}
+          data-dpad-autofocus=""
           onClick={onTogglePlay}
           aria-label={playing ? "Pause" : "Play"}
         >
@@ -548,9 +561,9 @@ export function PlayerControls({
           value={muted ? 0 : volume}
           onChange={handleVolumeChange}
           aria-label="Volume"
-          className="ml-1 hidden h-1 w-20 accent-white sm:block"
+          className="ml-1 hidden h-1 w-20 accent-white sm:block fire:hidden"
         />
-        <span className="ml-auto shrink-0 text-xs tabular-nums">
+        <span className="ml-auto shrink-0 text-xs tabular-nums fire:text-sm">
           {formatClock(displayTime)} / {formatClock(duration)}
         </span>
         <button

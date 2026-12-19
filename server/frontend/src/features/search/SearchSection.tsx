@@ -59,12 +59,14 @@ export function SearchSection() {
           <SearchIcon className="size-5" />
         </InputGroupAddon>
         <InputGroupInput
+          data-dpad-autofocus=""
+          data-dpad-search-input=""
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Type your search here…"
           aria-label="Search movies and series"
           autoComplete="off"
-          className="h-full pl-3! text-lg caret-primary placeholder:text-muted-foreground md:text-lg"
+          className="h-full pl-3! text-lg caret-primary placeholder:text-muted-foreground md:text-lg fire:text-base"
         />
         {searchQuery.isFetching ? (
           <InputGroupAddon align="inline-end" className="pr-0">
@@ -89,7 +91,7 @@ export function SearchSection() {
       ) : null}
 
       {!searchEnabled ? (
-        <div className="flex min-h-90 flex-1 items-center justify-center dashed-frame px-6 py-12">
+        <div className="flex min-h-90 flex-1 items-center justify-center dashed-frame px-6 py-12 fire:min-h-56">
           <p className="text-center text-sm text-muted-foreground">
             Results will appear as you begin typing…
           </p>

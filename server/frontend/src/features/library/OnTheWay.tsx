@@ -45,10 +45,10 @@ export function OnTheWay({ entries }: { entries: LibraryEntry[] }) {
       >
         On the way
       </h2>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4">
-        {ordered.map((entry) => (
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4 fire:grid-cols-[repeat(auto-fill,minmax(260px,1fr))]">
+        {ordered.map((entry, index) => (
           <li key={entry.key}>
-            <OnTheWayCard entry={entry} />
+            <OnTheWayCard entry={entry} autofocus={index === 0} />
           </li>
         ))}
       </ul>
@@ -56,7 +56,7 @@ export function OnTheWay({ entries }: { entries: LibraryEntry[] }) {
   );
 }
 
-function OnTheWayCard({ entry }: { entry: LibraryEntry }) {
+function OnTheWayCard({ entry, autofocus }: { entry: LibraryEntry; autofocus: boolean }) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const title = entryTitle(entry) || "Untitled";
   const imageUrl = entry.requested?.imageUrl ?? entry.activity?.imageUrl;
@@ -82,7 +82,12 @@ function OnTheWayCard({ entry }: { entry: LibraryEntry }) {
       )}
     >
       {href ? (
-        <a href={href} aria-label={title} className="absolute inset-0 rounded-xl" />
+        <a
+          href={href}
+          aria-label={title}
+          data-dpad-autofocus={autofocus ? "" : undefined}
+          className="absolute inset-0 rounded-xl"
+        />
       ) : null}
       <div className="pointer-events-none relative flex gap-3">
         <div className="flex h-21 w-14 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted">
