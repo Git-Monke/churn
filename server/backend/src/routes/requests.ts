@@ -86,6 +86,27 @@ export function registerRequestRoutes(
     reply.header("cache-control", "no-store");
     const auth = requireAuth(request);
     const input = request.body;
+    const lookupTerm =
+      input.kind === "movie"
+        ? input.tmdbId !== undefined
+          ? `tmdb:${input.tmdbId}`
+          : input.imdbId !== undefined
+            ? `imdb:${input.imdbId}`
+            : undefined
+        : input.tvdbId !== undefined
+          ? `tvdb:${input.tvdbId}`
+          : input.imdbId !== undefined
+            ? `imdb:${input.imdbId}`
+            : undefined;
+    if (!lookupTerm) {
+      throw new ApiError(
+        400,
+        "invalid_request",
+        input.kind === "movie"
+          ? "tmdbId or imdbId is required for a movie request"
+          : "tvdbId or imdbId is required for a series request",
+      );
+    }
     const service: ArrServiceId = input.kind === "movie" ? "radarr" : "sonarr";
     const serviceConfig = config.services[service];
     if (!serviceConfig.apiKey) {
@@ -98,7 +119,7 @@ export function registerRequestRoutes(
 
     const timeoutMs = Math.max(config.requestTimeoutMs, config.searchTimeoutMs);
     const client = createArrClient(service, serviceConfig, timeoutMs);
-    const term = input.kind === "movie" ? `tmdb:${input.tmdbId}` : `tvdb:${input.tvdbId}`;
+    const term = lookupTerm;
     const [lookupResult, libraryResult, profileResult, folderResult] = await Promise.allSettled([
       input.kind === "movie" ? client.lookupMovie(term) : client.lookupSeries(term),
       input.kind === "movie" ? client.listMovies() : client.listSeries(),
@@ -223,15 +244,22 @@ async function addMovieRequest(
   folders: ServarrRootFolder[],
 ): Promise<CreateRequestResponse> {
   const tmdbId = input.tmdbId;
-  if (tmdbId === undefined) {
-    throw new ApiError(400, "invalid_request", "tmdbId is required for a movie request");
-  }
-  const resource = lookup.find((movie) => movie.tmdbId === tmdbId);
+  const imdbId = input.imdbId;
+  const resource = lookup.find((movie) =>
+    tmdbId !== undefined
+      ? movie.tmdbId === tmdbId
+      : imdbId !== undefined && matchesImdbId(movie.imdbId, imdbId),
+  );
   if (!resource) {
     throw new ApiError(404, "not_found", "Movie not found upstream");
   }
 
-  const existing = library.find((movie) => movie.tmdbId === tmdbId);
+  const resolvedTmdbId = tmdbId ?? resource.tmdbId;
+  const existing = library.find(
+    (movie) =>
+      (resolvedTmdbId !== undefined && movie.tmdbId === resolvedTmdbId) ||
+      (imdbId !== undefined && matchesImdbId(movie.imdbId, imdbId)),
+  );
   if (existing) {
     const entry = movieMetadataEntry(existing);
     if (entry) {
@@ -293,15 +321,22 @@ async function addSeriesRequest(
   folders: ServarrRootFolder[],
 ): Promise<CreateRequestResponse> {
   const tvdbId = input.tvdbId;
-  if (tvdbId === undefined) {
-    throw new ApiError(400, "invalid_request", "tvdbId is required for a series request");
-  }
-  const resource = lookup.find((series) => series.tvdbId === tvdbId);
+  const imdbId = input.imdbId;
+  const resource = lookup.find((series) =>
+    tvdbId !== undefined
+      ? series.tvdbId === tvdbId
+      : imdbId !== undefined && matchesImdbId(series.imdbId, imdbId),
+  );
   if (!resource) {
     throw new ApiError(404, "not_found", "Series not found upstream");
   }
 
-  const existing = library.find((series) => series.tvdbId === tvdbId);
+  const resolvedTvdbId = tvdbId ?? resource.tvdbId;
+  const existing = library.find(
+    (series) =>
+      (resolvedTvdbId !== undefined && series.tvdbId === resolvedTvdbId) ||
+      (imdbId !== undefined && matchesImdbId(series.imdbId, imdbId)),
+  );
   if (existing) {
     const entry = seriesMetadataEntry(existing);
     if (entry) {
@@ -425,4 +460,8 @@ function resolveOptions(
     qualityProfileId,
     rootFolderPath: folder.path,
   };
+}
+
+function matchesImdbId(left: string | undefined, right: string): boolean {
+  return left?.toLowerCase() === right.toLowerCase();
 }

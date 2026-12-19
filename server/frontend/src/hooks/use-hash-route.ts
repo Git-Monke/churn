@@ -17,6 +17,7 @@ export type AppRoute =
   | { page: "movie"; source: MovieSource; id: string }
   | { page: "play"; id: string; from?: ShowReturnContext; restart?: boolean }
   | { page: "search" }
+  | { page: "discover" }
   | { page: "people" }
   | { page: "indexers" };
 
@@ -124,6 +125,9 @@ export function parseHash(hash: string): AppRoute {
   }
   if (parts.length === 1 && parts[0] === "search") {
     return { page: "search" };
+  }
+  if (parts.length === 1 && parts[0] === "discover") {
+    return { page: "discover" };
   }
   if (parts.length === 1 && parts[0] === "people") {
     return { page: "people" };

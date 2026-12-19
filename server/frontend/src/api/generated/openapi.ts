@@ -1007,6 +1007,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Top-rated titles from the local IMDb catalogue */
+        get: operations["discover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requests/options": {
         parameters: {
             query?: never;
@@ -1465,6 +1482,30 @@ export interface components {
             detail?: string;
             /** @description Recent automatic release re-picks, newest first. */
             repicks?: components["schemas"]["ReleaseRepickEvent"][];
+        };
+        DiscoverResult: {
+            key: string;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            imdbId: string;
+            title: string;
+            year?: number;
+            rating: number;
+            votes: number;
+            genres: string[];
+            imageUrl?: string;
+            inLibrary: boolean | null;
+            libraryHref?: string;
+        };
+        DiscoverResponse: {
+            results: components["schemas"]["DiscoverResult"][];
+            /** @description Titles matching the type and genre filters. */
+            total: number;
+            /** @description 1-based page number, clamped to the page count. */
+            page: number;
+            pageCount: number;
+            /** @description Genres available for the selected type. */
+            genres: string[];
         };
         /** @description The signed-in person's share of the disk. */
         DiskShareSummary: {
@@ -2146,13 +2187,15 @@ export interface components {
         CreateMovieRequest: {
             /** @enum {string} */
             kind: "movie";
-            tmdbId: number;
+            tmdbId?: number;
+            imdbId?: string;
             options?: components["schemas"]["RequestOptionsInput"];
         };
         CreateSeriesRequest: {
             /** @enum {string} */
             kind: "series";
-            tvdbId: number;
+            tvdbId?: number;
+            imdbId?: string;
             options?: components["schemas"]["RequestOptionsInput"];
         };
         SearchResult: {
@@ -4213,6 +4256,42 @@ export interface operations {
                 };
                 content: {
                     "image/*": string;
+                };
+            };
+            /** @description The request failed. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    discover: {
+        parameters: {
+            query?: {
+                kind?: "movie" | "series";
+                genre?: string;
+                minVotes?: string;
+                minRating?: string;
+                page?: string;
+                pageSize?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverResponse"];
                 };
             };
             /** @description The request failed. */

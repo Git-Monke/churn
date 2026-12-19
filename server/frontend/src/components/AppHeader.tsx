@@ -26,7 +26,8 @@ interface AppHeaderProps {
 
 const NAV_ITEMS = [
   { page: "library", label: "Library", href: "#/library" },
-  { page: "search", label: "Find something new", href: "#/search" },
+  { page: "search", label: "Search", href: "#/search" },
+  { page: "discover", label: "Discover", href: "#/discover" },
   { page: "services", label: "Status", href: "#/services" },
 ] as const;
 

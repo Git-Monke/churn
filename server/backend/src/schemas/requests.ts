@@ -85,7 +85,8 @@ export const CreateMovieRequest = model(
   "CreateMovieRequest",
   Type.Object({
     kind: stringEnum(["movie"]),
-    tmdbId: PositiveInteger,
+    tmdbId: Type.Optional(PositiveInteger),
+    imdbId: Type.Optional(Type.String({ pattern: "^tt[0-9]{7,}$" })),
     options: Type.Optional(ref(RequestOptionsInput)),
   }),
 );
@@ -95,7 +96,8 @@ export const CreateSeriesRequest = model(
   "CreateSeriesRequest",
   Type.Object({
     kind: stringEnum(["series"]),
-    tvdbId: PositiveInteger,
+    tvdbId: Type.Optional(PositiveInteger),
+    imdbId: Type.Optional(Type.String({ pattern: "^tt[0-9]{7,}$" })),
     options: Type.Optional(ref(RequestOptionsInput)),
   }),
 );

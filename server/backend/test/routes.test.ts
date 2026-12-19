@@ -2007,6 +2007,481 @@ describe("request options", () => {
   });
 });
 
+describe("discover", () => {
+  function writeCatalog(config: AppConfig, entries: unknown[]): void {
+    const directory = path.join(config.serverDir, ".churn-cache", "imdb");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(path.join(directory, "top.json"), JSON.stringify(entries), "utf8");
+  }
+
+  it("returns the local catalogue with poster artwork from Radarr and Sonarr", async () => {
+    const config = makeConfig();
+    writeCatalog(config, [
+      {
+        tconst: "tt100",
+        kind: "movie",
+        title: "Top Movie",
+        year: 2000,
+        rating: 9.3,
+        votes: 500000,
+        genres: ["Drama", "Crime"],
+      },
+      {
+        tconst: "tt200",
+        kind: "series",
+        title: "Top Show",
+        year: 2005,
+        rating: 9.1,
+        votes: 400000,
+        genres: ["Drama", "Thriller"],
+      },
+    ]);
+    installFetch((url) => {
+      if (
+        url.includes("radarr.test") &&
+        url.includes("/api/v3/movie/lookup") &&
+        url.includes("term=imdb%3Att100")
+      ) {
+        return jsonResponse([
+          {
+            imdbId: "TT100",
+            images: [
+              {
+                coverType: "poster",
+                remoteUrl: "https://image.tmdb.org/t/p/original/movie.jpg",
+              },
+            ],
+          },
+        ]);
+      }
+      if (
+        url.includes("sonarr.test") &&
+        url.includes("/api/v3/series/lookup") &&
+        url.includes("term=imdb%3Att200")
+      ) {
+        return jsonResponse([
+          {
+            imdbId: "tt200",
+            images: [
+              {
+                coverType: "poster",
+                remoteUrl: "https://image.tmdb.org/t/p/original/show.jpg",
+              },
+            ],
+          },
+        ]);
+      }
+      if (url.includes("radarr.test") && url.endsWith("/api/v3/movie")) {
+        return jsonResponse([]);
+      }
+      if (url.includes("sonarr.test") && url.endsWith("/api/v3/series")) {
+        return jsonResponse([]);
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(config);
+    const response = await app.inject({ method: "GET", url: "/api/discover" });
+    const body = response.json();
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(body).toEqual({
+      results: [
+        {
+          key: "movie:tt100",
+          kind: "movie",
+          imdbId: "tt100",
+          title: "Top Movie",
+          year: 2000,
+          rating: 9.3,
+          votes: 500000,
+          genres: ["Drama", "Crime"],
+          imageUrl:
+            "/api/search/images/radarr?url=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Foriginal%2Fmovie.jpg",
+          inLibrary: false,
+        },
+        {
+          key: "series:tt200",
+          kind: "series",
+          imdbId: "tt200",
+          title: "Top Show",
+          year: 2005,
+          rating: 9.1,
+          votes: 400000,
+          genres: ["Drama", "Thriller"],
+          imageUrl:
+            "/api/search/images/sonarr?url=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Foriginal%2Fshow.jpg",
+          inLibrary: false,
+        },
+      ],
+      total: 2,
+      page: 1,
+      pageCount: 1,
+      genres: ["Crime", "Drama", "Thriller"],
+    });
+    await app.close();
+  });
+
+  it("reports a missing catalogue with the build script guidance", async () => {
+    const app = await buildAuthedServer(makeConfig());
+    const response = await app.inject({ method: "GET", url: "/api/discover" });
+    const body = response.json();
+
+    expect(response.statusCode).toBe(503);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(body.error.code).toBe("catalog_unavailable");
+    expect(body.error.message).toContain("node scripts/build-imdb-catalog.mjs");
+    await app.close();
+  });
+
+  it("keeps the card when poster lookup fails", async () => {
+    const config = makeConfig();
+    writeCatalog(config, [
+      {
+        tconst: "tt300",
+        kind: "movie",
+        title: "Broken Poster",
+        year: 1999,
+        rating: 8.7,
+        votes: 120000,
+        genres: ["Drama"],
+      },
+    ]);
+    installFetch((url) => {
+      if (url.includes("radarr.test") && url.includes("/api/v3/movie/lookup")) {
+        return jsonResponse({ message: "boom" }, 500);
+      }
+      if (url.includes("radarr.test") && url.endsWith("/api/v3/movie")) {
+        return jsonResponse([]);
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(config);
+    const response = await app.inject({ method: "GET", url: "/api/discover" });
+    const body = response.json();
+
+    expect(response.statusCode).toBe(200);
+    expect(body.results).toEqual([
+      {
+        key: "movie:tt300",
+        kind: "movie",
+        imdbId: "tt300",
+        title: "Broken Poster",
+        year: 1999,
+        rating: 8.7,
+        votes: 120000,
+        genres: ["Drama"],
+        inLibrary: false,
+      },
+    ]);
+    await app.close();
+  });
+
+  it("filters by type and genre and paginates the catalogue", async () => {
+    const config = makeConfig();
+    writeCatalog(
+      config,
+      Array.from({ length: 30 }, (_, index) => ({
+        tconst: `tt${1000 + index}`,
+        kind: index % 2 === 0 ? "movie" : "series",
+        title: `Title ${index + 1}`,
+        year: 2000 + index,
+        rating: 9 - index / 100,
+        votes: 500000 - index,
+        genres:
+          index % 2 === 0
+            ? index % 3 === 0
+              ? ["Drama", "Crime"]
+              : ["Comedy"]
+            : index % 3 === 0
+              ? ["Drama"]
+              : ["Mystery"],
+      })),
+    );
+    installFetch((url) => {
+      if (url.includes("/lookup")) {
+        return jsonResponse([]);
+      }
+      if (url.endsWith("/api/v3/movie") || url.endsWith("/api/v3/series")) {
+        return jsonResponse([]);
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(config);
+    const firstResponse = await app.inject({ method: "GET", url: "/api/discover?pageSize=9" });
+    const firstBody = firstResponse.json();
+
+    expect(firstResponse.statusCode).toBe(200);
+    expect(firstBody.total).toBe(30);
+    expect(firstBody.page).toBe(1);
+    expect(firstBody.pageCount).toBe(4);
+    expect(firstBody.genres).toEqual(["Comedy", "Crime", "Drama", "Mystery"]);
+    expect(firstBody.results).toHaveLength(9);
+    expect(firstBody.results[0]).toMatchObject({
+      key: "movie:tt1000",
+      kind: "movie",
+      genres: ["Drama", "Crime"],
+    });
+    expect(firstBody.results[8].key).toBe("movie:tt1008");
+
+    const secondResponse = await app.inject({
+      method: "GET",
+      url: "/api/discover?page=2&pageSize=9",
+    });
+    const secondBody = secondResponse.json();
+
+    expect(secondBody.page).toBe(2);
+    expect(secondBody.results).toHaveLength(9);
+    expect(secondBody.results[0].key).toBe("series:tt1009");
+
+    const filteredResponse = await app.inject({
+      method: "GET",
+      url: "/api/discover?kind=movie&genre=Drama",
+    });
+    const filteredBody = filteredResponse.json();
+
+    expect(filteredResponse.statusCode).toBe(200);
+    expect(filteredBody.total).toBe(5);
+    expect(filteredBody.pageCount).toBe(1);
+    expect(filteredBody.genres).toEqual(["Comedy", "Crime", "Drama"]);
+    expect(
+      filteredBody.results.map((result: { imdbId: string }) => result.imdbId),
+    ).toEqual(["tt1000", "tt1006", "tt1012", "tt1018", "tt1024"]);
+
+    const seriesResponse = await app.inject({
+      method: "GET",
+      url: "/api/discover?kind=series&genre=Mystery",
+    });
+    const seriesBody = seriesResponse.json();
+
+    expect(seriesBody.total).toBe(10);
+    expect(seriesBody.genres).toEqual(["Drama", "Mystery"]);
+    await app.close();
+  });
+
+  it("applies minimum vote and rating filters", async () => {
+    const config = makeConfig();
+    writeCatalog(config, [
+      {
+        tconst: "tt1",
+        kind: "movie",
+        title: "Crowd Favorite",
+        year: 2000,
+        rating: 9.2,
+        votes: 200000,
+        genres: ["Drama"],
+      },
+      {
+        tconst: "tt2",
+        kind: "movie",
+        title: "Solid",
+        year: 2001,
+        rating: 8.0,
+        votes: 20000,
+        genres: ["Drama"],
+      },
+      {
+        tconst: "tt3",
+        kind: "movie",
+        title: "Low Rated",
+        year: 2002,
+        rating: 7.0,
+        votes: 200000,
+        genres: ["Drama"],
+      },
+      {
+        tconst: "tt4",
+        kind: "movie",
+        title: "Low Votes",
+        year: 2003,
+        rating: 9.0,
+        votes: 500,
+        genres: ["Drama"],
+      },
+    ]);
+    installFetch((url) => {
+      if (url.includes("/lookup")) {
+        return jsonResponse([]);
+      }
+      if (url.endsWith("/api/v3/movie") || url.endsWith("/api/v3/series")) {
+        return jsonResponse([]);
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(config);
+    const defaultsResponse = await app.inject({ method: "GET", url: "/api/discover" });
+    const defaultsBody = defaultsResponse.json();
+
+    expect(defaultsResponse.statusCode).toBe(200);
+    expect(
+      defaultsBody.results.map((result: { imdbId: string }) => result.imdbId),
+    ).toEqual(["tt1", "tt2"]);
+
+    const relaxedResponse = await app.inject({
+      method: "GET",
+      url: "/api/discover?minVotes=100&minRating=0",
+    });
+    const relaxedBody = relaxedResponse.json();
+
+    expect(relaxedBody.total).toBe(4);
+
+    const strictRatingResponse = await app.inject({
+      method: "GET",
+      url: "/api/discover?minRating=8.5",
+    });
+    const strictRatingBody = strictRatingResponse.json();
+
+    expect(
+      strictRatingBody.results.map((result: { imdbId: string }) => result.imdbId),
+    ).toEqual(["tt1"]);
+
+    const strictVotesResponse = await app.inject({
+      method: "GET",
+      url: "/api/discover?minVotes=200000&minRating=7",
+    });
+    const strictVotesBody = strictVotesResponse.json();
+
+    expect(
+      strictVotesBody.results.map((result: { imdbId: string }) => result.imdbId),
+    ).toEqual(["tt1", "tt3"]);
+    await app.close();
+  });
+
+  it("marks titles already in Radarr and Sonarr with library links", async () => {
+    const config = makeConfig();
+    writeCatalog(config, [
+      {
+        tconst: "tt100",
+        kind: "movie",
+        title: "Owned Movie",
+        year: 2001,
+        rating: 9.2,
+        votes: 300000,
+        genres: ["Drama"],
+      },
+      {
+        tconst: "tt200",
+        kind: "series",
+        title: "Owned Show",
+        year: 2002,
+        rating: 9.0,
+        votes: 200000,
+        genres: ["Comedy"],
+      },
+    ]);
+    installFetch((url) => {
+      if (url.includes("radarr.test")) {
+        if (url.includes("/movie/lookup")) return jsonResponse([]);
+        if (url.endsWith("/api/v3/movie")) {
+          return jsonResponse([{ imdbId: "TT100", id: 42 }]);
+        }
+      }
+      if (url.includes("sonarr.test")) {
+        if (url.includes("/series/lookup")) return jsonResponse([]);
+        if (url.endsWith("/api/v3/series")) {
+          return jsonResponse([{ imdbId: "tt200", id: 17 }]);
+        }
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(config);
+    const response = await app.inject({ method: "GET", url: "/api/discover" });
+    const body = response.json();
+
+    expect(response.statusCode).toBe(200);
+    expect(body.results).toEqual([
+      {
+        key: "movie:tt100",
+        kind: "movie",
+        imdbId: "tt100",
+        title: "Owned Movie",
+        year: 2001,
+        rating: 9.2,
+        votes: 300000,
+        genres: ["Drama"],
+        inLibrary: true,
+        libraryHref: "#/library/movie/radarr/42",
+      },
+      {
+        key: "series:tt200",
+        kind: "series",
+        imdbId: "tt200",
+        title: "Owned Show",
+        year: 2002,
+        rating: 9.0,
+        votes: 200000,
+        genres: ["Comedy"],
+        inLibrary: true,
+        libraryHref: "#/library/show/sonarr/17",
+      },
+    ]);
+    await app.close();
+  });
+
+  it("reports unknown library state when an Arr list fails", async () => {
+    const config = makeConfig();
+    writeCatalog(config, [
+      {
+        tconst: "tt400",
+        kind: "movie",
+        title: "Unreachable Library",
+        year: 2004,
+        rating: 8.6,
+        votes: 150000,
+        genres: ["Drama"],
+      },
+    ]);
+    installFetch((url) => {
+      if (url.includes("radarr.test")) {
+        if (url.includes("/movie/lookup")) {
+          return jsonResponse([
+            {
+              imdbId: "tt400",
+              images: [
+                {
+                  coverType: "poster",
+                  remoteUrl: "https://image.tmdb.org/t/p/original/unreachable.jpg",
+                },
+              ],
+            },
+          ]);
+        }
+        if (url.endsWith("/api/v3/movie")) {
+          return jsonResponse({ message: "boom" }, 500);
+        }
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(config);
+    const response = await app.inject({ method: "GET", url: "/api/discover" });
+    const body = response.json();
+
+    expect(response.statusCode).toBe(200);
+    expect(body.results).toEqual([
+      {
+        key: "movie:tt400",
+        kind: "movie",
+        imdbId: "tt400",
+        title: "Unreachable Library",
+        year: 2004,
+        rating: 8.6,
+        votes: 150000,
+        genres: ["Drama"],
+        imageUrl:
+          "/api/search/images/radarr?url=https%3A%2F%2Fimage.tmdb.org%2Ft%2Fp%2Foriginal%2Funreachable.jpg",
+        inLibrary: null,
+      },
+    ]);
+    await app.close();
+  });
+});
+
 describe("search", () => {
   it("merges Sonarr and Radarr results and marks library matches", async () => {
     installFetch((url) => {
@@ -2721,6 +3196,82 @@ describe("create requests", () => {
       expect.stringContaining("/api/v3/movie"),
       expect.objectContaining({ method: "POST" }),
     );
+    await app.close();
+  });
+
+  it("adds a movie resolved from an IMDb ID", async () => {
+    let lookupUrl = "";
+    let posted: Record<string, unknown> | undefined;
+    installFetch((url, init) => {
+      if (url.includes("/movie/lookup")) {
+        lookupUrl = url;
+        return jsonResponse([movieLookup]);
+      }
+      if (url.endsWith("/api/v3/movie")) {
+        if (init?.method === "POST") {
+          posted = readBody(init);
+          return jsonResponse({ ...movieLookup, id: 7 });
+        }
+        return jsonResponse([]);
+      }
+      if (url.includes("/qualityprofile")) return jsonResponse(profiles);
+      if (url.includes("/rootfolder")) return jsonResponse(rootFolders);
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(makeConfig());
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/requests",
+      payload: { kind: "movie", imdbId: "tt1160419" },
+    });
+    const body = response.json();
+
+    expect(response.statusCode).toBe(200);
+    expect(lookupUrl).toContain("term=imdb%3Att1160419");
+    expect(body).toMatchObject({
+      status: "added",
+      service: "radarr",
+      title: "Dune",
+      id: 7,
+    });
+    expect(posted).toMatchObject({ title: "Dune", tmdbId: 438631 });
+    await app.close();
+  });
+
+  it("adds a series resolved from an IMDb ID", async () => {
+    const lookup = { ...seriesLookup, imdbId: "tt11280740" };
+    let lookupUrl = "";
+    let posted: Record<string, unknown> | undefined;
+    installFetch((url, init) => {
+      if (url.includes("/series/lookup")) {
+        lookupUrl = url;
+        return jsonResponse([lookup]);
+      }
+      if (url.endsWith("/api/v3/series")) {
+        if (init?.method === "POST") {
+          posted = readBody(init);
+          return jsonResponse({ ...lookup, id: 11 });
+        }
+        return jsonResponse([]);
+      }
+      if (url.includes("/qualityprofile")) return jsonResponse(profiles);
+      if (url.includes("/rootfolder")) return jsonResponse(rootFolders);
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(makeConfig());
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/requests",
+      payload: { kind: "series", imdbId: "tt11280740" },
+    });
+    const body = response.json();
+
+    expect(response.statusCode).toBe(200);
+    expect(lookupUrl).toContain("term=imdb%3Att11280740");
+    expect(body).toMatchObject({ status: "added", service: "sonarr", id: 11 });
+    expect(posted).toMatchObject({ tvdbId: 371980 });
     await app.close();
   });
 

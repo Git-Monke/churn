@@ -1,19 +1,9 @@
 import { useState } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CircleAlertIcon, Loader2Icon, SearchIcon } from "lucide-react";
-import { toast } from "sonner";
 
-import {
-  createRequest,
-  fetchRequestOptions,
-  fetchSearch,
-} from "@/api/client";
-import type {
-  CreateRequestInput,
-  SearchResponse,
-  SearchResult,
-  SearchServiceState,
-} from "@/api/types";
+import { fetchSearch } from "@/api/client";
+import type { SearchServiceState } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -30,13 +20,8 @@ import {
 } from "@/components/ui/input-group";
 
 import { SearchResults, SearchResultsSkeleton } from "@/features/search/SearchResults";
+import { useTitleRequest } from "@/features/search/use-title-request";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { useRequestDefaults } from "@/features/search/use-request-defaults";
-
-interface RequestMutationVariables {
-  input: CreateRequestInput;
-  result: SearchResult;
-}
 
 export function SearchSection() {
   const [query, setQuery] = useState("");
@@ -44,18 +29,13 @@ export function SearchSection() {
   const debounced = useDebouncedValue(query, 350);
   const term = debounced.trim();
   const searchEnabled = term.length > 0;
-  const queryClient = useQueryClient();
-  const [requestErrors, setRequestErrors] = useState<Record<string, string>>({});
-  const [requestLinks, setRequestLinks] = useState(() =>
-    queryClient.getQueryData<Record<string, string>>(["search-request-links"]) ?? {},
-  );
-
-  const optionsQuery = useQuery({
-    queryKey: ["request-options"],
-    queryFn: fetchRequestOptions,
-    staleTime: 5 * 60_000,
-  });
-  const defaults = useRequestDefaults(optionsQuery.data);
+  const {
+    requestLinks,
+    requestErrors,
+    requestingKey,
+    requestDisabled,
+    handleRequest,
+  } = useTitleRequest();
 
   const searchQuery = useQuery({
     queryKey: ["search", term],
@@ -64,102 +44,6 @@ export function SearchSection() {
     staleTime: 60_000,
     placeholderData: keepPreviousData,
   });
-
-  const requestMutation = useMutation({
-    mutationFn: ({ input }: RequestMutationVariables) => createRequest(input),
-    onSuccess: (data, variables) => {
-      const key = requestKey(variables.input);
-      const href = data.id === undefined ? undefined : data.service === "sonarr"
-        ? `#/library/show/sonarr/${data.id}`
-        : `#/library/movie/radarr/${data.id}`;
-      if (href) {
-        const links = queryClient.setQueryData<Record<string, string>>(
-          ["search-request-links"],
-          (previous) => ({ ...previous, [key]: href }),
-        );
-        if (links) setRequestLinks(links);
-      }
-      if (data.status === "added") {
-        toast.success(`Requested ${formatTitle(data.title, data.year)}`, {
-          description:
-            "Added to the library. Searching for releases in the background.",
-        });
-      } else {
-        toast.info(`${formatTitle(data.title, data.year)} is already requested`);
-      }
-      if (href) window.location.hash = href;
-      queryClient.setQueriesData<SearchResponse>({ queryKey: ["search"] }, (current) =>
-        current
-          ? {
-              ...current,
-              results: current.results.map((result) =>
-                result.key === key ? { ...result, inLibrary: true } : result,
-              ),
-            }
-          : current,
-      );
-      void queryClient.invalidateQueries({ queryKey: ["search"] });
-      void queryClient.invalidateQueries({ queryKey: ["status"] });
-      void queryClient.invalidateQueries({ queryKey: ["activity"] });
-      void queryClient.invalidateQueries({ queryKey: ["requested-library"] });
-    },
-    onError: (error, { result }) => reportRequestError(result.key, error.message),
-  });
-
-  const requestingKey =
-    requestMutation.isPending && requestMutation.variables
-      ? requestKey(requestMutation.variables.input)
-      : null;
-
-  function reportRequestError(key: string, message: string) {
-    setRequestErrors((errors) => ({ ...errors, [key]: message }));
-  }
-
-  function handleRequest(result: SearchResult) {
-    if (requestMutation.isPending) return;
-    const service = result.kind === "movie" ? "radarr" : "sonarr";
-    const serviceOptions = optionsQuery.data?.services[service];
-    if (serviceOptions && serviceOptions.state !== "ok") {
-      reportRequestError(result.key, serviceOptions.detail ?? `${service === "sonarr" ? "Sonarr" : "Radarr"} is not ready.`);
-      return;
-    }
-
-    const serviceDefaults = defaults[service];
-    if (
-      serviceDefaults.qualityProfileId === undefined ||
-      !serviceDefaults.rootFolderPath
-    ) {
-      reportRequestError(result.key, "Choose a quality profile and root folder in Request options, then retry.");
-      return;
-    }
-
-    const options = {
-      qualityProfileId: serviceDefaults.qualityProfileId,
-      rootFolderPath: serviceDefaults.rootFolderPath,
-    };
-    let input: CreateRequestInput;
-
-    if (result.kind === "movie") {
-      if (result.tmdbId === undefined) {
-        reportRequestError(result.key, "This movie cannot be requested because it has no TMDB ID.");
-        return;
-      }
-      input = { kind: "movie", tmdbId: result.tmdbId, options };
-    } else {
-      if (result.tvdbId === undefined) {
-        reportRequestError(result.key, "This series cannot be requested because it has no TVDB ID.");
-        return;
-      }
-      input = { kind: "series", tvdbId: result.tvdbId, options };
-    }
-
-    setRequestErrors((errors) => {
-      const next = { ...errors };
-      delete next[result.key];
-      return next;
-    });
-    requestMutation.mutate({ input, result });
-  }
 
   const searchData = searchQuery.data;
   const results = searchData?.results ?? [];
@@ -225,7 +109,7 @@ export function SearchSection() {
           requestErrors={requestErrors}
           onRequest={handleRequest}
           requestingKey={requestingKey}
-          requestDisabled={optionsQuery.isLoading || requestMutation.isPending}
+          requestDisabled={requestDisabled}
         />
       ) : null}
 
@@ -262,12 +146,4 @@ function SearchServiceNotice({ service }: { service: SearchServiceState }) {
       </AlertDescription>
     </Alert>
   );
-}
-
-function requestKey(input: CreateRequestInput): string {
-  return input.kind === "movie" ? `movie:${input.tmdbId}` : `series:${input.tvdbId}`;
-}
-
-function formatTitle(title: string, year?: number): string {
-  return year ? `${title} (${year})` : title;
 }

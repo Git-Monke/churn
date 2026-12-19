@@ -146,9 +146,26 @@ describe("request validation", () => {
       }),
       "blank folder",
     );
+    await expectRejected(send("POST", "/api/requests", { kind: "movie" }), "missing movie id");
+    await expectRejected(send("POST", "/api/requests", { kind: "series" }), "missing series id");
+    await expectRejected(
+      send("POST", "/api/requests", { kind: "movie", imdbId: "tt123" }),
+      "short imdb id",
+    );
+    await expectRejected(
+      send("POST", "/api/requests", { kind: "series", imdbId: "nm1234567" }),
+      "malformed imdb id",
+    );
     // Valid, so it gets as far as calling Radarr, which the test does not stub.
     const stray = await send("POST", "/api/requests", { kind: "movie", tmdbId: 1, tvdbId: "x" });
     expect(stray.json().error.code).toBe("upstream_error");
+    expect(upstream.length).toBeGreaterThan(0);
+    upstream = [];
+    const byImdbId = await send("POST", "/api/requests", {
+      kind: "movie",
+      imdbId: "tt1234567",
+    });
+    expect(byImdbId.json().error.code).toBe("upstream_error");
     expect(upstream.length).toBeGreaterThan(0);
   });
 });

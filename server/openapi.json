@@ -944,6 +944,105 @@
         },
         "description": "Active downloads grouped by title."
       },
+      "DiscoverResult": {
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "imdbId",
+          "title",
+          "rating",
+          "votes",
+          "genres",
+          "inLibrary"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ]
+          },
+          "imdbId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "votes": {
+            "type": "integer"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "inLibrary": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "libraryHref": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscoverResponse": {
+        "type": "object",
+        "required": [
+          "results",
+          "total",
+          "page",
+          "pageCount",
+          "genres"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscoverResult"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "Titles matching the type and genre filters."
+          },
+          "page": {
+            "type": "integer",
+            "description": "1-based page number, clamped to the page count."
+          },
+          "pageCount": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Genres available for the selected type."
+          }
+        }
+      },
       "DiskShareSummary": {
         "type": "object",
         "required": [
@@ -3226,8 +3325,7 @@
       "CreateMovieRequest": {
         "type": "object",
         "required": [
-          "kind",
-          "tmdbId"
+          "kind"
         ],
         "properties": {
           "kind": {
@@ -3241,6 +3339,10 @@
             "minimum": 1,
             "maximum": 9007199254740991
           },
+          "imdbId": {
+            "type": "string",
+            "pattern": "^tt[0-9]{7,}$"
+          },
           "options": {
             "$ref": "#/components/schemas/RequestOptionsInput"
           }
@@ -3249,8 +3351,7 @@
       "CreateSeriesRequest": {
         "type": "object",
         "required": [
-          "kind",
-          "tvdbId"
+          "kind"
         ],
         "properties": {
           "kind": {
@@ -3263,6 +3364,10 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 9007199254740991
+          },
+          "imdbId": {
+            "type": "string",
+            "pattern": "^tt[0-9]{7,}$"
           },
           "options": {
             "$ref": "#/components/schemas/RequestOptionsInput"
@@ -6453,6 +6558,95 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/discover": {
+      "get": {
+        "operationId": "discover",
+        "summary": "Top-rated titles from the local IMDb catalogue",
+        "tags": [
+          "discover"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "series"
+              ]
+            },
+            "in": "query",
+            "name": "kind",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "genre",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$"
+            },
+            "in": "query",
+            "name": "minVotes",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?$"
+            },
+            "in": "query",
+            "name": "minRating",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "in": "query",
+            "name": "page",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]?$"
+            },
+            "in": "query",
+            "name": "pageSize",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverResponse"
                 }
               }
             }

@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from "@/features/auth/AuthProvider";
 import { PasskeySettings } from "@/features/auth/PasskeySettings";
 import { PasswordSettings } from "@/features/auth/PasswordSettings";
 import { useLibraryPosterNavigation } from "@/features/library/use-library-poster-navigation";
+import { DiscoverPage } from "@/pages/DiscoverPage";
 import { IndexersPage } from "@/pages/IndexersPage";
 import { LibraryPage } from "@/pages/LibraryPage";
 import { LoginPage } from "@/pages/LoginPage";
@@ -118,6 +119,7 @@ function Dashboard({ onManagePasskeys, onChangePassword }: {
           <MoviePage key={`${route.source}:${route.id}`} source={route.source} id={route.id} pendingPosterUrl={poster?.imageUrl} />
         ) : null}
         {route.page === "search" ? <SearchPage /> : null}
+        {route.page === "discover" ? <DiscoverPage /> : null}
         {route.page === "people" && isAdmin ? <PeoplePage /> : null}
         {route.page === "indexers" && isAdmin ? <IndexersPage /> : null}
         {route.page === "play" ? (

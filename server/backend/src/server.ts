@@ -28,6 +28,7 @@ import { registerModels } from "./schemas/common.js";
 import { registerSecurityHeaders } from "./security-headers.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerActivityRoutes } from "./routes/activity.js";
+import { registerDiscoverRoutes } from "./routes/discover.js";
 import { registerDiskShareRoutes } from "./routes/disk-share.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerIndexerRoutes } from "./routes/indexers.js";
@@ -251,6 +252,7 @@ export async function buildServer(
   registerRequestedLibraryRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
   registerMovieRoutes(app, config, releaseSearch, diskShares, mediaAttribution);
   registerSearchRoutes(app, config);
+  registerDiscoverRoutes(app, config);
   registerRequestRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
   registerActivityRoutes(app, config, releaseEvents);
   registerShowRoutes(app, config, releaseSearch, introDb, diskShares, mediaAttribution);

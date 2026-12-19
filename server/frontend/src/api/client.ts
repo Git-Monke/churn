@@ -187,6 +187,31 @@ export const cancelJellyfinLibraryItem = (itemId: string) =>
 export const fetchSearch = (query: string) =>
   unwrap(api.GET("/search", { params: { query: { q: query } } }));
 
+export const fetchDiscover = (
+  filters: {
+    kind?: "movie" | "series";
+    genre?: string;
+    minVotes?: number;
+    minRating?: number;
+    page?: number;
+    pageSize?: number;
+  } = {},
+) =>
+  unwrap(
+    api.GET("/discover", {
+      params: {
+        query: {
+          ...(filters.kind ? { kind: filters.kind } : {}),
+          ...(filters.genre ? { genre: filters.genre } : {}),
+          ...(filters.minVotes === undefined ? {} : { minVotes: String(filters.minVotes) }),
+          ...(filters.minRating === undefined ? {} : { minRating: String(filters.minRating) }),
+          ...(filters.page === undefined ? {} : { page: String(filters.page) }),
+          ...(filters.pageSize === undefined ? {} : { pageSize: String(filters.pageSize) }),
+        },
+      },
+    }),
+  );
+
 export const fetchRequestOptions = () => unwrap(api.GET("/requests/options"));
 
 export const createRequest = (input: CreateRequestInput) =>

@@ -8,6 +8,7 @@ describe("hash routing", () => {
     expect(parseHash("#/library")).toEqual({ page: "library" });
     expect(parseHash("#/services")).toEqual({ page: "services" });
     expect(parseHash("#/search")).toEqual({ page: "search" });
+    expect(parseHash("#/discover")).toEqual({ page: "discover" });
     expect(parseHash("#/people")).toEqual({ page: "people" });
     expect(parseHash("#/indexers")).toEqual({ page: "indexers" });
   });
