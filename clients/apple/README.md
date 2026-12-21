@@ -65,3 +65,15 @@ A live sign-in opens the dashboard for authentication.
 Requesting a title adds it to the server queue. Saving a playable title
 offline stores a separate copy on this device. Signing out removes those
 local copies. An offline test needs a server with downloadable media.
+
+## Mac
+
+Choose **ChurnMac** and **My Mac** for a native macOS build. Use the same
+Debug demo settings and simulated sign-in as on iPhone. The Mac shares the
+phone model and uses AppKit for the player window. Offline saves are limited
+to iPhone and iPad.
+
+Run `Scripts/check.sh mac` for a compile check. To run the playback
+regressions, use Product → Test in a logged-in Mac session with a display.
+The tests use a local clock video and exercise elapsed time, Space after
+seeking, and entering and leaving full screen.
