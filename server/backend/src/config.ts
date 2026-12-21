@@ -1,9 +1,11 @@
+import { createPrivateKey } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import dotenv from "dotenv";
 
+import type { ApnsCredentials, ApnsTarget } from "./apns.js";
 import { detectLanAddress } from "./lan.js";
 
 export type ServiceId = "jellyfin" | "sonarr" | "radarr";
@@ -80,6 +82,7 @@ export interface AppConfig {
   prowlarr: ProwlarrConfig;
   introdb: IntroDbConfig;
   vpn: VpnConfig;
+  apns?: ApnsCredentials & ApnsTarget;
 }
 
 interface LoadConfigOptions {
@@ -265,6 +268,7 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
     prowlarr,
     introdb,
     vpn,
+    apns: parseApnsCredentials(values),
   };
 }
 
@@ -546,4 +550,35 @@ export function parsePasskeyOrigin(value: string | undefined): string | undefine
     throw new Error("CHURN_PASSKEY_ORIGIN must be an HTTPS origin or http://localhost for development");
   }
   return origin.origin;
+}
+
+/** Fail closed. A missing or invalid push configuration must never prevent startup. */
+export function parseApnsCredentials(
+  values: NodeJS.ProcessEnv,
+  warn: (message: string) => void = console.warn,
+): AppConfig["apns"] {
+  const keyId = nonEmpty(values.CHURN_APNS_KEY_ID);
+  const teamId = nonEmpty(values.CHURN_APNS_TEAM_ID);
+  const bundleId = nonEmpty(values.CHURN_APNS_BUNDLE_ID);
+  const environment = nonEmpty(values.CHURN_APNS_ENVIRONMENT);
+  const file = nonEmpty(values.CHURN_APNS_KEY_FILE);
+  const inline = nonEmpty(values.CHURN_APNS_KEY);
+  if (!keyId && !teamId && !bundleId && !environment && !file && !inline) return undefined;
+  if (!keyId || !teamId || !/^[A-Z0-9]{10}$/.test(keyId) || !/^[A-Z0-9]{10}$/.test(teamId) ||
+      !bundleId || bundleId.length > 155 || !/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(bundleId) ||
+      (environment !== "development" && environment !== "production") || Boolean(file) === Boolean(inline)) {
+    warn("Apple push disabled. Check the IDs, environment and exactly one key source.");
+    return undefined;
+  }
+  try {
+    const pem = file ? readFileSync(file, "utf8") : inline!.replace(/\\n/g, "\n");
+    const key = createPrivateKey(pem);
+    if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
+      throw new Error("Expected P-256");
+    }
+    return { key, keyId, teamId, bundleId, environment };
+  } catch {
+    warn("Apple push disabled. Could not read a P-256 private key.");
+    return undefined;
+  }
 }
