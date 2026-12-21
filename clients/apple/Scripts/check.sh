@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-tv}" in
   tv) scheme=Churn; destination="generic/platform=tvOS Simulator" ;;
-  *) echo 'Usage: Scripts/check.sh tv' >&2; exit 2 ;;
+  ios) scheme=ChurnPhone; destination="generic/platform=iOS Simulator" ;;
+  *) echo 'Usage: Scripts/check.sh tv|ios' >&2; exit 2 ;;
 esac
 (cd App && xcodegen generate)
 derived="${CHURN_DERIVED_DATA:-$(mktemp -d -t churn-build)}"
