@@ -6,6 +6,7 @@ import cookie from "@fastify/cookie";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 
+import { routeUrlFor } from "./api-version.js";
 import {
   createLoginThrottle,
   createMemorySessionStore,
@@ -64,6 +65,7 @@ export async function buildServer(
   const app = Fastify({
     logger: options.logger ?? false,
     trustProxy: "loopback",
+    rewriteUrl: (request) => routeUrlFor(request.url ?? "/"),
     // Validate requests without rewriting them. Coercion would turn a null
     // season into season 0 and a null position into the start of the film.
     ajv: { customOptions: { coerceTypes: false, useDefaults: false, removeAdditional: false } },
@@ -160,7 +162,7 @@ export async function buildServer(
   await app.register(cookie);
 
   const isPublicApi = (method: string, pathname: string): boolean => {
-    if (method === "GET" && pathname === "/api/health") {
+    if (method === "GET" && (pathname === "/api/health" || pathname === "/api/meta")) {
       return true;
     }
     if (method === "POST" && pathname === "/api/auth/login") {
