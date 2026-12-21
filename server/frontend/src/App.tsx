@@ -15,6 +15,8 @@ import { IndexersPage } from "@/pages/IndexersPage";
 import { LibraryPage } from "@/pages/LibraryPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { MoviePage } from "@/pages/MoviePage";
+import { PairPage } from "@/pages/PairPage";
+import { DeviceSignInPage, useDeviceSignIn } from "@/pages/DeviceSignInPage";
 import { PeoplePage } from "@/pages/PeoplePage";
 import { PlayPage } from "@/pages/PlayPage";
 import { SearchPage } from "@/pages/SearchPage";
@@ -37,6 +39,7 @@ function AppShell() {
   const { session, isLoading } = useAuth();
   const [showPasskeys, setShowPasskeys] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const deviceSignIn = useDeviceSignIn();
   const authenticated = session?.authenticated === true;
 
   useEffect(() => {
@@ -49,6 +52,7 @@ function AppShell() {
   if (isLoading) {
     return <AppLoading />;
   }
+  if (deviceSignIn) return <DeviceSignInPage key={deviceSignIn.code} {...deviceSignIn} />;
   if (!authenticated) {
     return <LoginPage />;
   }
@@ -122,6 +126,7 @@ function Dashboard({ onManagePasskeys, onChangePassword }: {
         ) : null}
         {route.page === "search" ? <SearchPage /> : null}
         {route.page === "discover" ? <DiscoverPage /> : null}
+        {route.page === "pair" ? <PairPage key={route.code ?? ""} code={route.code} /> : null}
         {route.page === "people" && isAdmin ? <PeoplePage /> : null}
         {route.page === "indexers" && isAdmin ? <IndexersPage /> : null}
         {route.page === "play" ? (

@@ -31,7 +31,7 @@ export function registerHealthRoutes(app: FastifyInstance): void {
     reply.header("cache-control", "no-store");
     return {
       api: { versions: [API_VERSION], current: API_VERSION },
-      features: ["playback", "profiles", "release-search", "requests", "stats", "vpn-check"],
+      features: ["device-pairing", "device-approval", "playback", "profiles", "release-search", "requests", "stats", "vpn-check"],
     };
   });
 }

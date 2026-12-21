@@ -7,6 +7,10 @@
   },
   "components": {
     "securitySchemes": {
+      "device": {
+        "type": "http",
+        "scheme": "bearer"
+      },
       "session": {
         "type": "apiKey",
         "in": "cookie",
@@ -84,7 +88,8 @@
             "enum": [
               "admin",
               "profile",
-              "direct"
+              "direct",
+              "device"
             ]
           },
           "profileId": {
@@ -279,6 +284,249 @@
           }
         },
         "description": "The person and their new one-time PIN."
+      },
+      "DeviceKind": {
+        "type": "string",
+        "enum": [
+          "tv",
+          "phone",
+          "computer"
+        ]
+      },
+      "PairingStartRequest": {
+        "type": "object",
+        "required": [
+          "deviceName"
+        ],
+        "properties": {
+          "deviceName": {
+            "type": "string"
+          },
+          "deviceKind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          },
+          "askPhones": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PairingStartResponse": {
+        "type": "object",
+        "required": [
+          "code",
+          "pollToken",
+          "expiresAt",
+          "approvePath",
+          "signInPath",
+          "pollIntervalSeconds"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "pollToken": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvePath": {
+            "type": "string"
+          },
+          "signInPath": {
+            "type": "string"
+          },
+          "pollIntervalSeconds": {
+            "type": "number"
+          }
+        }
+      },
+      "PairingStatusResponse": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "denied"
+            ]
+          },
+          "token": {
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AuthUser"
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        }
+      },
+      "WaitingPairing": {
+        "type": "object",
+        "required": [
+          "code",
+          "deviceName",
+          "expiresAt"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "deviceName": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WaitingPairingsResponse": {
+        "type": "object",
+        "required": [
+          "pairings"
+        ],
+        "properties": {
+          "pairings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitingPairing"
+            }
+          }
+        }
+      },
+      "PairingPreviewResponse": {
+        "type": "object",
+        "required": [
+          "deviceName",
+          "status",
+          "expiresAt"
+        ],
+        "properties": {
+          "deviceName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "denied"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PairingDetailsResponse": {
+        "type": "object",
+        "required": [
+          "code",
+          "deviceName",
+          "status",
+          "expiresAt"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "deviceName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "denied"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PairedDevice": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "user",
+          "pairedAt",
+          "lastSeenAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "user": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "pairedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PairingApproveResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "device"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved"
+            ]
+          },
+          "device": {
+            "$ref": "#/components/schemas/PairedDevice"
+          }
+        }
+      },
+      "PairedDevicesResponse": {
+        "type": "object",
+        "required": [
+          "devices"
+        ],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PairedDevice"
+            }
+          }
+        }
       },
       "PasskeyAvailability": {
         "type": "object",
@@ -7289,6 +7537,365 @@
           }
         }
       }
+    },
+    "/tv/pair/start": {
+      "post": {
+        "operationId": "startPairing",
+        "summary": "Start a device sign-in",
+        "tags": [
+          "pairing"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingStartRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingStartResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tv/pair/{code}": {
+      "get": {
+        "operationId": "pollPairing",
+        "summary": "Collect a device session once",
+        "tags": [
+          "pairing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "in": "path",
+            "name": "code",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "x-churn-pair-token",
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingStatusResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tv/pair/{code}/preview": {
+      "get": {
+        "operationId": "previewPairing",
+        "summary": "Preview a sign-in without collecting the session",
+        "tags": [
+          "pairing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "in": "path",
+            "name": "code",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "x-churn-pair-token",
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingPreviewResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tv/pair/{code}/details": {
+      "get": {
+        "operationId": "getPairingDetails",
+        "summary": "Inspect a code before approving",
+        "tags": [
+          "pairing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "in": "path",
+            "name": "code",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingDetailsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tv/pairings/waiting": {
+      "get": {
+        "operationId": "getWaitingPairings",
+        "summary": "List pending requests for approval",
+        "tags": [
+          "pairing"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingPairingsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tv/pair/{code}/approve": {
+      "post": {
+        "operationId": "approvePairing",
+        "summary": "Approve a device as the current user",
+        "tags": [
+          "pairing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "in": "path",
+            "name": "code",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingApproveResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tv/pair/{code}/deny": {
+      "post": {
+        "operationId": "denyPairing",
+        "summary": "Decline a device sign-in",
+        "tags": [
+          "pairing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "in": "path",
+            "name": "code",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tv/devices": {
+      "get": {
+        "operationId": "getPairedDevices",
+        "summary": "List paired devices",
+        "tags": [
+          "pairing"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairedDevicesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tv/devices/{id}": {
+      "delete": {
+        "operationId": "revokePairedDevice",
+        "summary": "Revoke a device and its approved sessions",
+        "tags": [
+          "pairing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "servers": [
@@ -7302,6 +7909,9 @@
   "security": [
     {
       "session": []
+    },
+    {
+      "device": []
     }
   ]
 }

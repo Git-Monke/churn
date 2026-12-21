@@ -19,6 +19,7 @@ export type AppRoute =
   | { page: "search" }
   | { page: "discover" }
   | { page: "people" }
+  | { page: "pair"; code?: string }
   | { page: "indexers" };
 
 export function useHashRoute(
@@ -131,6 +132,10 @@ export function parseHash(hash: string): AppRoute {
   }
   if (parts.length === 1 && parts[0] === "people") {
     return { page: "people" };
+  }
+  if (parts.length === 1 && parts[0] === "pair") {
+    const code = query.get("code")?.trim();
+    return code ? { page: "pair", code } : { page: "pair" };
   }
   if (parts.length === 1 && parts[0] === "indexers") {
     return { page: "indexers" };

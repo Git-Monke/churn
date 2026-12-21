@@ -63,9 +63,10 @@ export async function buildOpenApi(): Promise<string> {
                 "Generated from the route schemas in server/backend/src. Run `npm run openapi` in server/ to update it.",
             },
             servers: [{ url: "/api" }, { url: VERSIONED_API_PREFIX }],
-            security: [{ session: [] }],
+            security: [{ session: [] }, { device: [] }],
             components: {
               securitySchemes: {
+                device: { type: "http", scheme: "bearer" },
                 session: { type: "apiKey", in: "cookie", name: SESSION_COOKIE_NAME },
               },
             },

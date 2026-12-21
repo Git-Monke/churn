@@ -14,7 +14,7 @@ export const AuthUser = model(
 );
 export type AuthUser = Static<typeof AuthUser>;
 
-export const AuthSessionKind = stringEnum(["admin", "profile", "direct"]);
+export const AuthSessionKind = stringEnum(["admin", "profile", "direct", "device"]);
 export type AuthSessionKind = Static<typeof AuthSessionKind>;
 
 export const Session = model(

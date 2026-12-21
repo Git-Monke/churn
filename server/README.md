@@ -334,7 +334,7 @@ Both return the same public, uncached capabilities.
 ```json
 {
   "api": { "versions": [1], "current": 1 },
-  "features": ["playback", "profiles", "release-search", "requests", "stats", "vpn-check"]
+  "features": ["device-pairing", "device-approval", "playback", "profiles", "release-search", "requests", "stats", "vpn-check"]
 }
 ```
 
@@ -344,6 +344,26 @@ and is independent of the Churn release number. The dashboard uses `/api`
 for the current version. Independently released clients can use `/api/v1`
 for the same operations, authentication rules and response formats.
 An unknown version never falls back to the current API.
+
+### Pair a device
+
+Enable Quick Connect in Jellyfin and serve Churn over HTTPS. In the account
+menu, choose **Pair a device**. Check the name and the six-character code on
+the device before approving. The same page lets you revoke a device and
+the devices it signed in. Administrators can revoke any paired device.
+
+Clients start with `POST /api/v1/tv/pair/start` and a JSON `deviceName`.
+The response gives a public code, an approval path and a private poll token.
+Keep the token off the TV screen and out of QR codes. Poll
+`GET /api/v1/tv/pair/{code}` with `x-churn-pair-token` at the returned
+interval. A code expires after ten minutes or a server restart. An approved
+poll returns the device credential once. Use it as a Bearer token over HTTPS.
+The device session survives server restarts and expires after 180 idle days.
+
+For same-device sign-in the client opens `signInPath` in a browser sheet,
+appending the poll token in the URL fragment. A signed-in person must confirm.
+Phones and computers can also approve pending devices. Device sessions
+cannot manage passkeys, change passwords or perform admin operations.
 
 ### OpenAPI description
 
