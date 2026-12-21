@@ -326,6 +326,51 @@ routes return `401 unauthenticated` without a session and `401 session_expired`
 when Jellyfin rejects the stored user token. A request that does not match its
 route's schema returns `400 invalid_request`, with a message naming the field.
 
+### API discovery
+
+Before signing in, clients can call `GET /api/meta` or `GET /api/v1/meta`.
+Both return the same public, uncached capabilities.
+
+```json
+{
+  "api": { "versions": [1], "current": 1 },
+  "features": ["device-pairing", "device-approval", "playback", "playback-client-tvos", "profiles", "release-search", "requests", "stats", "vpn-check"]
+}
+```
+
+Choose a supported version from `api.versions` and check for each required
+feature. Ignore unknown features. The version describes the API contract
+and is independent of the Churn release number. The dashboard uses `/api`
+for the current version. Independently released clients can use `/api/v1`
+for the same operations, authentication rules and response formats.
+An unknown version never falls back to the current API.
+
+When the server advertises `playback-client-tvos`, AVPlayer clients can request
+`GET /api/v1/playback/items/:itemId?client=tvos`. Follow the returned stream
+URL as supplied so the HLS request retains the profile. At maximum quality
+Jellyfin can copy compatible streams into fragmented MP4. The default profile
+is `web`, which continues to use the browser's advertised formats.
+
+### Pair a device
+
+Enable Quick Connect in Jellyfin and serve Churn over HTTPS. In the account
+menu, choose **Pair a device**. Check the name and the six-character code on
+the device before approving. The same page lets you revoke a device and
+the devices it signed in. Administrators can revoke any paired device.
+
+Clients start with `POST /api/v1/tv/pair/start` and a JSON `deviceName`.
+The response gives a public code, an approval path and a private poll token.
+Keep the token off the TV screen and out of QR codes. Poll
+`GET /api/v1/tv/pair/{code}` with `x-churn-pair-token` at the returned
+interval. A code expires after ten minutes or a server restart. An approved
+poll returns the device credential once. Use it as a Bearer token over HTTPS.
+The device session survives server restarts and expires after 180 idle days.
+
+For same-device sign-in the client opens `signInPath` in a browser sheet,
+appending the poll token in the URL fragment. A signed-in person must confirm.
+Phones and computers can also approve pending devices. Device sessions
+cannot manage passkeys, change passwords or perform admin operations.
+
 ### OpenAPI description
 
 `openapi.json` describes every route: parameters, bodies, responses and which
@@ -668,3 +713,8 @@ The app is environment-driven so it can be containerised later:
 - pass API keys via environment;
 - if relying on `config.xml` discovery, mount
   `server/config/{sonarr,radarr}` read-only.
+
+## Optional Apple push
+
+See [Apple push setup](apple-push.md) for developer account requirements,
+signing, private key storage, and local checks that need no Apple account.

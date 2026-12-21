@@ -6,12 +6,20 @@ import cookie from "@fastify/cookie";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 
+import { createActivityFeed } from "./activity-feed.js";
+import { createApnsTokenSigner, createHttp2ApnsSender } from "./apns.js";
+import { createLiveActivityPusher, createLiveActivityStore, type LiveActivityPusherOptions } from "./live-activity-push.js";
+import { registerApplePushRoutes } from "./routes/apple-push.js";
+import { createSignInAlertSender, createSignInAlertStore } from "./sign-in-alerts.js";
+import { routeUrlFor } from "./api-version.js";
 import {
   createLoginThrottle,
   createMemorySessionStore,
-  SESSION_COOKIE_NAME,
+  sessionCredential,
 } from "./auth.js";
 import type { AppConfig } from "./config.js";
+import { createPairingStore } from "./device-pairing.js";
+import { registerPairingRoutes } from "./routes/pairing.js";
 import { ApiError, UpstreamError } from "./errors.js";
 import { createLibraryScanWatcher } from "./library-scan.js";
 import { createIntroDbCache } from "./introdb-cache.js";
@@ -43,10 +51,17 @@ import { registerServiceRoutes } from "./routes/services.js";
 import { registerShowRoutes } from "./routes/shows.js";
 import { registerStatsRoutes } from "./routes/stats.js";
 import { registerStatusRoutes } from "./routes/status.js";
+import { createVpnClient } from "./upstream/vpn.js";
+import { createVpnAlerts, type Reading } from "./vpn-alerts.js";
 import { registerVpnRoutes } from "./routes/vpn.js";
 
 export interface BuildServerOptions {
   logger?: boolean;
+  vpnMonitor?: {
+    probe: () => Promise<Reading>;
+    schedule: (check: () => Promise<void>, intervalMs: number) => () => void;
+  };
+  push?: Partial<Pick<LiveActivityPusherOptions, "sender" | "activity" | "now" | "setTimer" | "clearTimer">>;
   /**
    * Runs before any route is registered, so the OpenAPI generator and the tests
    * can observe routes. Production never sets it.
@@ -64,6 +79,7 @@ export async function buildServer(
   const app = Fastify({
     logger: options.logger ?? false,
     trustProxy: "loopback",
+    rewriteUrl: (request) => routeUrlFor(request.url ?? "/"),
     // Validate requests without rewriting them. Coercion would turn a null
     // season into season 0 and a null position into the start of the film.
     ajv: { customOptions: { coerceTypes: false, useDefaults: false, removeAdditional: false } },
@@ -120,7 +136,84 @@ export async function buildServer(
   });
   libraryScan.start();
 
+  const activityFeed = createActivityFeed(config);
+  const storeOptions = {
+    stateDir: config.stateDir,
+    target: config.apns,
+    onWarning: (message: string) => app.log.warn(message),
+  };
+  const activities = createLiveActivityStore(storeOptions);
+  const alerts = createSignInAlertStore(storeOptions);
+  const deviceKind = (id: string) => {
+    const device = sessionStore.listDevices().find((record) => record.deviceId === id);
+    if (!device || Date.now() - device.lastSeenAt >= sessionStore.ttlFor(device) ||
+        (device.passkeyId && !passkeyStore.get(device.passkeyId))) return undefined;
+    return device.deviceKind;
+  };
+  const push = (() => {
+    if (!config.apns) return undefined;
+    const signer = createApnsTokenSigner(config.apns);
+    const sender = options.push?.sender ?? createHttp2ApnsSender(signer, config.apns);
+    const shared = {
+      sender,
+      onProviderTokenRejected: signer.reset,
+      now: options.push?.now,
+      log: { info: (message: string) => app.log.info(message), warn: (message: string) => app.log.warn(message) },
+    };
+    const pusher = createLiveActivityPusher({
+      ...shared,
+      store: activities,
+      activity: options.push?.activity ?? (() => activityFeed.get()),
+      setTimer: options.push?.setTimer,
+      clearTimer: options.push?.clearTimer,
+      isDeviceActive: (id) => deviceKind(id) === "phone",
+    });
+    const prompts = createSignInAlertSender({
+      ...shared,
+      store: alerts,
+      canApprove: (id) => deviceKind(id) === "phone",
+    });
+    return { sender, pusher, prompts, resetSigner: signer.reset };
+  })();
+  app.decorate("liveActivityPusher", push?.pusher);
+  push?.pusher.wake();
+
+  const pushFeatures = push ? ["live-activity-push", "sign-in-alerts"] : [];
+  if (push && config.apns?.vpnAlerts) {
+    pushFeatures.push("vpn-alerts");
+    const monitor = createVpnAlerts({
+      target: config.apns,
+      stateDir: config.stateDir,
+      store: alerts,
+      sender: push.sender,
+      resetSigner: push.resetSigner,
+      deviceKind,
+      probe: options.vpnMonitor?.probe ?? createVpnClient(config.vpn).getStatus,
+      now: options.push?.now ?? Date.now,
+      log: (message) => app.log.warn(message),
+    });
+    const check = () => monitor.check().catch(() => { app.log.error("VPN alert check failed"); });
+    let cancel: (() => void) | undefined;
+    app.addHook("onReady", async () => {
+      const intervalMs = 120_000;
+      if (options.vpnMonitor) {
+        cancel = options.vpnMonitor.schedule(check, intervalMs);
+      } else {
+        const timer = setInterval(check, intervalMs);
+        timer.unref();
+        cancel = () => clearInterval(timer);
+      }
+      void check();
+    });
+    app.addHook("onClose", async () => {
+      cancel?.();
+      monitor.stop();
+    });
+  }
+
   app.addHook("onClose", async () => {
+    push?.pusher.stop();
+    push?.sender.close();
     libraryScan.stop();
     await sessionStore.close();
   });
@@ -160,7 +253,14 @@ export async function buildServer(
   await app.register(cookie);
 
   const isPublicApi = (method: string, pathname: string): boolean => {
-    if (method === "GET" && pathname === "/api/health") {
+    if (method === "GET" && (pathname === "/api/health" || pathname === "/api/meta")) {
+      return true;
+    }
+    // A device that isn't paired yet starts pairing and polls with its own token.
+    if (method === "POST" && pathname === "/api/tv/pair/start") {
+      return true;
+    }
+    if (method === "GET" && /^\/api\/tv\/pair\/[^/]+(\/preview)?$/.test(pathname)) {
       return true;
     }
     if (method === "POST" && pathname === "/api/auth/login") {
@@ -215,20 +315,26 @@ export async function buildServer(
       return;
     }
 
-    const cookieValue = request.cookies[SESSION_COOKIE_NAME];
-    const record = cookieValue ? sessionStore.get(cookieValue) : undefined;
-    if (!record || !cookieValue) {
+    const credential = sessionCredential(request);
+    const record = credential ? sessionStore.get(credential.value) : undefined;
+    if (!record || !credential) {
       reply.header("cache-control", "no-store");
+      // A device whose token was revoked or expired needs pairing again, not a password.
       return reply.code(401).send({
-        error: { code: "unauthenticated", message: "Sign in to continue" },
+        error:
+          credential?.via === "bearer"
+            ? { code: "device_not_paired", message: "This device isn't paired any more. Pair it again." }
+            : { code: "unauthenticated", message: "Sign in to continue" },
       });
     }
+    const cookieValue = credential.value;
     request.auth = {
       user: record.user,
       accessToken: record.accessToken,
       sessionId: cookieValue,
       deviceId: record.deviceId,
       kind: record.kind,
+      ...(record.deviceKind !== undefined ? { deviceKind: record.deviceKind } : {}),
       profileId: record.profileId,
       destroySession: () => sessionStore.destroy(cookieValue),
     };
@@ -236,7 +342,7 @@ export async function buildServer(
 
   await options.beforeRoutes?.(app);
 
-  registerHealthRoutes(app);
+  registerHealthRoutes(app, pushFeatures);
   registerAuthRoutes(app, config, { store: sessionStore, throttle: loginThrottle });
   const passkeys = registerPasskeyRoutes(app, config, passkeyStore, passkeyOriginStore, sessionStore, loginThrottle);
   registerProfileRoutes(app, config, {
@@ -256,9 +362,15 @@ export async function buildServer(
   registerSearchRoutes(app, config);
   registerDiscoverRoutes(app, config);
   registerRequestRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
-  registerActivityRoutes(app, config, releaseEvents);
+  registerActivityRoutes(app, activityFeed, releaseEvents);
   registerShowRoutes(app, config, releaseSearch, introDb, diskShares, mediaAttribution);
   registerServiceRoutes(app, config);
+  registerPairingRoutes(app, config, {
+    store: sessionStore, pairings: createPairingStore(), onWaiting: push?.prompts.deviceWaiting,
+  });
+  registerApplePushRoutes(app, {
+    target: config.apns, alerts, activities, pusher: push?.pusher, now: options.push?.now,
+  });
 
   const hasFrontend = existsSync(path.join(config.frontendDist, "index.html"));
   if (hasFrontend) {

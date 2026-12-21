@@ -1,19 +1,16 @@
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
 
-import { createActivityFeed } from "../activity-feed.js";
-import type { AppConfig } from "../config.js";
+import type { ActivityFeed } from "../activity-feed.js";
 import type { ReleaseEventStore } from "../release-events.js";
 import { ActivityResponse } from "../schemas/activity.js";
 import { ErrorResponse, ref } from "../schemas/common.js";
 
 export function registerActivityRoutes(
   app: FastifyInstance,
-  config: AppConfig,
+  feed: ActivityFeed,
   events?: ReleaseEventStore,
 ): void {
-  const feed = createActivityFeed(config);
-
   app.withTypeProvider<TypeBoxTypeProvider>().get("/api/activity", {
     schema: {
       operationId: "getActivity",

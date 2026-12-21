@@ -8,9 +8,11 @@ import { Type } from "typebox";
 
 import type { AppConfig } from "../config.js";
 import {
-  requireAuth,
+  requirePerson,
   SESSION_COOKIE_NAME,
   sessionCookieOptions,
+  DEVICE_SESSION_TTL_MS,
+  sessionCredential,
   sessionExpiresAt,
   type AuthSessionKind,
   type AuthUser,
@@ -283,7 +285,7 @@ export function registerAuthRoutes(
     },
   }, async (request, reply) => {
     reply.header("cache-control", "no-store");
-    const auth = requireAuth(request);
+    const auth = requirePerson(request);
     const profile = auth.profileId ? deps.store.getProfile(auth.profileId) : undefined;
     if (!profile) {
       throw new ApiError(403, "profile_required", "Sign in as a person to change your password");
@@ -347,8 +349,9 @@ export function registerAuthRoutes(
     },
   }, async (request, reply) => {
     reply.header("cache-control", "no-store");
-    const cookieValue = request.cookies[SESSION_COOKIE_NAME];
-    const record = cookieValue ? deps.store.destroy(cookieValue) : undefined;
+    // A paired device signs out with its bearer token, which revokes only that device.
+    const credential = sessionCredential(request);
+    const record = credential ? deps.store.destroy(credential.value) : undefined;
     reply.clearCookie(SESSION_COOKIE_NAME, {
       path: "/",
       httpOnly: true,
@@ -387,8 +390,8 @@ export function registerAuthRoutes(
     },
   }, async (request, reply) => {
     reply.header("cache-control", "no-store");
-    const cookieValue = request.cookies[SESSION_COOKIE_NAME];
-    const record = cookieValue ? deps.store.get(cookieValue) : undefined;
+    const credential = sessionCredential(request);
+    const record = credential ? deps.store.get(credential.value) : undefined;
     if (!record) {
       return { authenticated: false as const };
     }
@@ -483,7 +486,10 @@ export function sessionPayload(
     user,
     kind,
     ...(profileId ? { profileId } : {}),
-    expiresAt: new Date(sessionExpiresAt(record, config.sessionTtlMs)).toISOString(),
+    // Paired devices stay signed in far longer than browsers.
+    expiresAt: new Date(
+      sessionExpiresAt(record, record.kind === "device" ? DEVICE_SESSION_TTL_MS : config.sessionTtlMs),
+    ).toISOString(),
   };
 }
 

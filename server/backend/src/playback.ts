@@ -1,3 +1,4 @@
+import { PLAYBACK_CLIENT_PROFILES, type PlaybackClientId } from "./playback-clients.js";
 import { ApiError } from "./errors.js";
 import type {
   PlaybackAudioTrack,
@@ -109,6 +110,7 @@ export function playbackHlsPath(
   quality?: PlaybackQuality,
   tracks: PlaybackTracks = {},
   direct?: string,
+  client: PlaybackClientId = "web",
 ): string {
   const params = new URLSearchParams();
   if (mediaSourceId) {
@@ -126,6 +128,7 @@ export function playbackHlsPath(
   if (tracks.subtitle !== undefined) {
     params.set("subtitle", String(tracks.subtitle));
   }
+  if (client !== "web") params.set("client", client);
   if (direct) {
     params.set("direct", direct);
   }
@@ -475,6 +478,52 @@ export function canBrowserDirectPlay(
   );
 }
 
+export function canDirectPlay(
+  source: JellyfinMediaSource | undefined,
+  client: PlaybackClientId = "web",
+): boolean {
+  if (!source || source.SupportsDirectPlay !== true) {
+    return false;
+  }
+  const profile = PLAYBACK_CLIENT_PROFILES[client].directPlay;
+
+  const containers = (source.Container ?? "")
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+  if (
+    containers.length > 0 &&
+    !containers.some((container) => profile.containers.has(container))
+  ) {
+    return false;
+  }
+
+  const streams = source.MediaStreams ?? [];
+  if (streams.length === 0) {
+    // Older Jellyfin responses may omit streams; trust SupportsDirectPlay.
+    return true;
+  }
+
+  const video = streams.filter((stream) => stream.Type === "Video");
+  const audio = streams.filter((stream) => stream.Type === "Audio");
+  if (video.length === 0) {
+    return false;
+  }
+
+  return (
+    video.every(
+      (stream) =>
+        stream.Codec !== undefined &&
+        profile.videoCodecs.has(stream.Codec.toLowerCase()),
+    ) &&
+    audio.every(
+      (stream) =>
+        stream.Codec !== undefined &&
+        profile.audioCodecs.has(stream.Codec.toLowerCase()),
+    )
+  );
+}
+
 type HlsCopyCodec = "hevc" | "vp9" | "av1";
 
 /**
@@ -601,25 +650,38 @@ export function buildJellyfinHlsUrl(
   quality: PlaybackQuality = "max",
   tracks: PlaybackTracks = {},
   formats: ReadonlySet<string> = new Set(),
+  client: PlaybackClientId = "web",
 ): string {
   const { height: maxHeight, bitrate: videoBitrate } = qualityTranscodeCaps(
     source,
     quality,
   );
-  const copyCodec = hlsCopyCodec(source, quality, tracks, formats);
+  const hls = PLAYBACK_CLIENT_PROFILES[client].hls;
+  const copy = hls.copyAtMax && quality === "max" && tracks.subtitle === undefined;
+  const copyCodec = client === "web" ? hlsCopyCodec(source, quality, tracks, formats) : undefined;
 
   const params = new URLSearchParams({
-    VideoCodec: copyCodec ? `h264,${copyCodec}` : "h264",
+    VideoCodec: copy ? hls.videoCodecs : copyCodec ? `h264,${copyCodec}` : "h264",
     // Jellyfin reads per-codec options only from keys that start in lower case.
     "h264-profile": "high,main,baseline,constrainedbaseline,constrainedhigh,progressivehigh",
     "h264-videobitdepth": "8",
-    AudioCodec: "aac",
-    MaxAudioChannels: "2",
-    AudioBitrate: "192000",
+    AudioCodec: hls.audioCodecs,
+    MaxAudioChannels: String(hls.maxAudioChannels),
+    AudioBitrate: String(hls.audioBitrate),
     MaxHeight: String(maxHeight),
     VideoBitrate: String(videoBitrate),
-    SegmentContainer: copyCodec ? "mp4" : "ts",
+    SegmentContainer: copyCodec ? "mp4" : hls.segmentContainer,
   });
+  if (copy) {
+    params.delete("MaxHeight");
+    params.set("AllowVideoStreamCopy", "true");
+    params.set("AllowAudioStreamCopy", "true");
+    params.set("VideoBitrate", String(Math.max(sourceBitrate(source), MIN_TRANSCODE_BITRATE)));
+  }
+  if (hls.subtitlesInManifest && tracks.subtitle === undefined) {
+    params.set("EnableSubtitlesInManifest", "true");
+    params.set("SubtitleMethod", "Hls");
+  }
   if (source?.Id) {
     params.set("MediaSourceId", source.Id);
   }
@@ -660,7 +722,11 @@ export function rewriteHlsPlaylist(
     if (!resolved.pathname.startsWith(prefix)) {
       return uri;
     }
-    resolved.searchParams.delete("api_key");
+    for (const name of [...resolved.searchParams.keys()]) {
+      if (isCredentialParam(name)) {
+        resolved.searchParams.delete(name);
+      }
+    }
     const search =
       resolved.searchParams.size > 0 ? `?${resolved.searchParams.toString()}` : "";
     const asset = resolved.pathname.slice(prefix.length);
@@ -676,6 +742,18 @@ export function rewriteHlsPlaylist(
           : rewrite(line.trim()),
     )
     .join("\n");
+}
+
+/**
+ * Jellyfin puts the caller's token in the URIs it writes into playlists, and
+ * not always under the same name: `api_key` on variants, `ApiKey` on subtitle
+ * renditions. Churn adds the token itself when it proxies, so none of these
+ * may reach the client.
+ */
+const CREDENTIAL_PARAMS = new Set(["api_key", "apikey", "x-emby-token", "x-mediabrowser-token"]);
+
+function isCredentialParam(name: string): boolean {
+  return CREDENTIAL_PARAMS.has(name.toLowerCase());
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -822,6 +900,7 @@ export function mapPlaybackItem(
   directPlay = canBrowserDirectPlay(source),
   quality: PlaybackQuality = "max",
   tracks: PlaybackTracks = resolveTracks(source),
+  client: PlaybackClientId = "web",
 ): PlaybackItem | null {
   if (
     !item.Id ||
@@ -839,12 +918,14 @@ export function mapPlaybackItem(
     name: item.Name,
     streamUrl,
     downloadUrl: playbackDownloadPath(itemId, source?.Id),
+    client,
     directPlay,
     playbackMethod: directPlay ? "direct" : "hls",
     quality,
     qualities: availablePlaybackQualities(source),
     audioTracks: mapAudioTracks(source),
-    subtitles: mapSubtitles(itemId, source),
+    // Churn Home decodes a required WebVTT URL. Image subtitles are web-only.
+    subtitles: mapSubtitles(itemId, source).filter((track) => client !== "tvos" || track.url !== undefined),
     trickplay: selectTrickplay(item, source?.Id),
   };
   assignIfDefined(playback, "audioTrack", tracks.audio);
