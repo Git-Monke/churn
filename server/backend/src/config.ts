@@ -82,7 +82,7 @@ export interface AppConfig {
   prowlarr: ProwlarrConfig;
   introdb: IntroDbConfig;
   vpn: VpnConfig;
-  apns?: ApnsCredentials & ApnsTarget;
+  apns?: ApnsCredentials & ApnsTarget & { vpnAlerts?: boolean };
 }
 
 interface LoadConfigOptions {
@@ -576,7 +576,7 @@ export function parseApnsCredentials(
     if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
       throw new Error("Expected P-256");
     }
-    return { key, keyId, teamId, bundleId, environment };
+    return { key, keyId, teamId, bundleId, environment, vpnAlerts: values.CHURN_APNS_VPN_ALERTS === "true" };
   } catch {
     warn("Apple push disabled. Could not read a P-256 private key.");
     return undefined;

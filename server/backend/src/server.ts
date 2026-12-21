@@ -51,10 +51,16 @@ import { registerServiceRoutes } from "./routes/services.js";
 import { registerShowRoutes } from "./routes/shows.js";
 import { registerStatsRoutes } from "./routes/stats.js";
 import { registerStatusRoutes } from "./routes/status.js";
+import { createVpnClient } from "./upstream/vpn.js";
+import { createVpnAlerts, type Reading } from "./vpn-alerts.js";
 import { registerVpnRoutes } from "./routes/vpn.js";
 
 export interface BuildServerOptions {
   logger?: boolean;
+  vpnMonitor?: {
+    probe: () => Promise<Reading>;
+    schedule: (check: () => Promise<void>, intervalMs: number) => () => void;
+  };
   push?: Partial<Pick<LiveActivityPusherOptions, "sender" | "activity" | "now" | "setTimer" | "clearTimer">>;
   /**
    * Runs before any route is registered, so the OpenAPI generator and the tests
@@ -167,10 +173,43 @@ export async function buildServer(
       store: alerts,
       canApprove: (id) => deviceKind(id) === "phone",
     });
-    return { sender, pusher, prompts };
+    return { sender, pusher, prompts, resetSigner: signer.reset };
   })();
   app.decorate("liveActivityPusher", push?.pusher);
   push?.pusher.wake();
+
+  const pushFeatures = push ? ["live-activity-push", "sign-in-alerts"] : [];
+  if (push && config.apns?.vpnAlerts) {
+    pushFeatures.push("vpn-alerts");
+    const monitor = createVpnAlerts({
+      target: config.apns,
+      stateDir: config.stateDir,
+      store: alerts,
+      sender: push.sender,
+      resetSigner: push.resetSigner,
+      deviceKind,
+      probe: options.vpnMonitor?.probe ?? createVpnClient(config.vpn).getStatus,
+      now: options.push?.now ?? Date.now,
+      log: (message) => app.log.warn(message),
+    });
+    const check = () => monitor.check().catch(() => { app.log.error("VPN alert check failed"); });
+    let cancel: (() => void) | undefined;
+    app.addHook("onReady", async () => {
+      const intervalMs = 120_000;
+      if (options.vpnMonitor) {
+        cancel = options.vpnMonitor.schedule(check, intervalMs);
+      } else {
+        const timer = setInterval(check, intervalMs);
+        timer.unref();
+        cancel = () => clearInterval(timer);
+      }
+      void check();
+    });
+    app.addHook("onClose", async () => {
+      cancel?.();
+      monitor.stop();
+    });
+  }
 
   app.addHook("onClose", async () => {
     push?.pusher.stop();
@@ -303,7 +342,7 @@ export async function buildServer(
 
   await options.beforeRoutes?.(app);
 
-  registerHealthRoutes(app, push ? ["live-activity-push", "sign-in-alerts"] : []);
+  registerHealthRoutes(app, pushFeatures);
   registerAuthRoutes(app, config, { store: sessionStore, throttle: loginThrottle });
   const passkeys = registerPasskeyRoutes(app, config, passkeyStore, passkeyOriginStore, sessionStore, loginThrottle);
   registerProfileRoutes(app, config, {

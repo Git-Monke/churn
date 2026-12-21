@@ -114,3 +114,33 @@ If delivery fails, check app permissions, the signed bundle ID, the
 environment, the key's scope and the server clock. Test with a fresh
 registration after changing identities. An APNs success means Apple
 accepted the request. Confirm the result on the device too.
+
+## Optional VPN warnings
+
+After verifying APNs, set `CHURN_APNS_VPN_ALERTS=true` in the private
+server configuration and recreate the dashboard. Leave it unset to keep
+the monitor off. This setting applies to **all eligible paired phones,
+tablets and Macs registered for device alerts on this server**. It shares
+the sign-in alert token. TVs, browsers, revoked sessions and pairings
+without a recorded device kind are ineligible.
+
+Check `/api/v1/meta` for `vpn-alerts`, confirm the VPN status page reports
+fresh results, and allow notifications for Churn on each device. To receive
+warnings during a Focus, allow Time Sensitive Notifications for the app and
+in that Focus on each device. Focus settings are controlled by the user.
+Turning on that Focus option may allow other eligible apps through too.
+
+While devices are registered, the dashboard checks the existing VPN status
+agent every two minutes. Failed isolation checks trigger an immediate
+warning on that poll. Two consecutive missing, stale or unverifiable results
+trigger a verification warning. Both warnings are Time Sensitive. Churn
+retries failed deliveries independently and sends a quiet recovery only
+after all five checks pass with a fresh result. The private state file
+`vpn-alerts.json` holds token digests and the last warning levels across
+restarts. Alerts contain no IP addresses, provider names or download titles.
+
+This is a notification feature. It cannot enforce VPN isolation or warn
+during a dashboard outage or loss of connectivity to Apple. Keep the VPN
+gate enabled. To verify alert behavior safely, run
+`npm run test -w backend -- test/vpn-alerts.test.ts` in `server/`. It uses
+a fake VPN probe, clock and push sender. Leave the real tunnel connected.

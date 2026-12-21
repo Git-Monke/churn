@@ -81,3 +81,12 @@ it("rejects a different app or environment before signing or connecting", async 
   }
   expect(signer.token).not.toHaveBeenCalled();
 });
+
+it("requires explicit VPN opt-in in addition to the signing configuration", () => {
+  const { pem, settings } = fixture();
+  const env = { ...settings, CHURN_APNS_KEY: pem };
+  expect(parseApnsCredentials({ CHURN_APNS_VPN_ALERTS: "true" })).toBeUndefined();
+  expect(parseApnsCredentials(env)?.vpnAlerts).toBe(false);
+  expect(parseApnsCredentials({ ...env, CHURN_APNS_VPN_ALERTS: "false" })?.vpnAlerts).toBe(false);
+  expect(parseApnsCredentials({ ...env, CHURN_APNS_VPN_ALERTS: "true" })?.vpnAlerts).toBe(true);
+});
