@@ -1352,6 +1352,46 @@
         },
         "description": "The backend is running."
       },
+      "MetaResponse": {
+        "type": "object",
+        "required": [
+          "api",
+          "features"
+        ],
+        "properties": {
+          "api": {
+            "type": "object",
+            "required": [
+              "versions",
+              "current"
+            ],
+            "properties": {
+              "versions": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "current": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          }
+        }
+      },
       "ServiceStatus": {
         "type": "object",
         "required": [
@@ -3900,6 +3940,38 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meta": {
+      "get": {
+        "operationId": "getMeta",
+        "summary": "Discover supported API versions and features before signing in",
+        "tags": [
+          "system"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaResponse"
                 }
               }
             }
@@ -7222,6 +7294,9 @@
   "servers": [
     {
       "url": "/api"
+    },
+    {
+      "url": "/api/v1"
     }
   ],
   "security": [

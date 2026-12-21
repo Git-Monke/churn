@@ -326,6 +326,25 @@ routes return `401 unauthenticated` without a session and `401 session_expired`
 when Jellyfin rejects the stored user token. A request that does not match its
 route's schema returns `400 invalid_request`, with a message naming the field.
 
+### API discovery
+
+Before signing in, clients can call `GET /api/meta` or `GET /api/v1/meta`.
+Both return the same public, uncached capabilities.
+
+```json
+{
+  "api": { "versions": [1], "current": 1 },
+  "features": ["playback", "profiles", "release-search", "requests", "stats", "vpn-check"]
+}
+```
+
+Choose a supported version from `api.versions` and check for each required
+feature. Ignore unknown features. The version describes the API contract
+and is independent of the Churn release number. The dashboard uses `/api`
+for the current version. Independently released clients can use `/api/v1`
+for the same operations, authentication rules and response formats.
+An unknown version never falls back to the current API.
+
 ### OpenAPI description
 
 `openapi.json` describes every route: parameters, bodies, responses and which
