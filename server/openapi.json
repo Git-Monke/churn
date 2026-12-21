@@ -3257,6 +3257,7 @@
           "name",
           "streamUrl",
           "downloadUrl",
+          "client",
           "directPlay",
           "playbackMethod",
           "quality",
@@ -3329,6 +3330,13 @@
           },
           "mediaSourceId": {
             "type": "string"
+          },
+          "client": {
+            "type": "string",
+            "enum": [
+              "web",
+              "tvos"
+            ]
           },
           "directPlay": {
             "type": "boolean"
@@ -5718,6 +5726,18 @@
             "schema": {
               "type": "string",
               "enum": [
+                "web",
+                "tvos"
+              ]
+            },
+            "in": "query",
+            "name": "client",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
                 "max",
                 "high",
                 "medium",
@@ -5819,6 +5839,18 @@
             },
             "in": "query",
             "name": "playSessionId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "tvos"
+              ]
+            },
+            "in": "query",
+            "name": "client",
             "required": false
           },
           {
