@@ -707,3 +707,8 @@ The app is environment-driven so it can be containerised later:
 - pass API keys via environment;
 - if relying on `config.xml` discovery, mount
   `server/config/{sonarr,radarr}` read-only.
+
+## Optional Apple push
+
+See [Apple push setup](apple-push.md) for developer account requirements,
+signing, private key storage, and local checks that need no Apple account.
