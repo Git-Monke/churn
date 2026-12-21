@@ -73,3 +73,44 @@ If a key leaks, revoke it immediately. To disable push, remove all
 
 From `server/`, run `npm ci` and `npm run test -w backend -- test/apns.test.ts`.
 Tests generate disposable keys and need no external services.
+
+## Pair and verify registration
+
+1. Use HTTPS. With the dashboard running, check `GET /api/v1/meta` for
+   `live-activity-push` and `sign-in-alerts`. These flags mean the local
+   configuration loaded. They do not confirm delivery.
+2. Pair the provisioned app and allow notifications. A phone can receive
+   sign-in requests. Macs handle nearby pairing locally. On iPhone, allow
+   Live Activities and start a download you have permission to use.
+3. Start a TV pairing. Verify the phone shows the device name and code.
+   Only approve a request you started and whose code matches the TV.
+   The prompt itself grants no access. A phone or computer starting its own
+   passkey sign-in stays quiet unless it requests phone approval.
+4. Check the iPhone Lock Screen while a download progresses. The server
+   polls the shared activity feed every 30 seconds while an activity is
+   registered and sends meaningful changes. An empty healthy queue ends
+   the activity. A queue outage does not. The app handles ordinary
+   “Ready to watch” notices locally to avoid duplicate alerts.
+
+### Registration API and privacy
+
+Paired clients send their bearer token over HTTPS. POST to
+`/api/v1/sign-in-alerts` with the app's device token or to
+`/api/v1/live-activity` with the individual ActivityKit token.
+The JSON fields are `token` (lowercase hex), `environment` and `bundleId`.
+Use DELETE on the same path to unregister. Success returns 204. A missing
+session returns 401, an ineligible device or mismatched app/environment
+returns 403, and disabled push returns 501 on registration. Pair again if
+a legacy session has no device kind. Save any offline copies first.
+
+Churn stores registrations and last activity summaries in
+`sign-in-alerts.json` and `live-activity.json` under the private state
+directory (mode 0600). Protect this volume and its backups. Do not post
+these files or request bodies in bug reports. Push payloads sent to Apple
+may include pairing codes, device names and download titles. Review Lock
+Screen previews on shared devices. Session revocation stops future sends.
+
+If delivery fails, check app permissions, the signed bundle ID, the
+environment, the key's scope and the server clock. Test with a fresh
+registration after changing identities. An APNs success means Apple
+accepted the request. Confirm the result on the device too.

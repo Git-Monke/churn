@@ -16,7 +16,7 @@ export const PairingStartRequest = model("PairingStartRequest", Type.Object({
   * may later sign in other devices.
   */
   deviceKind: Type.Optional(ref(DeviceKind)),
-  /** Reserved for optional sign-in alerts. */
+  /** Ask paired phones for approval even when the requesting device is not a TV. */
   askPhones: Type.Optional(Type.Boolean()),
 }));
 export type PairingStartRequest = Static<typeof PairingStartRequest>;

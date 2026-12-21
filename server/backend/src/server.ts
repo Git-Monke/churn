@@ -6,6 +6,11 @@ import cookie from "@fastify/cookie";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 
+import { createActivityFeed } from "./activity-feed.js";
+import { createApnsTokenSigner, createHttp2ApnsSender } from "./apns.js";
+import { createLiveActivityPusher, createLiveActivityStore, type LiveActivityPusherOptions } from "./live-activity-push.js";
+import { registerApplePushRoutes } from "./routes/apple-push.js";
+import { createSignInAlertSender, createSignInAlertStore } from "./sign-in-alerts.js";
 import { routeUrlFor } from "./api-version.js";
 import {
   createLoginThrottle,
@@ -50,6 +55,7 @@ import { registerVpnRoutes } from "./routes/vpn.js";
 
 export interface BuildServerOptions {
   logger?: boolean;
+  push?: Partial<Pick<LiveActivityPusherOptions, "sender" | "activity" | "now" | "setTimer" | "clearTimer">>;
   /**
    * Runs before any route is registered, so the OpenAPI generator and the tests
    * can observe routes. Production never sets it.
@@ -124,7 +130,51 @@ export async function buildServer(
   });
   libraryScan.start();
 
+  const activityFeed = createActivityFeed(config);
+  const storeOptions = {
+    stateDir: config.stateDir,
+    target: config.apns,
+    onWarning: (message: string) => app.log.warn(message),
+  };
+  const activities = createLiveActivityStore(storeOptions);
+  const alerts = createSignInAlertStore(storeOptions);
+  const deviceKind = (id: string) => {
+    const device = sessionStore.listDevices().find((record) => record.deviceId === id);
+    if (!device || Date.now() - device.lastSeenAt >= sessionStore.ttlFor(device) ||
+        (device.passkeyId && !passkeyStore.get(device.passkeyId))) return undefined;
+    return device.deviceKind;
+  };
+  const push = (() => {
+    if (!config.apns) return undefined;
+    const signer = createApnsTokenSigner(config.apns);
+    const sender = options.push?.sender ?? createHttp2ApnsSender(signer, config.apns);
+    const shared = {
+      sender,
+      onProviderTokenRejected: signer.reset,
+      now: options.push?.now,
+      log: { info: (message: string) => app.log.info(message), warn: (message: string) => app.log.warn(message) },
+    };
+    const pusher = createLiveActivityPusher({
+      ...shared,
+      store: activities,
+      activity: options.push?.activity ?? (() => activityFeed.get()),
+      setTimer: options.push?.setTimer,
+      clearTimer: options.push?.clearTimer,
+      isDeviceActive: (id) => deviceKind(id) === "phone",
+    });
+    const prompts = createSignInAlertSender({
+      ...shared,
+      store: alerts,
+      canApprove: (id) => deviceKind(id) === "phone",
+    });
+    return { sender, pusher, prompts };
+  })();
+  app.decorate("liveActivityPusher", push?.pusher);
+  push?.pusher.wake();
+
   app.addHook("onClose", async () => {
+    push?.pusher.stop();
+    push?.sender.close();
     libraryScan.stop();
     await sessionStore.close();
   });
@@ -253,7 +303,7 @@ export async function buildServer(
 
   await options.beforeRoutes?.(app);
 
-  registerHealthRoutes(app);
+  registerHealthRoutes(app, push ? ["live-activity-push", "sign-in-alerts"] : []);
   registerAuthRoutes(app, config, { store: sessionStore, throttle: loginThrottle });
   const passkeys = registerPasskeyRoutes(app, config, passkeyStore, passkeyOriginStore, sessionStore, loginThrottle);
   registerProfileRoutes(app, config, {
@@ -273,10 +323,15 @@ export async function buildServer(
   registerSearchRoutes(app, config);
   registerDiscoverRoutes(app, config);
   registerRequestRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
-  registerActivityRoutes(app, config, releaseEvents);
+  registerActivityRoutes(app, activityFeed, releaseEvents);
   registerShowRoutes(app, config, releaseSearch, introDb, diskShares, mediaAttribution);
   registerServiceRoutes(app, config);
-  registerPairingRoutes(app, config, { store: sessionStore, pairings: createPairingStore() });
+  registerPairingRoutes(app, config, {
+    store: sessionStore, pairings: createPairingStore(), onWaiting: push?.prompts.deviceWaiting,
+  });
+  registerApplePushRoutes(app, {
+    target: config.apns, alerts, activities, pusher: push?.pusher, now: options.push?.now,
+  });
 
   const hasFrontend = existsSync(path.join(config.frontendDist, "index.html"));
   if (hasFrontend) {

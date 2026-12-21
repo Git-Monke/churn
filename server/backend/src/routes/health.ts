@@ -5,7 +5,7 @@ import { API_VERSION } from "../api-version.js";
 import { ErrorResponse, ref } from "../schemas/common.js";
 import { HealthResponse, MetaResponse } from "../schemas/system.js";
 
-export function registerHealthRoutes(app: FastifyInstance): void {
+export function registerHealthRoutes(app: FastifyInstance, pushFeatures: string[] = []): void {
   app.withTypeProvider<TypeBoxTypeProvider>().get("/api/health", {
     schema: {
       operationId: "getHealth",
@@ -31,7 +31,7 @@ export function registerHealthRoutes(app: FastifyInstance): void {
     reply.header("cache-control", "no-store");
     return {
       api: { versions: [API_VERSION], current: API_VERSION },
-      features: ["device-pairing", "device-approval", "playback", "playback-client-tvos", "profiles", "release-search", "requests", "stats", "vpn-check"],
+      features: ["device-pairing", "device-approval", "playback", "playback-client-tvos", "profiles", "release-search", "requests", "stats", "vpn-check", ...pushFeatures],
     };
   });
 }

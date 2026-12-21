@@ -44,6 +44,35 @@
         },
         "description": "The request failed."
       },
+      "RegisterPush": {
+        "type": "object",
+        "required": [
+          "token",
+          "environment",
+          "bundleId"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^(?:[0-9a-f]{2}){8,256}$",
+            "maxLength": 512,
+            "writeOnly": true
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "development",
+              "production"
+            ]
+          },
+          "bundleId": {
+            "type": "string",
+            "maxLength": 155,
+            "pattern": "^[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+$"
+          }
+        },
+        "additionalProperties": false
+      },
       "AuthUser": {
         "type": "object",
         "required": [
@@ -7915,6 +7944,138 @@
         "responses": {
           "204": {
             "description": "Done."
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sign-in-alerts": {
+      "post": {
+        "operationId": "registerDeviceAlerts",
+        "summary": "Register for device alerts",
+        "tags": [
+          "notifications"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterPush"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Registered"
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unregisterDeviceAlerts",
+        "summary": "Stop device alerts",
+        "tags": [
+          "notifications"
+        ],
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live-activity": {
+      "post": {
+        "operationId": "registerLiveActivity",
+        "summary": "Register for download Live Activity updates",
+        "tags": [
+          "notifications"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterPush"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Registered"
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unregisterLiveActivity",
+        "summary": "Stop download Live Activity updates",
+        "tags": [
+          "notifications"
+        ],
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
           },
           "default": {
             "description": "The request failed.",

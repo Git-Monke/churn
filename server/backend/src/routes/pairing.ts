@@ -52,6 +52,7 @@ export function registerPairingRoutes(
   deps: {
     store: SessionStore;
     pairings: PairingStore;
+    onWaiting?: (pairing: Pairing) => Promise<void>;
   },
 ): void {
   const api = app.withTypeProvider<TypeBoxTypeProvider>();
@@ -109,6 +110,9 @@ export function registerPairingRoutes(
     });
     if (!created) {
       throw new ApiError(429, "too_many_requests", "Too many devices are waiting to pair. Try again in a few minutes.");
+    }
+    if (deviceKind === "tv" || request.body.askPhones) {
+      void deps.onWaiting?.(created.pairing).catch(() => app.log.warn("Sign-in alert failed"));
     }
     return {
       code: created.pairing.code,
