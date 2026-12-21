@@ -6,17 +6,12 @@ import { fileURLToPath } from "node:url";
 import swagger from "@fastify/swagger";
 import type { OpenAPIV3_1 } from "openapi-types";
 
+import { API_VERSION, VERSIONED_API_PREFIX } from "../src/api-version.js";
 import { SESSION_COOKIE_NAME } from "../src/auth.js";
 import { loadConfig } from "../src/config.js";
 import { buildServer } from "../src/server.js";
 
 export const OPENAPI_PATH = fileURLToPath(new URL("../../openapi.json", import.meta.url));
-
-/**
- * Version of the API, not of churn. Releases only bump the Cargo files, so a
- * release number here would leave the committed document stale every time.
- */
-const API_VERSION = "1";
 
 /** Correct two things the swagger plugin cannot express. */
 function tidy(document: Partial<OpenAPIV3_1.Document>): Partial<OpenAPIV3_1.Document> {
@@ -63,14 +58,15 @@ export async function buildOpenApi(): Promise<string> {
             openapi: "3.1.0",
             info: {
               title: "churn",
-              version: API_VERSION,
+              version: String(API_VERSION),
               description:
                 "Generated from the route schemas in server/backend/src. Run `npm run openapi` in server/ to update it.",
             },
-            servers: [{ url: "/api" }],
-            security: [{ session: [] }],
+            servers: [{ url: "/api" }, { url: VERSIONED_API_PREFIX }],
+            security: [{ session: [] }, { device: [] }],
             components: {
               securitySchemes: {
+                device: { type: "http", scheme: "bearer" },
                 session: { type: "apiKey", in: "cookie", name: SESSION_COOKIE_NAME },
               },
             },
