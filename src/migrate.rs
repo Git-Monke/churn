@@ -751,7 +751,9 @@ pub fn copy(
 /// a plain [`CopyEvent::Line`] instead of being mistaken for progress.
 pub fn parse_progress2(line: &str) -> Option<Progress2> {
     let mut fields = line.split_whitespace();
-    let bytes = parse_grouped_u64(fields.next()?)?;
+    // rsync 3.5 adds a trailing B even for an exact byte count.
+    let count = fields.next()?;
+    let bytes = parse_grouped_u64(count.strip_suffix('B').unwrap_or(count))?;
     let percent = fields.next()?.strip_suffix('%')?.parse::<u8>().ok()?;
     if percent > 100 {
         return None;
@@ -1422,6 +1424,14 @@ mod tests {
                 files_total: 60,
             }
         );
+    }
+
+    #[test]
+    fn progress_accepts_byte_counts_from_rsync_3_5() {
+        let frame = progress("921,600B 100% 222MB/s 0:00:00 (xfr#1, to-chk=0/2)");
+        assert_eq!(frame.bytes, 921_600);
+        assert_eq!(frame.files_done, 1);
+        assert!(parse_progress2("921KB 100% 222MB/s 0:00:00").is_none());
     }
 
     #[test]
