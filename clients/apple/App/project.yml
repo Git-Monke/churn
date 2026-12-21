@@ -1,0 +1,256 @@
+name: Churn
+options:
+  bundleIdPrefix: org.example
+  developmentLanguage: en
+  deploymentTarget:
+    tvOS: "26.0"
+    iOS: "26.0"
+    macOS: "26.0"
+packages:
+  ChurnKit:
+    path: ../Packages/ChurnKit
+targets:
+  Churn:
+    type: application
+    platform: tvOS
+    sources:
+      - Churn
+      - Shared/DemoServer.swift
+      - Shared/DemoCatalogue.swift
+      - Shared/Services.swift
+      - Shared/CaptionPreference.swift
+      - Shared/WebSettings.swift
+      - Shared/CloudSettings.swift
+      - Shared/WatchTogether.swift
+      - Shared/NearbyTVs.swift
+      - Shared/Discovery.swift
+      - Shared/ShowGetting.swift
+    dependencies:
+      - package: ChurnKit
+        product: ChurnAPI
+      - package: ChurnKit
+        product: ChurnPlayback
+      - target: ChurnTopShelf
+    entitlements:
+      path: Churn/Churn.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.org.example.churn
+        com.apple.developer.user-management:
+          - runs-as-current-user-with-user-independent-keychain
+        com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
+        com.apple.developer.group-session: true
+    info:
+      path: Churn/Info.plist
+      properties:
+        CFBundleDisplayName: Churn
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        ChurnServer: $(CHURN_SERVER)
+        CFBundleURLTypes:
+          - CFBundleURLName: org.example.churn
+            CFBundleURLSchemes: [churn]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSBonjourServices: [_churn-tv._tcp]
+        NSLocalNetworkUsageDescription: Churn tells your iPhone or Mac nearby that this TV is waiting to be signed in.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.churn
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        CHURN_SERVER: ""
+        SWIFT_VERSION: "6.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+
+    scheme:
+      testTargets:
+        - name: ChurnTVTests
+          randomExecutionOrder: true
+          parallelizable: true
+        - name: ChurnTVUITests
+          randomExecutionOrder: true
+          parallelizable: true
+
+  ChurnTopShelf:
+    type: app-extension
+    platform: tvOS
+    sources: [TopShelf]
+    dependencies:
+      - package: ChurnKit
+        product: ChurnAPI
+      - sdk: TVServices.framework
+    entitlements:
+      path: TopShelf/TopShelf.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.org.example.churn
+        com.apple.developer.user-management:
+          - runs-as-current-user
+    info:
+      path: TopShelf/Info.plist
+      properties:
+        CFBundleDisplayName: Churn
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIRequiredDeviceCapabilities: [arm64]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.churn.TopShelf
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+
+  ChurnPhone:
+    type: application
+    platform: iOS
+    sources:
+      - Phone
+      - Churn/Intro.swift
+      - Churn/Format.swift
+      - Churn/Captions.swift
+      - Shared/OnItsWayAttributes.swift
+      - Shared/DemoServer.swift
+      - Shared/DemoCatalogue.swift
+      - Shared/Services.swift
+      - Shared/CaptionPreference.swift
+      - Shared/WebSettings.swift
+      - Shared/CloudSettings.swift
+      - Shared/WatchTogether.swift
+      - Shared/PlayRequest.swift
+      - Shared/NearbyTVs.swift
+      - Shared/Discovery.swift
+      - Shared/ShowGetting.swift
+    dependencies:
+      - package: ChurnKit
+        product: ChurnAPI
+      - package: ChurnKit
+        product: ChurnPlayback
+    entitlements:
+      path: Phone/Churn.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.org.example.churn
+        com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
+        com.apple.developer.group-session: true
+    info:
+      path: Phone/Info.plist
+      properties:
+        CFBundleDisplayName: Churn
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIBackgroundModes: [audio, fetch]
+        BGTaskSchedulerPermittedIdentifiers: [org.example.churn.ready]
+        NSFaceIDUsageDescription: Churn uses Face ID before it signs in another device, such as your Apple TV, as you.
+        CFBundleURLTypes:
+          - CFBundleURLName: org.example.churn
+            CFBundleURLSchemes: [churn]
+        NSUserActivityTypes: [org.example.churn.title, org.example.churn.watching]
+        ChurnServer: $(CHURN_SERVER)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Churn connects to your Churn server, and finds Apple TVs nearby that are waiting to be signed in.
+        NSBonjourServices: [_churn-tv._tcp]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.churn
+        PRODUCT_NAME: Churn
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        CHURN_SERVER: ""
+        SWIFT_VERSION: "6.0"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+
+    scheme:
+      testTargets:
+        - name: ChurnPhoneTests
+          randomExecutionOrder: true
+          parallelizable: true
+        - name: ChurnPhoneUITests
+          randomExecutionOrder: true
+          parallelizable: true
+
+  ChurnPhoneUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PhoneUITests]
+    dependencies:
+      - target: ChurnPhone
+    settings:
+      base:
+        TEST_TARGET_NAME: ChurnPhone
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.churn.PhoneUITests
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+
+  ChurnTVUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [TVUITests]
+    dependencies:
+      - target: Churn
+    settings:
+      base:
+        TEST_TARGET_NAME: Churn
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.churn.TVUITests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+
+  ChurnPhoneTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [PhoneTests, TestSupport]
+    dependencies:
+      - target: ChurnPhone
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.churn.PhoneTests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Churn.app/Churn
+        BUNDLE_LOADER: $(TEST_HOST)
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+
+  ChurnTVTests:
+    type: bundle.unit-test
+    platform: tvOS
+    sources: [TVTests, TestSupport]
+    dependencies:
+      - target: Churn
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.churn.TVTests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"

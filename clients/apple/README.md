@@ -1,0 +1,67 @@
+# Churn for Apple platforms
+
+[ChurnKit](Packages/ChurnKit) is a local Swift package for tvOS, iOS and
+macOS 26 or later. ChurnAPI handles discovery, device sessions, library
+requests and media URLs. ChurnPlayback manages resume position, skip controls
+and playback reports. Neither library needs a running server for its tests.
+
+From this directory, use Xcode 26 or later with Swift 6.2 and run
+
+```sh
+swift test --package-path Packages/ChurnKit --parallel
+```
+
+## Connecting to Churn
+
+Before pairing, check `GET /api/v1/meta`. The clients expect version 1 in
+`api.versions` and both `device-pairing` and `playback-client-tvos` in
+`features`. All three platforms use the same AVPlayer profile. A server
+without those capabilities cannot pair and play through these clients.
+
+Recommendations, Learn, cast and person pages, Live Activity updates and
+push alerts require additional server support. Their client types do not
+imply that these endpoints are available on every server.
+
+## Attribution
+
+Adapted from [Churn Home at e2109c1](https://github.com/malpern/churn-tvos/tree/e2109c17dcb454737869b95f2f95201068d183c2).
+The [original history](https://github.com/malpern/churn-tvos/commits/e2109c17dcb454737869b95f2f95201068d183c2/)
+and [MIT license](LICENSE) identify the source and contributors.
+
+## Apple TV
+
+Install XcodeGen and the tvOS simulator runtime. From this directory, run
+`(cd App && xcodegen generate)` and open `App/Churn.xcodeproj`. Select the
+**Churn** scheme and an Apple TV simulator. Use Product → Test to run
+the model tests and the remote-driven UI tests.
+
+To try the app without a server, edit the scheme's Run environment and set
+`CHURN_DEMO=1` and `CHURN_DEMO_IMAGES=1` in Debug. The TV pairs automatically
+with an in-memory library. Browse the shelves, try Search or simulate a
+request. Restarting resets the demo. Real posters load from TMDB and TheTVDB.
+Playback uses a public sample stream. For offline browsing set
+`CHURN_DEMO_IMAGES=0` and skip playback.
+
+Remove the demo variables to connect to your server. Enter its HTTPS address
+and approve the displayed code from a signed-in dashboard. To prefill a
+server for a local build, set `CHURN_SERVER` in Xcode.
+
+The project uses ad hoc signing for local development. For physical devices,
+replace `org.example.churn` consistently in the project specification, Swift
+sources and entitlements, select your development team and provision the
+capabilities for each target. Regenerate the project after changing the spec.
+Keep private signing material and deployment settings outside this tree.
+
+Run `Scripts/check.sh tv` to compile the app, extension and tests without
+starting a simulator. Set `CHURN_DERIVED_DATA` to reuse a build directory.
+
+## iPhone and iPad
+
+Select **ChurnPhone** on an iPhone or iPad simulator. Run
+`Scripts/check.sh ios` to compile both test bundles and the universal app.
+In the Debug demo, select **Sign In with Passkey** to simulate approval.
+A live sign-in opens the dashboard for authentication.
+
+Requesting a title adds it to the server queue. Saving a playable title
+offline stores a separate copy on this device. Signing out removes those
+local copies. An offline test needs a server with downloadable media.
