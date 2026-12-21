@@ -1,0 +1,33 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Chapter %lld" : {
+
+    },
+    "Credits" : {
+
+    },
+    "Intro" : {
+
+    },
+    "Main Feature" : {
+
+    },
+    "Opening" : {
+
+    },
+    "Recap" : {
+
+    },
+    "Skip Credits" : {
+
+    },
+    "Skip Intro" : {
+
+    },
+    "Skip Recap" : {
+
+    }
+  },
+  "version" : "1.0"
+}
