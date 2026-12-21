@@ -402,3 +402,16 @@ export const setDiskShareLimit = (profileId: string, limitBytes: number | null) 
       body: { limitBytes },
     }),
   );
+
+// Device pairing. The preview must never consume the single-use device token.
+export const fetchPairingDetails = (code: string) =>
+  unwrap(api.GET("/tv/pair/{code}/details", { params: { path: { code } } }));
+export const previewPairing = (code: string, token: string) =>
+  unwrap(api.GET("/tv/pair/{code}/preview", { params: { path: { code }, header: { "x-churn-pair-token": token } } }));
+export const approvePairing = (code: string) =>
+  unwrap(api.POST("/tv/pair/{code}/approve", { params: { path: { code } } }));
+export const denyPairing = (code: string) =>
+  unwrapEmpty(api.POST("/tv/pair/{code}/deny", { params: { path: { code } } }));
+export const fetchPairedDevices = () => unwrap(api.GET("/tv/devices"));
+export const revokePairedDevice = (id: string) =>
+  unwrapEmpty(api.DELETE("/tv/devices/{id}", { params: { path: { id } } }));
