@@ -212,6 +212,56 @@ describe("buildShowDetail", () => {
     expect(detail.seasons[0]?.downloadingCount).toBe(0);
   });
 
+  it("matches unindexed Jellyfin episodes by season folder and EP name", () => {
+    const detail = buildShowDetail({
+      source: "jellyfin",
+      series,
+      sonarrId: 42,
+      jellyfinEpisodes: [
+        jellyfinEpisode("j1", 1, 1, {
+          ParentIndexNumber: null as unknown as number,
+          IndexNumber: null as unknown as number,
+          Name: "EP01",
+          Path: "/data/media/tv/Example Show [tvdbid-1234]/Season 1/EP01.mkv",
+        }),
+        jellyfinEpisode("j2", 1, 2, {
+          ParentIndexNumber: null as unknown as number,
+          IndexNumber: null as unknown as number,
+          Name: "EP02",
+          Path: "/data/media/tv/Example Show [tvdbid-1234]/Season 1/EP02.mkv",
+        }),
+      ],
+      sonarrEpisodes: [sonarrEpisode(1, 1, 1), sonarrEpisode(2, 1, 2)],
+      qbittorrentTorrents: [
+        torrent({
+          name: "Example Show S01 1080p",
+          progress: 1,
+          state: "uploading",
+          tags: "churn-direct, churn-series-42",
+          save_path: "/data/media/tv/Example Show [tvdbid-1234]/Season 1",
+        }),
+      ],
+    });
+
+    expect(detail.episodes.map((episode) => episode.key)).toEqual(["s01e01", "s01e02"]);
+    expect(detail.episodes.map((episode) => episode.title)).toEqual([
+      "Sonarr 1x1",
+      "Sonarr 1x2",
+    ]);
+    expect(detail.episodes.map((episode) => episode.availability)).toEqual([
+      "jellyfin",
+      "jellyfin",
+    ]);
+    expect(detail.episodes.map((episode) => episode.jellyfinId)).toEqual(["j1", "j2"]);
+    expect(detail.episodes.every((episode) => episode.download === undefined)).toBe(true);
+    expect(detail.seasons[0]).toMatchObject({
+      seasonNumber: 1,
+      episodeCount: 2,
+      availableCount: 2,
+      downloadingCount: 0,
+    });
+  });
+
   it("shows a qBittorrent upgrade beside a playable episode", () => {
     const detail = buildShowDetail({
       source: "jellyfin",

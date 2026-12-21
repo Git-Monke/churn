@@ -4,6 +4,7 @@ import type { AppConfig } from "../src/config.js";
 import {
   grabTorrentDirect,
   coverageTag,
+  isExecutableFilename,
   mediaDownloadTag,
   mediaOwnerTag,
   parseCoverageTag,
@@ -33,6 +34,39 @@ const release = {
   infoHash: "abc123",
   magnetUrl: "magnet:?xt=urn:btih:abc123&dn=Dune.2021.1080p.BluRay.x264",
 };
+
+describe("executable file guard", () => {
+  it("matches executable extensions regardless of path, case, or trailing noise", () => {
+    for (const name of [
+      "Avengers.Doomsday.2026.1080p.WEB.h264-GRACE.exe",
+      "readme/INSTALL.EXE ",
+      "scripts/setup.BAT",
+      "extras/preview.scr",
+      "readme/readme.mkv.exe.",
+      "bin/run.sh",
+      "lib/libfoo.dll",
+      "payload.jar",
+    ]) {
+      expect(isExecutableFilename(name), name).toBe(true);
+    }
+  });
+
+  it("allows ordinary media, subtitle, and metadata files", () => {
+    for (const name of [
+      "readme/readme.mkv",
+      "Show.S01E01.2160p.WEB-DL.mkv",
+      "Subs/English.srt",
+      "Show.S01E01.ass",
+      "movie.nfo",
+      "poster.jpg",
+      "sample.mp4",
+      ".hidden",
+      "folder.exe/video.mkv",
+    ]) {
+      expect(isExecutableFilename(name), name).toBe(false);
+    }
+  });
+});
 
 describe("direct grab media tags", () => {
   it("builds and parses the movie/series media tag", () => {

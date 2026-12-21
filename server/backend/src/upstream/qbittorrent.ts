@@ -44,6 +44,16 @@ export interface QbittorrentTorrent {
   tags?: string;
 }
 
+/** One file inside a torrent, as qBittorrent reports it. */
+export interface QbittorrentTorrentFile {
+  /** Path inside the torrent, relative to its root. */
+  name?: string;
+  size?: number;
+  progress?: number;
+  /** 0 = not downloaded, 1 = normal, 6 = high, 7 = maximal. */
+  priority?: number;
+}
+
 /** The qBittorrent `server_state` fields used by the stats page. */
 export interface QbittorrentServerState {
   /** All-time downloaded bytes. */
@@ -108,6 +118,16 @@ export function createQbittorrentClient(config: QbittorrentConfig, timeoutMs: nu
         timeoutMs,
         headers: authHeaders(),
       });
+    },
+
+    /** Files inside one torrent; empty until qBittorrent has its metadata. */
+    async getTorrentFiles(hash: string): Promise<QbittorrentTorrentFile[]> {
+      const query = new URLSearchParams({ hash: normalizeInfoHash(hash) }).toString();
+      return fetchJson<QbittorrentTorrentFile[]>(
+        "qbittorrent",
+        `${config.url}/api/v2/torrents/files?${query}`,
+        { timeoutMs, headers: authHeaders() },
+      );
     },
 
     /** Full sync payload; `server_state` carries the all-time totals and free space. */

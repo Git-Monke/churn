@@ -115,7 +115,9 @@ export async function buildServer(
   const indexers = createIndexerService(config, {
     onChanged: () => releaseSearch.markIndexersChanged(),
   });
-  const libraryScan = createLibraryScanWatcher(config);
+  const libraryScan = createLibraryScanWatcher(config, {
+    onWarning: (message) => app.log.warn(message),
+  });
   libraryScan.start();
 
   app.addHook("onClose", async () => {

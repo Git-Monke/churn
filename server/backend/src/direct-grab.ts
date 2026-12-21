@@ -23,6 +23,36 @@ const COVERAGE_TAG_PATTERN = /^churn-covers-s(\d+(?:\+\d+)*)(?:-e(\d+(?:\+\d+)*)
 
 const DEFAULT_MEDIA_ROOT = "/data/media";
 
+/** Extensions that can execute code or install software on a media client. */
+const EXECUTABLE_EXTENSIONS: Record<string, true> = {
+  // Windows executables, installers, scripts, and shortcuts
+  exe: true, com: true, msi: true, msix: true, msp: true, mst: true, scr: true,
+  pif: true, cpl: true, dll: true, ocx: true, sys: true, bat: true, cmd: true,
+  ps1: true, psm1: true, vbs: true, vbe: true, js: true, jse: true, mjs: true,
+  cjs: true, wsf: true, wsh: true, hta: true, lnk: true, url: true, reg: true,
+  inf: true, scf: true, jar: true, class: true,
+  // macOS/Linux executables and scripts
+  app: true, command: true, dmg: true, pkg: true, deb: true, rpm: true, apk: true,
+  appimage: true, run: true, bin: true, elf: true, so: true, dylib: true, sh: true,
+  bash: true, zsh: true, fish: true, csh: true, ksh: true,
+  // Interpreter scripts
+  py: true, pyc: true, pl: true, rb: true, php: true,
+};
+
+/**
+ * True when a torrent file can execute or install something. Checked against
+ * the basename so directory names cannot hide or trigger a match.
+ */
+export function isExecutableFilename(fileName: string): boolean {
+  const normalized = fileName.replace(/\\/g, "/");
+  const base = path.posix.basename(normalized).trim().toLowerCase().replace(/[. ]+$/g, "");
+  const dot = base.lastIndexOf(".");
+  if (dot < 0) {
+    return false;
+  }
+  return EXECUTABLE_EXTENSIONS[base.slice(dot + 1)] === true;
+}
+
 /** Stable per-user tag; short enough for qBittorrent's tag field. */
 export function mediaOwnerTag(userId: string): string {
   return `${OWNER_TAG_PREFIX}${createHash("sha256").update(userId).digest("hex").slice(0, 16)}`;

@@ -66,6 +66,36 @@ describe("qBittorrent client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("lists the files inside a torrent", async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      expect(String(input)).toBe(
+        "http://qbittorrent.test:8080/api/v2/torrents/files?hash=abc123",
+      );
+      expect(init?.headers).toMatchObject({
+        authorization: "Bearer qbt_test-key",
+      });
+      return new Response(
+        JSON.stringify([
+          { name: "Avengers.Doomsday.2026.1080p.WEB.h264-GRACE.exe", size: 1201588661 },
+          { name: "readme/readme.mkv", size: 1512130267 },
+        ]),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = createQbittorrentClient(
+      { url: "http://qbittorrent.test:8080", apiKey: "qbt_test-key" },
+      500,
+    );
+
+    await expect(client.getTorrentFiles("urn:btih:ABC123")).resolves.toEqual([
+      { name: "Avengers.Doomsday.2026.1080p.WEB.h264-GRACE.exe", size: 1201588661 },
+      { name: "readme/readme.mkv", size: 1512130267 },
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("removes a duplicate torrent without deleting its files", async () => {
     const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       expect(String(input)).toBe("http://qbittorrent.test:8080/api/v2/torrents/delete");

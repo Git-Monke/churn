@@ -562,7 +562,7 @@ export function createJellyfinClient(
         throw new UpstreamError("jellyfin", "unauthorized", "Jellyfin API key is not configured");
       }
       const query = new URLSearchParams({
-        Fields: "Overview,ProviderIds",
+        Fields: "Overview,ProviderIds,Path",
         ImageTypeLimit: "1",
         EnableImageTypes: "Primary",
       });

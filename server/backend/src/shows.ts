@@ -31,7 +31,74 @@ interface EpisodeCandidate {
   seasonNumber: number;
   episodeNumber: number;
   jellyfin?: JellyfinItem;
+  /** Jellyfin did not expose numeric indices; they came from the file path. */
+  jellyfinInferred?: boolean;
   sonarr?: ServarrEpisode;
+}
+
+interface JellyfinEpisodeCoordinates {
+  seasonNumber: number;
+  episodeNumber: number;
+}
+
+/**
+ * Season/episode numbers for a Jellyfin episode. Jellyfin leaves both null
+ * when its scanner cannot parse the file name (for example a season pack whose
+ * files are `EP01.mkv` inside `Season 1`), so fall back to the library path.
+ */
+export function jellyfinEpisodeCoordinates(
+  episode: Pick<JellyfinItem, "ParentIndexNumber" | "IndexNumber" | "Path">,
+): JellyfinEpisodeCoordinates | undefined {
+  const indexed =
+    Number.isInteger(episode.ParentIndexNumber) && Number.isInteger(episode.IndexNumber);
+  if (indexed) {
+    return {
+      seasonNumber: episode.ParentIndexNumber as number,
+      episodeNumber: episode.IndexNumber as number,
+    };
+  }
+  const fromPath = episodePathCoordinates(episode.Path);
+  const seasonNumber = Number.isInteger(episode.ParentIndexNumber)
+    ? (episode.ParentIndexNumber as number)
+    : fromPath?.seasonNumber;
+  const episodeNumber = Number.isInteger(episode.IndexNumber)
+    ? (episode.IndexNumber as number)
+    : fromPath?.episodeNumber;
+  if (seasonNumber === undefined || episodeNumber === undefined) {
+    return undefined;
+  }
+  return { seasonNumber, episodeNumber };
+}
+
+function episodePathCoordinates(
+  filePath: string | undefined,
+): Partial<JellyfinEpisodeCoordinates> | undefined {
+  if (!filePath) {
+    return undefined;
+  }
+  const normalized = filePath.replace(/\\/g, "/");
+  const lastSlash = normalized.lastIndexOf("/");
+  const directory = lastSlash === -1 ? "" : normalized.slice(0, lastSlash);
+  const seasonMatch = /(?:^|\/)Season[ ._-]*(\d{1,3})$/i.exec(directory);
+  const fileName = normalized.slice(lastSlash + 1);
+  const stem = fileName.replace(/\.[^.]+$/, "");
+  const episodeMatch =
+    /(?:^|[^A-Za-z0-9])S\d{1,3}[ ._-]*E(\d{1,3})(?=$|[^A-Za-z0-9])/i.exec(stem) ??
+    /(?:^|[^A-Za-z0-9])(?:EP|Episode)[ ._-]*0*(\d{1,3})(?=$|[^A-Za-z0-9])/i.exec(stem) ??
+    /(?:^|[^A-Za-z0-9])E[ ._-]*0*(\d{1,3})(?=$|[^A-Za-z0-9])/i.exec(stem);
+  const seasonNumber = seasonMatch
+    ? Number.parseInt(seasonMatch[1] ?? "", 10)
+    : undefined;
+  const episodeNumber = episodeMatch
+    ? Number.parseInt(episodeMatch[1] ?? "", 10)
+    : undefined;
+  if (seasonNumber === undefined && episodeNumber === undefined) {
+    return undefined;
+  }
+  return {
+    ...(Number.isInteger(seasonNumber) ? { seasonNumber } : {}),
+    ...(Number.isInteger(episodeNumber) ? { episodeNumber } : {}),
+  };
 }
 
 export function buildShowDetail(input: BuildShowDetailInput): {
@@ -55,17 +122,21 @@ export function buildShowDetail(input: BuildShowDetailInput): {
   }
 
   for (const episode of input.jellyfinEpisodes ?? []) {
-    const seasonNumber = episode.ParentIndexNumber;
-    const episodeNumber = episode.IndexNumber;
-    if (!Number.isInteger(seasonNumber) || !Number.isInteger(episodeNumber)) {
+    const coordinates = jellyfinEpisodeCoordinates(episode);
+    if (!coordinates) {
       continue;
     }
-    const key = episodeKey(seasonNumber as number, episodeNumber as number);
+    const { seasonNumber, episodeNumber } = coordinates;
+    const key = episodeKey(seasonNumber, episodeNumber);
+    const inferred =
+      !Number.isInteger(episode.ParentIndexNumber) ||
+      !Number.isInteger(episode.IndexNumber);
     candidates.set(key, {
       key,
-      seasonNumber: seasonNumber as number,
-      episodeNumber: episodeNumber as number,
+      seasonNumber,
+      episodeNumber,
       jellyfin: episode,
+      ...(inferred ? { jellyfinInferred: true } : {}),
     });
   }
 
@@ -134,8 +205,9 @@ function mapEpisode(
     seasonNumber: candidate.seasonNumber,
     episodeNumber: candidate.episodeNumber,
     title:
-      jellyfin?.Name?.trim() ||
+      (candidate.jellyfinInferred ? undefined : jellyfin?.Name?.trim()) ||
       sonarr?.title?.trim() ||
+      jellyfin?.Name?.trim() ||
       `Episode ${candidate.episodeNumber}`,
     availability: availabilityFor(candidate),
   };

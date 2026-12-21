@@ -1,6 +1,6 @@
 import { seasonRangeFromTitle } from "./activity.js";
 import type { AppConfig } from "./config.js";
-import { isDirectDownloadTorrent } from "./direct-grab.js";
+import { isDirectDownloadTorrent, isExecutableFilename } from "./direct-grab.js";
 import { isCompletedTorrent } from "./download-import.js";
 import {
   createJellyfinClient,
@@ -8,7 +8,13 @@ import {
   type JellyfinItem,
 } from "./upstream/jellyfin.js";
 import { seasonNumberFromTitle } from "./qbittorrent-show.js";
-import { createQbittorrentClient, type QbittorrentTorrent } from "./upstream/qbittorrent.js";
+import { jellyfinEpisodeCoordinates } from "./shows.js";
+import {
+  createQbittorrentClient,
+  normalizeInfoHash,
+  type QbittorrentTorrent,
+  type QbittorrentTorrentFile,
+} from "./upstream/qbittorrent.js";
 import {
   createArrClient,
   type ArrServiceId,
@@ -55,6 +61,11 @@ export interface LibraryScanWatcherOptions {
   getImports?: (since: string) => Promise<ImportEvent[]>;
   /** qBittorrent torrents used to notice finished direct downloads. */
   getTorrents?: () => Promise<QbittorrentTorrent[]>;
+  /** File list for one torrent, used to reject executable payloads. */
+  getTorrentFiles?: (hash: string) => Promise<QbittorrentTorrentFile[]>;
+  /** Removes a rejected torrent; `deleteFiles` also erases its payload. */
+  removeTorrent?: (hash: string, deleteFiles: boolean) => Promise<void>;
+  onWarning?: (message: string) => void;
   /** Returns the imports that are not visible in Jellyfin yet. */
   resolve?: (imports: ImportEvent[]) => Promise<ImportEvent[]>;
   /** True once Jellyfin exposes a completed direct download. */
@@ -120,26 +131,41 @@ export function createLibraryScanWatcher(
   const getTorrents =
     options.getTorrents ??
     (() => createQbittorrentClient(config.qbittorrent, config.requestTimeoutMs).getTorrents());
+  const getTorrentFiles =
+    options.getTorrentFiles ??
+    ((hash: string) =>
+      createQbittorrentClient(config.qbittorrent, config.requestTimeoutMs).getTorrentFiles(hash));
+  const removeTorrent =
+    options.removeTorrent ??
+    ((hash: string, deleteFiles: boolean) =>
+      createQbittorrentClient(config.qbittorrent, config.requestTimeoutMs).removeTorrent(
+        hash,
+        deleteFiles,
+      ));
   const resolve =
     options.resolve ?? ((imports: ImportEvent[]) => findUnresolved(config, imports));
   const resolveDirect =
     options.resolveDirect ?? ((torrent: QbittorrentTorrent) => isDirectDownloadIndexed(config, torrent));
 
   const jellyfinEnabled = Boolean(config.services.jellyfin.apiKey);
-  const directEnabled = jellyfinEnabled && Boolean(config.qbittorrent.apiKey);
-  const enabled =
+  const qbittorrentEnabled = Boolean(config.qbittorrent.apiKey);
+  const directEnabled = jellyfinEnabled && qbittorrentEnabled;
+  const scanEnabled =
     jellyfinEnabled &&
     Boolean(
       config.services.sonarr.apiKey ||
       config.services.radarr.apiKey ||
       directEnabled,
     );
+  const enabled = scanEnabled || qbittorrentEnabled;
 
   let since = new Date(now() - recentImportMs).toISOString();
   const seen = new Map<string, number>();
   const pendingDirect = new Map<string, DirectPending>();
   /** Direct torrents that were indexed or exhausted their retry window. */
   const finishedDirect = new Map<string, number>();
+  /** Direct torrents whose file list is already known to be safe. */
+  const inspectedDirect = new Set<string>();
   let timer: NodeJS.Timeout | undefined;
   let polling = false;
 
@@ -149,10 +175,12 @@ export function createLibraryScanWatcher(
     }
     polling = true;
     try {
-      // Direct downloads never reach Sonarr/Radarr, so their imports do not
-      // appear in arr history. A finished churn-direct torrent is already in
-      // the library path; keep asking Jellyfin to index it until it appears.
-      await pollDirectCompletions();
+      if (qbittorrentEnabled) {
+        await pollDirect();
+      }
+      if (!scanEnabled) {
+        return;
+      }
 
       let imports: ImportEvent[];
       try {
@@ -181,18 +209,32 @@ export function createLibraryScanWatcher(
   }
 
   /**
-   * Track finished direct downloads and keep asking Jellyfin to scan until it
-   * exposes the media, or until the retry window runs out.
+   * Reject direct torrents containing executables, then track finished direct
+   * downloads until Jellyfin exposes the media or the retry window runs out.
    */
-  async function pollDirectCompletions(): Promise<void> {
-    if (!directEnabled) {
-      return;
-    }
+  async function pollDirect(): Promise<void> {
     let torrents: QbittorrentTorrent[];
     try {
       torrents = await getTorrents();
     } catch {
       // qBittorrent may be restarting; the next poll can still catch the import.
+      return;
+    }
+
+    const rejected = await rejectExecutableTorrents(torrents);
+    if (rejected.size > 0) {
+      for (const [key, pending] of pendingDirect) {
+        const hash = torrentHash(pending.torrent);
+        if (hash && rejected.has(hash)) {
+          pendingDirect.delete(key);
+        }
+      }
+      torrents = torrents.filter((torrent) => {
+        const hash = torrentHash(torrent);
+        return !hash || !rejected.has(hash);
+      });
+    }
+    if (!directEnabled) {
       return;
     }
 
@@ -258,6 +300,64 @@ export function createLibraryScanWatcher(
     if (needsRefresh) {
       await tryRefresh();
     }
+  }
+
+  /** Remove churn-direct torrents whose file list contains an executable. */
+  async function rejectExecutableTorrents(
+    torrents: QbittorrentTorrent[],
+  ): Promise<Set<string>> {
+    const rejected = new Set<string>();
+    const present = new Set<string>();
+    for (const torrent of torrents) {
+      if (!isDirectDownloadTorrent(torrent)) {
+        continue;
+      }
+      const hash = torrentHash(torrent);
+      if (!hash) {
+        continue;
+      }
+      present.add(hash);
+      if (inspectedDirect.has(hash) || torrent.has_metadata === false) {
+        continue;
+      }
+
+      let files: QbittorrentTorrentFile[];
+      try {
+        files = await getTorrentFiles(hash);
+      } catch {
+        // Metadata or qBittorrent is not ready; check again next poll.
+        continue;
+      }
+      if (files.length === 0) {
+        continue;
+      }
+      const executable = files.find(
+        (file) => typeof file.name === "string" && isExecutableFilename(file.name),
+      );
+      if (!executable) {
+        inspectedDirect.add(hash);
+        continue;
+      }
+
+      try {
+        await removeTorrent(hash, true);
+      } catch {
+        // Retry next poll so the payload does not stay in the media folder.
+        continue;
+      }
+      inspectedDirect.add(hash);
+      rejected.add(hash);
+      options.onWarning?.(
+        `Rejected direct download "${torrent.name ?? hash}": contains executable "${executable.name ?? ""}"`,
+      );
+    }
+
+    for (const hash of inspectedDirect) {
+      if (!present.has(hash)) {
+        inspectedDirect.delete(hash);
+      }
+    }
+    return rejected;
   }
 
   /** Refresh, then give Jellyfin a chance to index; retry the refresh once. */
@@ -431,11 +531,10 @@ export async function isDirectDownloadIndexed(
   if (seasons.length === 0) {
     return episodes.length > 0;
   }
-  return episodes.some(
-    (episode) =>
-      typeof episode.ParentIndexNumber === "number" &&
-      seasons.includes(episode.ParentIndexNumber),
-  );
+  return episodes.some((episode) => {
+    const coordinates = jellyfinEpisodeCoordinates(episode);
+    return coordinates !== undefined && seasons.includes(coordinates.seasonNumber);
+  });
 }
 
 function directDownloadSeasons(torrent: QbittorrentTorrent): number[] {
@@ -611,4 +710,9 @@ function pruneSeen(seen: Map<string, number>, at: number): void {
       seen.delete(key);
     }
   }
+}
+
+function torrentHash(torrent: QbittorrentTorrent): string | undefined {
+  const hash = normalizeInfoHash(torrent.hash ?? torrent.infohash_v1 ?? torrent.infohash_v2);
+  return hash || undefined;
 }
