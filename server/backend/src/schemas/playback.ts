@@ -134,6 +134,7 @@ export const PlaybackItem = model(
     }),
     playSessionId: Type.Optional(Type.String()),
     mediaSourceId: Type.Optional(Type.String()),
+    client: stringEnum(["web", "tvos"]),
     directPlay: Type.Boolean(),
     playbackMethod: stringEnum(["direct", "hls"]),
     quality: PlaybackQuality,

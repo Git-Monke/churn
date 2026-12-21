@@ -2347,6 +2347,8 @@ export interface components {
             downloadUrl: string;
             playSessionId?: string;
             mediaSourceId?: string;
+            /** @enum {string} */
+            client: "web" | "tvos";
             directPlay: boolean;
             /** @enum {string} */
             playbackMethod: "direct" | "hls";
@@ -3811,6 +3813,7 @@ export interface operations {
     getPlaybackItem: {
         parameters: {
             query?: {
+                client?: "web" | "tvos";
                 quality?: "max" | "high" | "medium" | "low";
                 /** @description `index` of the audio track to play; the file's default when omitted. */
                 audio?: string;
@@ -3853,6 +3856,7 @@ export interface operations {
             query?: {
                 mediaSourceId?: string;
                 playSessionId?: string;
+                client?: "web" | "tvos";
                 quality?: "max" | "high" | "medium" | "low";
                 /** @description `index` of the audio track to play; the file's default when omitted. */
                 audio?: string;
