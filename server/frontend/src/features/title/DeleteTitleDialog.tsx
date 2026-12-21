@@ -55,22 +55,21 @@ export function DeleteTitleDialog({
       }
       throw new Error("Nothing to delete for this title");
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.success(`Deleted ${title}`, {
         description: "Its files and download queue entries were removed.",
       });
-      for (const key of [
-        "library",
-        "requested-library",
-        "activity",
-        "movie",
-        "show",
-        "search",
-        "status",
-        "disk-share",
-      ]) {
+      for (const key of ["movie", "show", "search", "status", "disk-share"]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
+      // The detail page is about to redirect to the library; refresh the
+      // cached lists first so the deleted title cannot flash back while the
+      // library page's own background refetch is still in flight.
+      await Promise.all(
+        ["library", "requested-library", "activity"].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key], refetchType: "all" }),
+        ),
+      );
       onOpenChange(false);
       onDeleted?.();
     },

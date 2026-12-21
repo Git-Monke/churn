@@ -1332,6 +1332,72 @@ describe("remove Jellyfin title", () => {
   });
 
 
+  it("deletes every duplicate Jellyfin version of a movie", async () => {
+    const deleted: string[] = [];
+    installFetch((url, init) => {
+      if (url.includes("jellyfin.test") && url.includes("/Items/jellyfin-movie?")) {
+        return jsonResponse({
+          Id: "jellyfin-movie",
+          Name: "Example Movie",
+          Type: "Movie",
+          ProductionYear: 2020,
+          ProviderIds: { Tmdb: "999" },
+        });
+      }
+      if (url.includes("jellyfin.test") && url.includes("/Items?") && url.includes("IncludeItemTypes=Movie")) {
+        return jsonResponse({
+          Items: [
+            {
+              Id: "jellyfin-movie",
+              Name: "Example Movie",
+              Type: "Movie",
+              ProductionYear: 2020,
+              ProviderIds: { Tmdb: "999" },
+            },
+            {
+              Id: "jellyfin-copy",
+              Name: "Example Movie",
+              Type: "Movie",
+              ProductionYear: 2020,
+              ProviderIds: { Tmdb: "999" },
+            },
+          ],
+        });
+      }
+      if (url.includes("radarr.test") && url.endsWith("/api/v3/movie")) {
+        return jsonResponse([]);
+      }
+      if (
+        url.includes("jellyfin.test") &&
+        url.includes("/Items/") &&
+        init?.method === "DELETE"
+      ) {
+        deleted.push(url.split("/Items/")[1] ?? "");
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(
+      makeConfig({
+        jellyfin: {
+          id: "jellyfin",
+          name: "Jellyfin",
+          url: "http://jellyfin.test:8096",
+          apiKey: "jellyfin-key",
+        },
+      }),
+    );
+    const response = await app.inject({
+      method: "DELETE",
+      url: "/api/library/jellyfin/jellyfin-movie",
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(deleted.sort()).toEqual(["jellyfin-copy", "jellyfin-movie"]);
+    await app.close();
+  });
+
   it("does not delete from Jellyfin when the arr catalog cannot be checked", async () => {
     const calls: Array<{ url: string; method?: string }> = [];
     installFetch((url, init) => {
@@ -1522,6 +1588,94 @@ describe("cancel requested title", () => {
         (call) => call.url.includes("/Library/Refresh") && call.method === "POST",
       ),
     ).toBe(true);
+    await app.close();
+  });
+
+  it("removes Jellyfin copies before deleting the arr movie files", async () => {
+    const calls: Array<{ url: string; method?: string }> = [];
+    installFetch((url, init) => {
+      if (url.includes("radarr.test") && url.includes("/api/v3/queue?")) {
+        return jsonResponse({ records: [] });
+      }
+      if (url.includes("radarr.test") && url.includes("/api/v3/movie/7")) {
+        calls.push({ url, method: init?.method });
+        if (init?.method === "DELETE") {
+          return new Response(null, { status: 200 });
+        }
+        return jsonResponse({
+          id: 7,
+          title: "Dune",
+          year: 2021,
+          tmdbId: 438631,
+        });
+      }
+      if (
+        url.includes("jellyfin.test") &&
+        url.includes("/Items?") &&
+        url.includes("IncludeItemTypes=Movie")
+      ) {
+        return jsonResponse({
+          Items: [
+            {
+              Id: "jf-main",
+              Name: "Dune",
+              Type: "Movie",
+              ProductionYear: 2021,
+              ProviderIds: { Tmdb: "438631" },
+            },
+            {
+              Id: "jf-dup",
+              Name: "Dune",
+              Type: "Movie",
+              ProductionYear: 2021,
+              ProviderIds: { Tmdb: "438631" },
+            },
+          ],
+        });
+      }
+      if (
+        url.includes("jellyfin.test") &&
+        url.includes("/Items/jf-") &&
+        init?.method === "DELETE"
+      ) {
+        calls.push({ url, method: init.method });
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("jellyfin.test") && url.includes("/Library/Refresh")) {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(
+      makeConfig({
+        jellyfin: {
+          id: "jellyfin",
+          name: "Jellyfin",
+          url: "http://jellyfin.test:8096",
+          apiKey: "jellyfin-key",
+        },
+      }),
+    );
+    const response = await app.inject({
+      method: "DELETE",
+      url: "/api/library/requested/radarr/7",
+    });
+
+    expect(response.statusCode).toBe(200);
+    const jellyfinDeletes = calls.filter(
+      (call) => call.url.includes("/Items/jf-") && call.method === "DELETE",
+    );
+    expect(
+      jellyfinDeletes.map((call) => call.url.split("/Items/")[1]).sort(),
+    ).toEqual(["jf-dup", "jf-main"]);
+    const movieDelete = calls.find(
+      (call) => call.url.includes("/api/v3/movie/7") && call.method === "DELETE",
+    );
+    expect(movieDelete).toBeDefined();
+    for (const jellyfinDelete of jellyfinDeletes) {
+      expect(calls.indexOf(jellyfinDelete)).toBeLessThan(calls.indexOf(movieDelete!));
+    }
     await app.close();
   });
 

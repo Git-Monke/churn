@@ -37,6 +37,7 @@ import {
 } from "../upstream/jellyfin.js";
 import {
   cancelRequestedTitle,
+  deleteJellyfinTitle,
   findArrTitleMatch,
   removeQbittorrentForTitle,
 } from "./requested.js";
@@ -250,7 +251,14 @@ export function registerLibraryRoutes(
         );
       }
 
-      await client.deleteItem(itemId);
+      await deleteJellyfinTitle(
+        config,
+        kind,
+        title,
+        item.ProductionYear,
+        providerIds,
+        itemId,
+      );
       await mediaAttribution.remove({
         kind,
         tmdbId: providerIds.tmdbId,

@@ -28,8 +28,10 @@ import { isMovieAvailable, isSeriesAvailable } from "../search.js";
 import { movieTitleMatches } from "../qbittorrent-activity.js";
 import { isTaggedForSeries, tokenize, torrentBelongsToShow } from "../qbittorrent-show.js";
 import { createQbittorrentClient } from "../upstream/qbittorrent.js";
+import { createJellyfinClient, mapJellyfinItem } from "../upstream/jellyfin.js";
 import {
   createArrClient,
+  type ArrClient,
   type ArrServiceId,
   type ServarrMovieResource,
   type ServarrSeriesResource,
@@ -153,6 +155,17 @@ export async function cancelRequestedTitle(
       }
     }),
   );
+
+  if (identity) {
+    try {
+      await deleteJellyfinTitle(config, identity.kind, identity.title, identity.year, {
+        tmdbId: identity.tmdbId,
+        tvdbId: identity.tvdbId,
+      });
+    } catch {
+      // Jellyfin cleanup is best effort; the arr delete must still run.
+    }
+  }
 
   try {
     if (service === "sonarr") {
@@ -284,7 +297,7 @@ function normalizeTitle(value: string): string {
 
 async function findQbittorrentHashes(
   config: AppConfig,
-  client: ReturnType<typeof createArrClient>,
+  client: ArrClient,
   service: ArrServiceId,
   id: number,
 ): Promise<string[]> {
@@ -403,6 +416,83 @@ export async function removeQbittorrentForTitle(
       }
     }),
   );
+}
+
+/**
+ * Delete every Jellyfin copy of a title. Must run before the arr removes its
+ * files: Jellyfin cannot always remove an item whose folder has vanished, which
+ * leaves a ghost entry on the library page after deletion.
+ */
+export async function deleteJellyfinTitle(
+  config: AppConfig,
+  kind: "movie" | "series",
+  title: string | undefined,
+  year: number | undefined,
+  providerIds: { tmdbId?: number; tvdbId?: number } = {},
+  itemId?: string,
+): Promise<void> {
+  const service = config.services.jellyfin;
+  if (!service.apiKey) {
+    return;
+  }
+
+  const client = createJellyfinClient(service, config.requestTimeoutMs);
+  const ids = new Set<string>();
+  if (itemId) {
+    ids.add(itemId);
+  }
+
+  try {
+    const items = (await client.listItemsByType(kind === "movie" ? "Movie" : "Series"))
+      .flatMap((item) => {
+        const mapped = mapJellyfinItem(item);
+        return mapped ? [mapped] : [];
+      });
+    const providerId = kind === "movie" ? providerIds.tmdbId : providerIds.tvdbId;
+    const providerMatches =
+      providerId === undefined
+        ? []
+        : items.filter((item) =>
+            kind === "movie" ? item.tmdbId === providerId : item.tvdbId === providerId,
+          );
+    const matches =
+      providerMatches.length > 0
+        ? providerMatches
+        : title === undefined
+          ? []
+          : items.filter((item) => {
+              if (normalizeTitle(item.name) !== normalizeTitle(title)) {
+                return false;
+              }
+              if (year === undefined || item.year === undefined) {
+                return true;
+              }
+              return kind === "series"
+                ? Math.abs(item.year - year) <= 1
+                : item.year === year;
+            });
+    for (const item of matches) {
+      ids.add(item.id);
+    }
+  } catch (error) {
+    if (!itemId) {
+      throw error;
+    }
+  }
+
+  let firstError: unknown;
+  for (const id of ids) {
+    try {
+      await client.deleteItem(id);
+    } catch (error) {
+      if (firstError === undefined) {
+        firstError = error;
+      }
+    }
+  }
+  if (firstError !== undefined) {
+    throw firstError;
+  }
 }
 
 /** Jellyfin can miss files deleted midway through a scan; ask once more later. */
@@ -552,16 +642,27 @@ function attachRequestedAttribution(
 }
 
 async function loadArrIdentity(
-  client: ReturnType<typeof createArrClient>,
+  client: ArrClient,
   service: ArrServiceId,
   id: number,
-): Promise<MediaIdentity> {
+): Promise<MediaIdentity & { title?: string; year?: number }> {
   if (service === "sonarr") {
     const metadata = seriesMetadata(await client.getSeries(id));
-    return { kind: "series", tvdbId: metadata.tvdbId, tmdbId: metadata.tmdbId };
+    return {
+      kind: "series",
+      tvdbId: metadata.tvdbId,
+      tmdbId: metadata.tmdbId,
+      title: metadata.title,
+      year: metadata.year,
+    };
   }
   const metadata = movieMetadata(await client.getMovie(id));
-  return { kind: "movie", tmdbId: metadata.tmdbId };
+  return {
+    kind: "movie",
+    tmdbId: metadata.tmdbId,
+    title: metadata.title,
+    year: metadata.year,
+  };
 }
 
 /**
