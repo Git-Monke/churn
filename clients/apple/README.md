@@ -77,3 +77,18 @@ Run `Scripts/check.sh mac` for a compile check. To run the playback
 regressions, use Product → Test in a logged-in Mac session with a display.
 The tests use a local clock video and exercise elapsed time, Space after
 seeking, and entering and leaving full screen.
+
+## Widgets, Live Activities and notifications
+
+The iOS extension shows downloads on the Lock Screen and in the Dynamic
+Island. The iOS and Mac widgets use snapshots from the app's shared App
+Group. Provision the same group for the app and extension. The ad hoc Mac
+Debug build omits the App Group and push entitlements, so use a provisioned
+build for shared widget data and remote alerts.
+
+Local progress updates work while the app is running. Remote updates need
+a server that implements `/api/v1/live-activity` and `/api/v1/sign-in-alerts`
+and is configured for the bundle ID and APNs environment of your build.
+The registration client treats 404 and 501 as unsupported. Keep APNs
+credentials on the server. Enabling the client entitlements alone does
+not enable server delivery.
