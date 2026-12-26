@@ -254,3 +254,98 @@ targets:
         SWIFT_VERSION: "6.0"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
+
+  ChurnMac:
+    type: application
+    platform: macOS
+    sources:
+      - Mac
+      - Phone/PhoneModel.swift
+      - Phone/PhoneServices.swift
+      - Phone/PhoneKeychain.swift
+      - Phone/Destinations.swift
+      - Phone/Intents.swift
+      - Phone/OfflineLibrary.swift
+      - Phone/ReadyNotifications.swift
+      - Phone/WebApproval.swift
+      - Phone/WaitingDevicePrompt.swift
+      - Phone/WaitingForPhoneView.swift
+      - Phone/DiscoverViews.swift
+      - Phone/Accent.swift
+      - Phone/PosterCards.swift
+      - Phone/MoviePreview.swift
+      - Phone/CaptionsButton.swift
+      - Churn/Intro.swift
+      - Churn/Format.swift
+      - Shared/DemoServer.swift
+      - Shared/DemoCatalogue.swift
+      - Shared/Services.swift
+      - Shared/CaptionPreference.swift
+      - Shared/WebSettings.swift
+      - Shared/CloudSettings.swift
+      - Shared/WatchTogether.swift
+      - Shared/PlayRequest.swift
+      - Shared/NearbyTVs.swift
+      - Shared/Discovery.swift
+      - Shared/ShowGetting.swift
+    dependencies:
+      - package: ChurnKit
+        product: ChurnAPI
+      - package: ChurnKit
+        product: ChurnPlayback
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleDisplayName: Churn
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.entertainment
+        CFBundleURLTypes:
+          - CFBundleURLName: org.example.churn
+            CFBundleURLSchemes: [churn]
+        NSUserActivityTypes: [org.example.churn.title, org.example.churn.watching]
+        ChurnServer: $(CHURN_SERVER)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Churn connects to your Churn server, and finds Apple TVs nearby that are waiting to be signed in.
+        NSBonjourServices: [_churn-tv._tcp]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.churn
+        PRODUCT_NAME: Churn
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        CHURN_SERVER: ""
+        SWIFT_VERSION: "6.0"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_ENTITLEMENTS: Mac/Churn.entitlements
+      configs:
+        Release:
+          CODE_SIGN_ENTITLEMENTS: Mac/Churn.Release.entitlements
+    scheme:
+      testTargets:
+        - name: ChurnMacTests
+          randomExecutionOrder: true
+          parallelizable: true
+
+  ChurnMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [MacTests, PhoneTests, TestSupport]
+    dependencies:
+      - target: ChurnMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.churn.MacTests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Churn.app/Contents/MacOS/Churn
+        BUNDLE_LOADER: $(TEST_HOST)
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"

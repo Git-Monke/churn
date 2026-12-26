@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."
 case "${1:-tv}" in
   tv) scheme=Churn; destination="generic/platform=tvOS Simulator" ;;
   ios) scheme=ChurnPhone; destination="generic/platform=iOS Simulator" ;;
-  *) echo 'Usage: Scripts/check.sh tv|ios' >&2; exit 2 ;;
+  mac) scheme=ChurnMac; destination="platform=macOS" ;;
+  *) echo 'Usage: Scripts/check.sh tv|ios|mac' >&2; exit 2 ;;
 esac
 (cd App && xcodegen generate)
 derived="${CHURN_DERIVED_DATA:-$(mktemp -d -t churn-build)}"
