@@ -334,7 +334,7 @@ Both return the same public, uncached capabilities.
 ```json
 {
   "api": { "versions": [1], "current": 1 },
-  "features": ["device-pairing", "device-approval", "playback", "profiles", "release-search", "requests", "stats", "vpn-check"]
+  "features": ["device-pairing", "device-approval", "playback", "playback-client-tvos", "profiles", "release-search", "requests", "stats", "vpn-check"]
 }
 ```
 
@@ -344,6 +344,12 @@ and is independent of the Churn release number. The dashboard uses `/api`
 for the current version. Independently released clients can use `/api/v1`
 for the same operations, authentication rules and response formats.
 An unknown version never falls back to the current API.
+
+When the server advertises `playback-client-tvos`, AVPlayer clients can request
+`GET /api/v1/playback/items/:itemId?client=tvos`. Follow the returned stream
+URL as supplied so the HLS request retains the profile. At maximum quality
+Jellyfin can copy compatible streams into fragmented MP4. The default profile
+is `web`, which continues to use the browser's advertised formats.
 
 ### Pair a device
 
