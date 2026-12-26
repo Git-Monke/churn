@@ -15,6 +15,7 @@ import {
 import type { AppConfig } from "./config.js";
 import { ApiError, UpstreamError } from "./errors.js";
 import { createLibraryScanWatcher } from "./library-scan.js";
+import { createReleaseBlacklistStore } from "./release-blacklist.js";
 import { createIntroDbCache } from "./introdb-cache.js";
 import { createIntroDbService } from "./introdb-warm.js";
 import { createDiskShareService } from "./disk-shares.js";
@@ -111,14 +112,27 @@ export async function buildServer(
     profiles: () => sessionStore.listProfiles(),
     onWarning: (message) => app.log.warn(message),
   });
+  const releaseBlacklist = createReleaseBlacklistStore({
+    stateDir: config.stateDir,
+    onWarning: (message) => app.log.warn(message),
+  });
   const releaseSearch = createReleaseSearchService(config, mediaCache, {
     cacheDir: path.join(cacheDir, "prowlarr"),
+    blacklist: releaseBlacklist,
   });
   const indexers = createIndexerService(config, {
     onChanged: () => releaseSearch.markIndexersChanged(),
   });
   const libraryScan = createLibraryScanWatcher(config, {
     onWarning: (message) => app.log.warn(message),
+    onRejected: (rejection) => {
+      void releaseBlacklist.record(rejection);
+      releaseEvents.recordBlocked({
+        name: rejection.name,
+        executable: rejection.executable,
+        ...(rejection.ownerTag ? { ownerTag: rejection.ownerTag } : {}),
+      });
+    },
   });
   libraryScan.start();
 
@@ -254,12 +268,12 @@ export async function buildServer(
   registerLibraryRoutes(app, config, releaseSearch, mediaAttribution);
   registerPlaybackRoutes(app, config, introDb);
   registerRequestedLibraryRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
-  registerMovieRoutes(app, config, releaseSearch, diskShares, mediaAttribution);
+  registerMovieRoutes(app, config, releaseSearch, diskShares, mediaAttribution, releaseBlacklist);
   registerSearchRoutes(app, config);
   registerDiscoverRoutes(app, config);
   registerRequestRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
   registerActivityRoutes(app, config, releaseEvents);
-  registerShowRoutes(app, config, releaseSearch, introDb, diskShares, mediaAttribution);
+  registerShowRoutes(app, config, releaseSearch, introDb, diskShares, mediaAttribution, releaseBlacklist);
   registerServiceRoutes(app, config);
 
   const hasFrontend = existsSync(path.join(config.frontendDist, "index.html"));

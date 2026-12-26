@@ -28,6 +28,7 @@ import {
   recoverCompletedShowDownloads,
 } from "../download-import.js";
 import type { ReleaseSearchService } from "../release-search.js";
+import type { ReleaseBlacklist } from "../release-blacklist.js";
 import { mediaCoverUrl } from "../search.js";
 import { buildShowDetail } from "../shows.js";
 import { mapShowTorrentDownloads } from "../qbittorrent-show.js";
@@ -82,6 +83,7 @@ export function registerShowRoutes(
   introDb: IntroDbService,
   diskShares: DiskShareService,
   attribution: MediaAttributionStore,
+  blacklist: ReleaseBlacklist,
 ): void {
   const api = app.withTypeProvider<TypeBoxTypeProvider>();
   const downloads = createLiveDownloadStore();
@@ -246,7 +248,7 @@ export function registerShowRoutes(
         introDb,
         seriesId,
         request.body,
-        { actor: auth.user, quota: diskShares },
+        { actor: auth.user, quota: diskShares, blacklist },
         attribution,
       );
     },

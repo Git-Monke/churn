@@ -60,6 +60,17 @@ describe("orderReleases", () => {
     expect(titles(ordered)).toEqual(["torrent", "usenet"]);
   });
 
+  it("puts blocked releases last even when they have more seeders", () => {
+    const ordered = orderReleases(
+      [
+        release({ id: "blocked", seeders: 900, canGrab: false, downloadDetail: "blocked" }),
+        release({ id: "available", seeders: 3 }),
+      ],
+      "seeders",
+    );
+    expect(titles(ordered)).toEqual(["available", "blocked"]);
+  });
+
   it("keeps cinema recordings last when sorting by seeders", () => {
     const releases = [
       release({ id: "ts", seeders: 900, source: "telesync", cam: true }),

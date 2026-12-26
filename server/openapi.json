@@ -903,6 +903,32 @@
           }
         }
       },
+      "BlockedDownloadEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "name",
+          "executable"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string",
+            "description": "Torrent name as qBittorrent reported it."
+          },
+          "executable": {
+            "type": "string",
+            "description": "Executable file that caused the download to be cancelled."
+          }
+        }
+      },
       "ActivityResponse": {
         "type": "object",
         "required": [
@@ -940,6 +966,13 @@
               "$ref": "#/components/schemas/ReleaseRepickEvent"
             },
             "description": "Recent automatic release re-picks, newest first."
+          },
+          "blocked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockedDownloadEvent"
+            },
+            "description": "Recent downloads cancelled for containing an executable file, newest first."
           }
         },
         "description": "Active downloads grouped by title."
