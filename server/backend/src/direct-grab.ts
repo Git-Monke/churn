@@ -5,6 +5,10 @@ import type { AuthUser } from "./auth.js";
 import type { AppConfig } from "./config.js";
 import { ApiError, UpstreamError } from "./errors.js";
 import {
+  blockedReleaseMessage,
+  type ReleaseBlacklist,
+} from "./release-blacklist.js";
+import {
   createQbittorrentClient,
   normalizeInfoHash,
   type QbittorrentTorrent,
@@ -78,6 +82,8 @@ export interface GrabQuota {
 export interface DirectGrabOptions {
   actor?: AuthUser;
   quota?: GrabQuota;
+  /** Releases previously rejected for containing an executable file. */
+  blacklist?: ReleaseBlacklist;
 }
 
 export interface DirectReleaseSource {
@@ -220,6 +226,11 @@ export async function grabTorrentDirect(
       "release_download_unavailable",
       "That result does not include a torrent or magnet URL",
     );
+  }
+
+  const blocked = options.blacklist?.find(release);
+  if (blocked) {
+    throw new ApiError(409, "release_blocked", blockedReleaseMessage(blocked));
   }
 
   const client = createQbittorrentClient(config.qbittorrent, config.requestTimeoutMs);

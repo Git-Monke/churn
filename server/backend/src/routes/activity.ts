@@ -24,6 +24,10 @@ export function registerActivityRoutes(
   }, async (_request, reply) => {
     reply.header("cache-control", "no-store");
     const response = await feed.get();
-    return { ...response, repicks: events?.list(5) ?? [] };
+    return {
+      ...response,
+      repicks: events?.list(5) ?? [],
+      blocked: events?.listBlocked(5) ?? [],
+    };
   });
 }

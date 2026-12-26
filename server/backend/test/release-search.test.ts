@@ -8,6 +8,7 @@ import type { AppConfig } from "../src/config.js";
 import { createMediaCache } from "../src/media-cache.js";
 import { PLAYBACK_RANK } from "../src/release-compat.js";
 import { createReleaseSearchService } from "../src/release-search.js";
+import { createReleaseBlacklistStore } from "../src/release-blacklist.js";
 
 let root: string;
 
@@ -367,6 +368,60 @@ describe("progressive Prowlarr release search", () => {
       rank: PLAYBACK_RANK.unlikely,
       codec: "AV1",
     });
+  });
+
+  it("marks a blacklisted release unavailable and explains why", async () => {
+    installFetch((url) => {
+      if (url.endsWith("/api/v1/indexer")) {
+        return json([{ id: 1, name: "YTS", enable: true }]);
+      }
+      if (url.includes("/api/v3/indexer")) {
+        return json([{ id: 7, name: "YTS (Prowlarr)" }]);
+      }
+      if (url.includes("/api/v3/parse")) {
+        return parseResponse(new URL(url).searchParams.get("title") ?? "");
+      }
+      if (url.includes("/api/v1/search")) {
+        return json([
+          cachedRelease("Dune.2021.1080p", 80, 1),
+          cachedRelease("Dune.2021.1080p.WEB", 10, 1),
+        ]);
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const media = createMediaCache({ cacheDir: path.join(root, "media") });
+    await media.putMovie({
+      version: 1,
+      kind: "movie",
+      id: 7,
+      title: "Dune",
+      year: 2021,
+      cachedAt: "2026-01-01T00:00:00Z",
+    });
+    const blacklist = createReleaseBlacklistStore({
+      stateDir: path.join(root, ".churn-state"),
+    });
+    await blacklist.record({
+      hash: "hash-1-Dune.2021.1080p",
+      name: "Dune.2021.1080p",
+      executable: "Dune.2021.1080p/setup.exe",
+    });
+    const service = createReleaseSearchService(config(), media, {
+      cacheDir: path.join(root, "prowlarr"),
+      blacklist,
+    });
+    await waitFor(async () => (await service.getMovie(7)).state === "ready");
+    const finished = await service.getMovie(7);
+    const releases = finished.groups.flatMap((group) => group.releases);
+    const blocked = releases.find((release) => release.title === "Dune.2021.1080p");
+    expect(blocked?.canGrab).toBe(false);
+    expect(blocked?.downloadDetail).toContain("setup.exe");
+    // The blocked release is listed after the available one despite more seeders.
+    expect(releases.map((release) => release.title)).toEqual([
+      "Dune.2021.1080p.WEB",
+      "Dune.2021.1080p",
+    ]);
   });
 
   it("persists a finished snapshot and reloads it without another search", async () => {

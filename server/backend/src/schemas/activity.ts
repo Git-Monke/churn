@@ -95,6 +95,19 @@ export const ReleaseRepickEvent = model(
 );
 export type ReleaseRepickEvent = Static<typeof ReleaseRepickEvent>;
 
+export const BlockedDownloadEvent = model(
+  "BlockedDownloadEvent",
+  Type.Object({
+    id: Type.Integer(),
+    at: Timestamp,
+    name: Type.String({ description: "Torrent name as qBittorrent reported it." }),
+    executable: Type.String({
+      description: "Executable file that caused the download to be cancelled.",
+    }),
+  }),
+);
+export type BlockedDownloadEvent = Static<typeof BlockedDownloadEvent>;
+
 export const ActivityResponse = model(
   "ActivityResponse",
   Type.Object(
@@ -107,6 +120,12 @@ export const ActivityResponse = model(
       repicks: Type.Optional(
         Type.Array(ref(ReleaseRepickEvent), {
           description: "Recent automatic release re-picks, newest first.",
+        }),
+      ),
+      blocked: Type.Optional(
+        Type.Array(ref(BlockedDownloadEvent), {
+          description:
+            "Recent downloads cancelled for containing an executable file, newest first.",
         }),
       ),
     },

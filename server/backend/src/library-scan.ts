@@ -65,6 +65,8 @@ export interface LibraryScanWatcherOptions {
   getTorrentFiles?: (hash: string) => Promise<QbittorrentTorrentFile[]>;
   /** Removes a rejected torrent; `deleteFiles` also erases its payload. */
   removeTorrent?: (hash: string, deleteFiles: boolean) => Promise<void>;
+  /** Called after a direct torrent was removed for containing an executable. */
+  onRejected?: (rejection: { hash: string; name: string; executable: string }) => void;
   onWarning?: (message: string) => void;
   /** Returns the imports that are not visible in Jellyfin yet. */
   resolve?: (imports: ImportEvent[]) => Promise<ImportEvent[]>;
@@ -347,9 +349,12 @@ export function createLibraryScanWatcher(
       }
       inspectedDirect.add(hash);
       rejected.add(hash);
+      const name = torrent.name ?? hash;
+      const executableName = executable.name ?? "";
       options.onWarning?.(
-        `Rejected direct download "${torrent.name ?? hash}": contains executable "${executable.name ?? ""}"`,
+        `Rejected direct download "${name}": contains executable "${executableName}"`,
       );
+      options.onRejected?.({ hash, name, executable: executableName });
     }
 
     for (const hash of inspectedDirect) {

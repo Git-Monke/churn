@@ -1472,6 +1472,15 @@ export interface components {
             downloadSpeed?: number;
             toReportedSeeders?: number;
         };
+        BlockedDownloadEvent: {
+            id: number;
+            /** Format: date-time */
+            at: string;
+            /** @description Torrent name as qBittorrent reported it. */
+            name: string;
+            /** @description Executable file that caused the download to be cancelled. */
+            executable: string;
+        };
         /** @description Active downloads grouped by title. */
         ActivityResponse: {
             /** Format: date-time */
@@ -1482,6 +1491,8 @@ export interface components {
             detail?: string;
             /** @description Recent automatic release re-picks, newest first. */
             repicks?: components["schemas"]["ReleaseRepickEvent"][];
+            /** @description Recent downloads cancelled for containing an executable file, newest first. */
+            blocked?: components["schemas"]["BlockedDownloadEvent"][];
         };
         DiscoverResult: {
             key: string;

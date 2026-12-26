@@ -416,6 +416,11 @@ function movieReleaseCanGrab(release: ServarrRelease): boolean {
  * one-click download fetches.
  */
 export function compareReleaseOptions(left: ShowRelease, right: ShowRelease): number {
+  // A blocked or otherwise unavailable release is never offered first.
+  const available = Number(right.canGrab === true) - Number(left.canGrab === true);
+  if (available !== 0) {
+    return available;
+  }
   // A cinema recording is never the first choice, however well seeded.
   const cam = Number(left.cam === true) - Number(right.cam === true);
   if (cam !== 0) {

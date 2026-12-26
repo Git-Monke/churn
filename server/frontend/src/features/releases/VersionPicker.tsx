@@ -394,6 +394,11 @@ function VersionPickerCard({
                             : undefined
                         }
                       />
+                      {!bestRelease.canGrab && bestRelease.downloadDetail ? (
+                        <p className="text-sm text-destructive" role="alert">
+                          {bestRelease.downloadDetail}
+                        </p>
+                      ) : null}
                     </div>
                     <Button
                       className="h-12 w-full px-5 sm:w-52"
@@ -449,6 +454,11 @@ function VersionPickerCard({
                         <div className="flex min-w-0 flex-col sm:flex-[999_1_320px]">
                           <ReleaseName release={release} className="text-sm font-medium" />
                           <PlaybackNote release={release} warningsOnly className="mt-1" />
+                          {!release.canGrab && release.downloadDetail ? (
+                            <p className="mt-1 text-sm text-destructive" role="alert">
+                              {release.downloadDetail}
+                            </p>
+                          ) : null}
                         </div>
                         <span className="text-sm text-muted-foreground sm:w-18">
                           {formatBytes(release.sizeBytes)}

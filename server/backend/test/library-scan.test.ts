@@ -86,6 +86,7 @@ function watcherFor(
     getTorrentFiles?: (hash: string) => Promise<QbittorrentTorrentFile[]>;
     removeTorrent?: (hash: string, deleteFiles: boolean) => Promise<void>;
     onWarning?: (message: string) => void;
+    onRejected?: (rejection: { hash: string; name: string; executable: string }) => void;
     resolveDirect?: (torrent: QbittorrentTorrent) => Promise<boolean>;
     now?: () => number;
     sleep?: (ms: number) => Promise<void>;
@@ -106,6 +107,7 @@ function watcherFor(
     getTorrentFiles,
     removeTorrent,
     onWarning: overrides.onWarning,
+    onRejected: overrides.onRejected,
     refresh,
     resolve,
     resolveDirect,
@@ -286,12 +288,14 @@ describe("library scan watcher", () => {
     ]);
     const removeTorrent = vi.fn(async () => undefined);
     const warnings: string[] = [];
+    const rejections: Array<{ hash: string; name: string; executable: string }> = [];
     const { watcher, refresh, resolveDirect } = watcherFor([], {
       now: () => nowMs,
       getTorrents: async () => [{ ...torrent, has_metadata: hasMetadata }],
       getTorrentFiles,
       removeTorrent,
       onWarning: (message) => warnings.push(message),
+      onRejected: (rejection) => rejections.push(rejection),
     });
 
     // No metadata yet: do not guess the file list.
@@ -312,6 +316,13 @@ describe("library scan watcher", () => {
     expect(warnings[0]).toContain(
       "Avengers.Doomsday.2026.1080p.WEB.h264-GRACE.exe",
     );
+    expect(rejections).toEqual([
+      {
+        hash: "malware-hash",
+        name: "Avengers Doomsday 2026 1080p WEB h264-GRACE",
+        executable: "Avengers.Doomsday.2026.1080p.WEB.h264-GRACE.exe",
+      },
+    ]);
   });
 
   it("keeps a direct torrent that contains only media files", async () => {
