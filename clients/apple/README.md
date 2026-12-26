@@ -54,3 +54,14 @@ Keep private signing material and deployment settings outside this tree.
 
 Run `Scripts/check.sh tv` to compile the app, extension and tests without
 starting a simulator. Set `CHURN_DERIVED_DATA` to reuse a build directory.
+
+## iPhone and iPad
+
+Select **ChurnPhone** on an iPhone or iPad simulator. Run
+`Scripts/check.sh ios` to compile both test bundles and the universal app.
+In the Debug demo, select **Sign In with Passkey** to simulate approval.
+A live sign-in opens the dashboard for authentication.
+
+Requesting a title adds it to the server queue. Saving a playable title
+offline stores a separate copy on this device. Signing out removes those
+local copies. An offline test needs a server with downloadable media.
