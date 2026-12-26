@@ -52,6 +52,8 @@
 	<string>Churn uses Face ID before it signs in another device, such as your Apple TV, as you.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Churn connects to your Churn server, and finds Apple TVs nearby that are waiting to be signed in.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>org.example.churn.title</string>

@@ -135,13 +135,16 @@ targets:
         product: ChurnAPI
       - package: ChurnKit
         product: ChurnPlayback
+      - target: ChurnLiveActivity
     entitlements:
       path: Phone/Churn.entitlements
       properties:
+        aps-environment: development
         com.apple.security.application-groups:
           - group.org.example.churn
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
         com.apple.developer.group-session: true
+        com.apple.developer.usernotifications.time-sensitive: true
     info:
       path: Phone/Info.plist
       properties:
@@ -158,6 +161,7 @@ targets:
           [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIBackgroundModes: [audio, fetch]
         BGTaskSchedulerPermittedIdentifiers: [org.example.churn.ready]
+        NSSupportsLiveActivities: true
         NSFaceIDUsageDescription: Churn uses Face ID before it signs in another device, such as your Apple TV, as you.
         CFBundleURLTypes:
           - CFBundleURLName: org.example.churn
@@ -192,6 +196,76 @@ targets:
         - name: ChurnPhoneUITests
           randomExecutionOrder: true
           parallelizable: true
+
+  ChurnLiveActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - LiveActivity
+      - Shared/OnItsWayAttributes.swift
+    dependencies:
+      - package: ChurnKit
+        product: ChurnAPI
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    entitlements:
+      path: LiveActivity/LiveActivity.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.org.example.churn
+    info:
+      path: LiveActivity/Info.plist
+      properties:
+        CFBundleDisplayName: Churn
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.churn.LiveActivity
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+
+  ChurnMacWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - MacWidgets
+      - LiveActivity/HomeWidgets.swift
+      - LiveActivity/WidgetParts.swift
+    dependencies:
+      - package: ChurnKit
+        product: ChurnAPI
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: MacWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Churn
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.churn.LiveActivity
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_ENTITLEMENTS: MacWidgets/MacWidgets.entitlements
+      configs:
+        Release:
+          CODE_SIGN_ENTITLEMENTS: MacWidgets/MacWidgets.Release.entitlements
 
   ChurnPhoneUITests:
     type: bundle.ui-testing
@@ -293,6 +367,7 @@ targets:
         product: ChurnAPI
       - package: ChurnKit
         product: ChurnPlayback
+      - target: ChurnMacWidgets
     info:
       path: Mac/Info.plist
       properties:

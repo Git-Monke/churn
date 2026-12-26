@@ -22,6 +22,9 @@ protocol LiveActivityShowing: AnyObject {
     func endAll() async
 }
 
+#if os(iOS)
+extension OnItsWayActivity: LiveActivityShowing {}
+#else
 /// A Mac has no Live Activities of its own; macOS shows the iPhone's On Its
 /// Way in the menu bar by itself, and the app has its own menu bar extra.
 @MainActor
@@ -30,6 +33,7 @@ final class NoLiveActivity: LiveActivityShowing {
     func show(_ moving: OnItsWaySummary?, arrived: OnItsWaySummary?) async {}
     func endAll() async {}
 }
+#endif
 
 /// The app's push token and Churn's "Sign in Living Room TV?" alerts (`RemotePush`).
 @MainActor
@@ -127,11 +131,15 @@ struct PhoneServices {
         let widgets = TopShelfStore.shared(TopShelfStore.widgetsFolder)
         let reloadWidgets: @MainActor () -> Void = { WidgetCenter.shared.reloadAllTimelines() }
         #if os(iOS)
-        let pushes: any RemotePushing = NoRemotePush()
-        let activity: any LiveActivityShowing = NoLiveActivity()
+        let pushes: any RemotePushing = RemotePush.shared
+        let activity: any LiveActivityShowing = OnItsWayActivity.shared
         let offline = OfflineLibrary(name: demo ? "Offline-demo" : "Offline")
         #else
+        #if DEBUG
         let pushes: any RemotePushing = NoRemotePush()
+        #else
+        let pushes: any RemotePushing = RemotePush.shared
+        #endif
         let activity: any LiveActivityShowing = NoLiveActivity()
         // The Mac streams from Churn; saving titles for offline is iPhone and iPad's.
         let offline = OfflineLibrary(directory: URL.applicationSupportDirectory.appending(path: "Offline-mac"),
