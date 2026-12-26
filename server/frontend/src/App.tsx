@@ -9,6 +9,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { AuthProvider, useAuth } from "@/features/auth/AuthProvider";
 import { PasskeySettings } from "@/features/auth/PasskeySettings";
 import { PasswordSettings } from "@/features/auth/PasswordSettings";
+import { BlockedDownloadNotice } from "@/features/library/BlockedDownloadNotice";
 import { useLibraryPosterNavigation } from "@/features/library/use-library-poster-navigation";
 import { DiscoverPage } from "@/pages/DiscoverPage";
 import { IndexersPage } from "@/pages/IndexersPage";
@@ -96,6 +97,7 @@ function Dashboard({ onManagePasskeys, onChangePassword }: {
         onChangePassword={onChangePassword}
       />
       <main ref={main} tabIndex={-1} data-title-from-library={poster ? "" : undefined} className="app-main mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 sm:px-6 lg:px-10">
+        <BlockedDownloadNotice />
         {route.page === "services" ? (
           <ServicesPage
             status={statusQuery.data}

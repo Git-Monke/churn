@@ -62,9 +62,14 @@ export function mediaOwnerTag(userId: string): string {
   return `${OWNER_TAG_PREFIX}${createHash("sha256").update(userId).digest("hex").slice(0, 16)}`;
 }
 
+/** The owner tag attached to a torrent, when it has one. */
+export function ownerTagOf(tags: string | undefined): string | undefined {
+  return splitTags(tags).find((tag) => OWNER_TAG_PATTERN.test(tag));
+}
+
 /** True when `tags` already names an owner (any owner, not just `userId`). */
 export function hasOwnerTag(tags: string | undefined): boolean {
-  return splitTags(tags).some((tag) => OWNER_TAG_PATTERN.test(tag));
+  return ownerTagOf(tags) !== undefined;
 }
 
 /** True when the torrent is owned by `userId`. */

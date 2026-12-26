@@ -280,7 +280,7 @@ describe("library scan watcher", () => {
       name: "Avengers Doomsday 2026 1080p WEB h264-GRACE",
       progress: 0.5,
       has_metadata: false,
-      tags: "churn-direct,churn-movie-34",
+      tags: "churn-direct,churn-movie-34,churn-user-0123456789abcdef",
     };
     const getTorrentFiles = vi.fn(async () => [
       { name: "Avengers.Doomsday.2026.1080p.WEB.h264-GRACE.exe", size: 100 },
@@ -288,7 +288,12 @@ describe("library scan watcher", () => {
     ]);
     const removeTorrent = vi.fn(async () => undefined);
     const warnings: string[] = [];
-    const rejections: Array<{ hash: string; name: string; executable: string }> = [];
+    const rejections: Array<{
+      hash: string;
+      name: string;
+      executable: string;
+      ownerTag?: string;
+    }> = [];
     const { watcher, refresh, resolveDirect } = watcherFor([], {
       now: () => nowMs,
       getTorrents: async () => [{ ...torrent, has_metadata: hasMetadata }],
@@ -321,6 +326,7 @@ describe("library scan watcher", () => {
         hash: "malware-hash",
         name: "Avengers Doomsday 2026 1080p WEB h264-GRACE",
         executable: "Avengers.Doomsday.2026.1080p.WEB.h264-GRACE.exe",
+        ownerTag: "churn-user-0123456789abcdef",
       },
     ]);
   });

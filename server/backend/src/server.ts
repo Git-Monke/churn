@@ -128,6 +128,7 @@ export async function buildServer(
       releaseEvents.recordBlocked({
         name: rejection.name,
         executable: rejection.executable,
+        ...(rejection.ownerTag ? { ownerTag: rejection.ownerTag } : {}),
       });
     },
   });

@@ -11,7 +11,6 @@ import {
 import { fetchActivity, fetchLibrary, fetchRequestedLibrary } from "@/api/client";
 import type {
   ActivityServiceState,
-  BlockedDownloadEvent,
   LibraryResponse,
   ReleaseRepickEvent,
   RequestedLibraryServiceState,
@@ -56,7 +55,6 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
   const [addedByMe, setAddedByMe] = useState(false);
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [dismissedRepicks, setDismissedRepicks] = useState<number[]>([]);
-  const [dismissedBlocked, setDismissedBlocked] = useState<number[]>([]);
   const [scanActive, setScanActive] = useState(false);
   const [activityActive, setActivityActive] = useState(false);
   const [newlyReady, setNewlyReady] = useState<ReadonlySet<string>>(() => new Set());
@@ -193,9 +191,6 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
   const repicks = (activityQuery.data?.repicks ?? []).filter(
     (event) => !dismissedRepicks.includes(event.id),
   );
-  const blocked = (activityQuery.data?.blocked ?? []).filter(
-    (event) => !dismissedBlocked.includes(event.id),
-  );
 
   return (
     <div className="flex flex-col [&>*+*]:mt-10 [&>*+*]:border-t [&>*+*]:border-border [&>*+*]:pt-10 fire:[&>*+*]:mt-3 fire:[&>*+*]:pt-3">
@@ -207,13 +202,9 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
         requestedNotices={requestedNotices}
         activityNotices={activityNotices}
         repicks={repicks}
-        blocked={blocked}
         jellyfinUrl={jellyfinUrl}
         onDismissRepick={(id) =>
           setDismissedRepicks((current) => [...current, id])
-        }
-        onDismissBlocked={(id) =>
-          setDismissedBlocked((current) => [...current, id])
         }
       />
 
@@ -375,10 +366,8 @@ function Alerts({
   requestedNotices,
   activityNotices,
   repicks,
-  blocked,
   jellyfinUrl,
   onDismissRepick,
-  onDismissBlocked,
 }: {
   libraryState?: LibraryResponse;
   libraryError: Error | null;
@@ -387,10 +376,8 @@ function Alerts({
   requestedNotices: RequestedLibraryServiceState[] | undefined;
   activityNotices: ActivityServiceState[] | undefined;
   repicks: ReleaseRepickEvent[];
-  blocked: BlockedDownloadEvent[];
   jellyfinUrl?: string;
   onDismissRepick: (id: number) => void;
-  onDismissBlocked: (id: number) => void;
 }) {
   const hasLibraryError = Boolean(libraryError && !libraryState);
   const hasRequestedError = Boolean(requestedError);
@@ -404,8 +391,7 @@ function Alerts({
     !showLibraryState &&
     !requestedNotices?.length &&
     !activityNotices?.length &&
-    repicks.length === 0 &&
-    blocked.length === 0
+    repicks.length === 0
   ) {
     return null;
   }
@@ -439,9 +425,6 @@ function Alerts({
       {activityNotices?.map((service) => (
         <ActivityServiceNotice key={service.id} service={service} />
       ))}
-      {blocked.length > 0 ? (
-        <BlockedNotice events={blocked} onDismiss={onDismissBlocked} />
-      ) : null}
       {repicks.length > 0 ? (
         <RepickNotice events={repicks} onDismiss={onDismissRepick} />
       ) : null}
@@ -514,47 +497,6 @@ function NoMatches({
         </EmptyContent>
       ) : null}
     </Empty>
-  );
-}
-
-function BlockedNotice({
-  events,
-  onDismiss,
-}: {
-  events: BlockedDownloadEvent[];
-  onDismiss: (id: number) => void;
-}) {
-  const shown = events.slice(0, 3);
-  return (
-    <Alert variant="destructive">
-      <CircleAlertIcon />
-      <AlertTitle>Download cancelled: executable file detected</AlertTitle>
-      <AlertDescription>
-        <ul className="flex flex-col gap-2">
-          {shown.map((event) => (
-            <li key={event.id} className="flex flex-col gap-1">
-              <span>
-                <span className="font-medium text-foreground" title={event.name}>
-                  {shortRelease(event.name)}
-                </span>{" "}
-                was deleted because it contains{" "}
-                <span className="font-mono text-foreground">{event.executable}</span>, an
-                executable that can install viruses. It is blocked from being downloaded
-                again; pick a different version.
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-fit"
-                onClick={() => onDismiss(event.id)}
-              >
-                Dismiss
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </AlertDescription>
-    </Alert>
   );
 }
 
