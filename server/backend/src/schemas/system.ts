@@ -1,12 +1,24 @@
 import { Type, type Static } from "typebox";
 
-import { model, ref, stringEnum, Timestamp } from "./common.js";
+import { model, PositiveInteger, ref, stringEnum, Timestamp } from "./common.js";
 
 export const HealthResponse = model(
   "HealthResponse",
   Type.Object({ status: stringEnum(["ok"]) }, { description: "The backend is running." }),
 );
 export type HealthResponse = Static<typeof HealthResponse>;
+
+export const MetaResponse = model(
+  "MetaResponse",
+  Type.Object({
+    api: Type.Object({
+      versions: Type.Array(PositiveInteger, { minItems: 1, uniqueItems: true }),
+      current: PositiveInteger,
+    }),
+    features: Type.Array(Type.String(), { uniqueItems: true }),
+  }),
+);
+export type MetaResponse = Static<typeof MetaResponse>;
 
 export const ServiceState = stringEnum(["ok", "unconfigured", "unauthorized", "unreachable"]);
 export type ServiceState = Static<typeof ServiceState>;

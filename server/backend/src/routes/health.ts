@@ -1,8 +1,9 @@
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
 
+import { API_VERSION } from "../api-version.js";
 import { ErrorResponse, ref } from "../schemas/common.js";
-import { HealthResponse } from "../schemas/system.js";
+import { HealthResponse, MetaResponse } from "../schemas/system.js";
 
 export function registerHealthRoutes(app: FastifyInstance): void {
   app.withTypeProvider<TypeBoxTypeProvider>().get("/api/health", {
@@ -16,5 +17,21 @@ export function registerHealthRoutes(app: FastifyInstance): void {
   }, async (_request, reply) => {
     reply.header("cache-control", "no-store");
     return { status: "ok" as const };
+  });
+
+  app.withTypeProvider<TypeBoxTypeProvider>().get("/api/meta", {
+    schema: {
+      operationId: "getMeta",
+      tags: ["system"],
+      summary: "Discover supported API versions and features before signing in",
+      security: [],
+      response: { 200: ref(MetaResponse), default: ref(ErrorResponse) },
+    },
+  }, async (_request, reply) => {
+    reply.header("cache-control", "no-store");
+    return {
+      api: { versions: [API_VERSION], current: API_VERSION },
+      features: ["playback", "profiles", "release-search", "requests", "stats", "vpn-check"],
+    };
   });
 }
