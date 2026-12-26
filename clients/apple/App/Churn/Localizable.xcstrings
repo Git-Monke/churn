@@ -1,0 +1,356 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ didn't answer, so some titles may be missing." : {
+
+    },
+    "%@ was unpaired from this Apple TV. Pair again from their phone." : {
+
+    },
+    "%lld percent watched" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld percent watched"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld percent watched"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld. %2$@"
+          }
+        }
+      }
+    },
+    "Add a TMDB key in Churn's settings on the web for more." : {
+
+    },
+    "Add someone" : {
+
+    },
+    "Adding to the library" : {
+
+    },
+    "Art & design" : {
+
+    },
+    "Born %@" : {
+
+    },
+    "Can't play %@" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Cast & crew" : {
+
+    },
+    "Churn" : {
+
+    },
+    "Churn adds the movie and starts looking for it. It appears in the library once it has downloaded." : {
+
+    },
+    "Churn adds the show and starts looking for its episodes. They appear in the library as they download." : {
+
+    },
+    "Churn can't read the library (%@)." : {
+
+    },
+    "Churn couldn't reach Radarr (%@)." : {
+
+    },
+    "Churn found no documentaries for this subject." : {
+
+    },
+    "Churn's TMDB key was refused. Check it in Churn's settings on the web." : {
+
+    },
+    "Close" : {
+
+    },
+    "Coming soon" : {
+
+    },
+    "Continue" : {
+
+    },
+    "Continue watching" : {
+
+    },
+    "Couldn't request. Press to try again." : {
+
+    },
+    "Crime & justice" : {
+
+    },
+    "Discover" : {
+
+    },
+    "Documentaries and docuseries worth an evening. Pick a subject to explore." : {
+
+    },
+    "Documentaries on science, space, history, music and more" : {
+
+    },
+    "Download needs attention in Churn" : {
+
+    },
+    "Downloaded, on its way to the library" : {
+
+    },
+    "Downloading %@" : {
+
+    },
+    "Enter the address you use for Churn in a browser." : {
+
+    },
+    "Episode %lld, %@" : {
+
+    },
+    "Episodes" : {
+
+    },
+    "Explore a subject" : {
+
+    },
+    "Favourite" : {
+
+    },
+    "Food" : {
+
+    },
+    "Health & mind" : {
+
+    },
+    "History" : {
+
+    },
+    "Home" : {
+
+    },
+    "In your library" : {
+
+    },
+    "Keep Watching" : {
+
+    },
+    "Learn something" : {
+
+    },
+    "Money & business" : {
+
+    },
+    "More from %@" : {
+
+    },
+    "More like this" : {
+
+    },
+    "Movies" : {
+
+    },
+    "Movies and shows" : {
+
+    },
+    "Music" : {
+
+    },
+    "Nature & wildlife" : {
+
+    },
+    "Not downloaded" : {
+
+    },
+    "Not in your library" : {
+
+    },
+    "Not interested" : {
+
+    },
+    "Not requested" : {
+
+    },
+    "Nothing here yet" : {
+
+    },
+    "Places & cultures" : {
+
+    },
+    "Play" : {
+
+    },
+    "Play %@" : {
+
+    },
+    "Play Now" : {
+
+    },
+    "Play from Beginning" : {
+
+    },
+    "Press to request" : {
+
+    },
+    "QR code that opens the approval page" : {
+
+    },
+    "Recommended for you" : {
+
+    },
+    "Remove %@ from this Apple TV" : {
+
+    },
+    "Request" : {
+
+    },
+    "Request %@?" : {
+
+    },
+    "Requested" : {
+
+    },
+    "Requesting…" : {
+
+    },
+    "Resume %@" : {
+
+    },
+    "Resume from %@" : {
+
+    },
+    "S%lld, E%lld" : {
+      "comment" : "Season and episode number, e.g. S29, E4",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "S%1$lld, E%2$lld"
+          }
+        }
+      }
+    },
+    "Open Churn on your iPhone or Mac to sign in this TV. Or scan the code with your phone, or approve this code in Churn:" : {
+
+    },
+    "Science" : {
+
+    },
+    "Season %lld, Episode %lld" : {
+      "comment" : "Spoken season and episode number"
+    },
+    "Server" : {
+
+    },
+    "Settings" : {
+
+    },
+    "Shows" : {
+
+    },
+    "Society & politics" : {
+
+    },
+    "Someone new pairs this Apple TV from their phone, signed in to Churn as themselves." : {
+
+    },
+    "Space" : {
+
+    },
+    "Sport" : {
+
+    },
+    "Starts in %lld seconds" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "new",
+                  "value" : "Starts in %lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "new",
+                  "value" : "Starts in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Technology" : {
+
+    },
+    "This Apple TV was unpaired. Pair it again." : {
+
+    },
+    "Titles appear once Churn has them in Jellyfin." : {
+
+    },
+    "To revoke it for good, remove it under Paired devices in Churn on the web." : {
+
+    },
+    "Unpair this Apple TV" : {
+
+    },
+    "Up Next" : {
+
+    },
+    "Up next" : {
+
+    },
+    "Waiting for approval…" : {
+
+    },
+    "Waiting to download" : {
+
+    },
+    "Watched" : {
+
+    },
+    "Watching as" : {
+
+    },
+    "Watching now" : {
+
+    },
+    "Who's watching" : {
+
+    },
+    "Who's watching?" : {
+
+    },
+    "Your interests:" : {
+
+    },
+    "churn.example.ts.net" : {
+
+    },
+    "next episode" : {
+
+    }
+  },
+  "version" : "1.0"
+}
