@@ -37,7 +37,7 @@ describe("API discovery", () => {
     expect(meta.json()).toEqual(versioned.json());
     expect(meta.json()).toEqual({
       api: { current: 1, versions: [1] },
-      features: ["playback", "profiles", "release-search", "requests", "stats", "vpn-check"],
+      features: ["device-pairing", "device-approval", "playback", "profiles", "release-search", "requests", "stats", "vpn-check"],
     });
   });
 

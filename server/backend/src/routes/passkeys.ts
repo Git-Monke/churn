@@ -14,7 +14,7 @@ import { Type } from "typebox";
 
 import {
   requireAdmin,
-  requireAuth,
+  requirePerson,
   type AuthContext,
   type AuthSessionKind,
   type AuthUser,
@@ -276,7 +276,7 @@ export function registerPasskeyRoutes(
     },
   }, async (request, reply) => {
     reply.header("cache-control", "no-store");
-    const auth = requireAuth(request);
+    const auth = requirePerson(request);
     const origin = originStore.get();
     return store
       .list(auth.user.id)
@@ -545,7 +545,7 @@ export function registerPasskeyRoutes(
     },
   }, async (request, reply) => {
     const expectedOrigin = requireOrigin(request, reply);
-    const auth = requireAuth(request);
+    const auth = requirePerson(request);
     const record = store.get(request.params.id);
     if (!record || record.userId !== auth.user.id || record.profileId !== auth.profileId ||
         record.origin !== expectedOrigin) {
