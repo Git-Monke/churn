@@ -79,7 +79,7 @@ function DialogContent({
           }
         }}
         className={cn(
-          "glass-popover fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl p-5 motion-dialog sm:max-w-lg",
+          "border bg-popover shadow-lg backdrop-blur-xl backdrop-saturate-150 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl p-5 motion-dialog sm:max-w-lg",
           className
         )}
         {...props}

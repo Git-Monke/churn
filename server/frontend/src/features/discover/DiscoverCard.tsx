@@ -3,6 +3,7 @@ import { FilmIcon, Loader2Icon, TvIcon } from "lucide-react";
 import type { DiscoverResult } from "@/api/types";
 import { MotionImage } from "@/components/MotionImage";
 import { Card, CardTitle } from "@/components/ui/card";
+import { posterImageProps } from "@/lib/poster-image";
 import { trackTitleCardGlow } from "@/lib/title-card-glow";
 import { cn } from "@/lib/utils";
 
@@ -94,6 +95,10 @@ export function DiscoverCard({
         {result.imageUrl ? (
           <MotionImage
             src={result.imageUrl}
+            {...posterImageProps(
+              result.imageUrl,
+              "(max-width: 639px) 45vw, (max-width: 1023px) 28vw, (max-width: 1279px) 18vw, 14vw",
+            )}
             alt={`${result.title} poster`}
             loading="lazy"
             className="size-full object-cover"

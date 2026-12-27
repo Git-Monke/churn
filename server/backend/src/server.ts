@@ -24,6 +24,7 @@ import { createDiskShareService } from "./disk-shares.js";
 import { createIndexerService } from "./indexers.js";
 import { createMediaAttributionStore } from "./media-attribution.js";
 import { createMediaCache } from "./media-cache.js";
+import { createImageCache } from "./image-cache.js";
 import { createPasskeyOriginStore, createPasskeyStore } from "./passkey-store.js";
 import { registerPasskeyRoutes } from "./routes/passkeys.js";
 import { createReleaseSearchService } from "./release-search.js";
@@ -98,6 +99,10 @@ export async function buildServer(
     app.log.warn(message),
   );
   const mediaCache = createMediaCache({ cacheDir: path.join(cacheDir, "media") });
+  const imageCache = createImageCache({
+    cacheDir: path.join(cacheDir, "images"),
+    onWarning: (message) => app.log.warn(message),
+  });
   const introDb = createIntroDbService({
     config,
     mediaCache,
@@ -280,11 +285,11 @@ export async function buildServer(
   registerStatusRoutes(app, config);
   registerStatsRoutes(app, config);
   registerVpnRoutes(app, config);
-  registerLibraryRoutes(app, config, releaseSearch, mediaAttribution);
+  registerLibraryRoutes(app, config, releaseSearch, mediaAttribution, imageCache);
   registerPlaybackRoutes(app, config, introDb);
   registerRequestedLibraryRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
   registerMovieRoutes(app, config, releaseSearch, diskShares, mediaAttribution, releaseBlacklist);
-  registerSearchRoutes(app, config);
+  registerSearchRoutes(app, config, imageCache);
   registerDiscoverRoutes(app, config);
   registerRequestRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
   registerActivityRoutes(app, config, releaseEvents);
@@ -296,7 +301,16 @@ export async function buildServer(
   if (hasFrontend) {
     await app.register(fastifyStatic, {
       root: config.frontendDist,
-      wildcard: false,
+      preCompressed: true,
+      cacheControl: false,
+      setHeaders(res, filePath) {
+        res.setHeader(
+          "cache-control",
+          filePath.includes(`${path.sep}assets${path.sep}`)
+            ? "public, max-age=31536000, immutable"
+            : "public, max-age=0",
+        );
+      },
     });
   } else {
     app.log.warn(`frontend build not found at ${config.frontendDist}; run npm run build`);

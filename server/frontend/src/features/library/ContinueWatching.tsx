@@ -31,7 +31,7 @@ export function ContinueWatching() {
       >
         Continue watching
       </h2>
-      <ul className="continue-watching-row flex gap-5 overflow-x-auto pb-1 fire:gap-4">
+      <ul className="continue-watching-row -mx-2 -mt-2 -mb-3 flex gap-5 overflow-x-auto px-2 pt-2 pb-4 fire:gap-4">
         {items.map((item, index) => (
           <li key={item.id} className="continue-watching-card w-85 shrink-0 fire:w-[22rem]">
             <ResumeCard item={item} autofocus={index === 0} />
@@ -47,10 +47,12 @@ function ResumeCard({ item, autofocus }: { item: ContinueWatchingCard; autofocus
     <a
       href={item.href}
       data-dpad-autofocus={autofocus ? "" : undefined}
-      className="title-card-shine group flex h-full flex-col gap-3 rounded-lg motion-poster-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-      onPointerMove={trackTitleCardGlow}
+      className="group flex h-full flex-col gap-3 rounded-lg motion-poster-card focus-visible:outline-none"
     >
-      <div className="relative aspect-video overflow-hidden rounded-lg bg-secondary">
+      <div
+        className="title-card-shine relative aspect-video overflow-hidden rounded-lg bg-secondary group-focus-visible:ring-2 group-focus-visible:ring-ring/60"
+        onPointerMove={trackTitleCardGlow}
+      >
         {item.imageUrl ? (
           <MotionImage
             src={item.imageUrl}

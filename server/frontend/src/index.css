@@ -68,6 +68,7 @@
     --color-primary: var(--primary);
     --color-popover-foreground: var(--popover-foreground);
     --color-popover: var(--popover);
+    --color-control: var(--control);
     --color-card-foreground: var(--card-foreground);
     --color-card: var(--card);
     --color-foreground: var(--foreground);
@@ -110,9 +111,11 @@
 :root {
     --background: oklch(0.9821 0 0);
     --foreground: oklch(0.2435 0 0);
-    --card: oklch(0.9911 0 0);
+    --surface-solid: oklch(0.9911 0 0);
+    --card: color-mix(in oklch, var(--surface-solid) 72%, transparent);
     --card-foreground: oklch(0.2435 0 0);
-    --popover: oklch(0.9911 0 0);
+    --popover: color-mix(in oklch, var(--surface-solid) 86%, transparent);
+    --control: color-mix(in oklch, var(--surface-solid) 62%, transparent);
     --popover-foreground: oklch(0.2435 0 0);
     --primary: oklch(0.4341 0.0392 41.9938);
     --primary-foreground: oklch(1.0000 0 0);
@@ -155,26 +158,22 @@
     --shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
     --shadow-sm: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
     --shadow: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
-    --shadow-md: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 2px 4px -1px hsl(0 0% 0% / 0.10);
-    --shadow-lg: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 4px 6px -1px hsl(0 0% 0% / 0.10);
+    --shadow-md: inset 0 1px 0 color-mix(in oklch, white 55%, transparent), 0 18px 40px -22px color-mix(in oklch, var(--foreground) 30%, transparent);
+    --shadow-lg: inset 0 1px 0 color-mix(in oklch, white 55%, transparent), 0 18px 40px -22px color-mix(in oklch, var(--foreground) 30%, transparent);
     --shadow-xl: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 8px 10px -1px hsl(0 0% 0% / 0.10);
     --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
     --tracking-normal: 0em;
-    --glass-surface: color-mix(in oklch, var(--card) 72%, transparent);
-    --glass-surface-strong: color-mix(in oklch, var(--card) 86%, transparent);
-    --glass-control: color-mix(in oklch, var(--card) 62%, transparent);
-    --glass-border: color-mix(in oklch, var(--foreground) 12%, transparent);
-    --glass-highlight: color-mix(in oklch, white 55%, transparent);
-    --glass-shadow: 0 18px 40px -22px color-mix(in oklch, var(--foreground) 30%, transparent);
-    --glass-blur: 20px;
+    --ambient-glow: color-mix(in oklch, var(--primary) 6%, transparent);
 }
 
 .dark {
     --background: #14110f;
     --foreground: #f4ece4;
-    --card: #241f1b;
+    --surface-solid: #241f1b;
+    --card: color-mix(in oklch, var(--surface-solid) 55%, transparent);
     --card-foreground: #f4ece4;
-    --popover: #241f1b;
+    --popover: color-mix(in oklch, var(--surface-solid) 72%, transparent);
+    --control: color-mix(in oklch, var(--surface-solid) 45%, transparent);
     --popover-foreground: #f4ece4;
     --primary: #ffe0c2;
     --primary-foreground: #161210;
@@ -215,60 +214,41 @@
     --spacing: 0.25rem;
     --shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
     --shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-    --shadow-sm: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
     --shadow: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
-    --shadow-md: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 2px 4px -1px hsl(0 0% 0% / 0.10);
-    --shadow-lg: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 4px 6px -1px hsl(0 0% 0% / 0.10);
+    --shadow-sm: 0 2px 8px -2px oklch(0 0 0 / 0.35);
     --shadow-xl: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 8px 10px -1px hsl(0 0% 0% / 0.10);
+    --shadow-md: inset 0 1px 0 color-mix(in oklch, white 14%, transparent), 0 18px 40px -18px oklch(0 0 0 / 0.55);
+    --shadow-lg: inset 0 1px 0 color-mix(in oklch, white 14%, transparent), 0 18px 40px -18px oklch(0 0 0 / 0.55);
     --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
-    --glass-surface: color-mix(in oklch, var(--card) 55%, transparent);
-    --glass-surface-strong: color-mix(in oklch, var(--card) 72%, transparent);
-    --glass-control: color-mix(in oklch, var(--card) 45%, transparent);
-    --glass-border: rgba(255, 224, 194, 0.12);
-    --glass-highlight: color-mix(in oklch, white 14%, transparent);
-    --glass-shadow: 0 18px 40px -18px oklch(0 0 0 / 0.55);
+    --ambient-glow: color-mix(in oklch, var(--primary) 10%, transparent);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root,
+  .dark {
+    --card: var(--surface-solid);
+    --popover: var(--surface-solid);
+    --control: var(--surface-solid);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  .dark {
+    --card: var(--surface-solid);
+    --popover: var(--surface-solid);
+    --control: var(--surface-solid);
+  }
 }
 
 @layer components {
-  .glass-panel,
-  .glass-popover,
-  .glass-bar,
-  .glass-control {
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-    backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-    border: 1px solid var(--glass-border);
-    box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
-  }
-
-  .glass-panel {
-    background-color: var(--glass-surface);
-  }
-
-  .glass-popover {
-    background-color: var(--glass-surface-strong);
-  }
-
-  .glass-bar {
-    background-color: var(--glass-surface-strong);
-    border-width: 0 0 1px;
-  }
-
-  .glass-control {
-    background-color: var(--glass-control);
-    box-shadow: inset 0 1px 0 var(--glass-highlight);
-    -webkit-backdrop-filter: blur(12px) saturate(130%);
-    backdrop-filter: blur(12px) saturate(130%);
-  }
-
   [data-sonner-toast].cn-toast {
-    background: var(--glass-surface-strong) !important;
+    background: var(--popover) !important;
     color: var(--foreground) !important;
-    border: 1px solid var(--glass-border);
-    box-shadow:
-      inset 0 1px 0 var(--glass-highlight),
-      var(--glass-shadow);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-    backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
   }
 
   [data-sonner-toast].cn-toast[data-type="error"] {
@@ -277,8 +257,8 @@
         color-mix(in oklch, var(--destructive) 18%, transparent),
         color-mix(in oklch, var(--destructive) 18%, transparent)
       ),
-      var(--glass-surface-strong) !important;
-    border-color: color-mix(in oklch, var(--destructive) 38%, var(--glass-border)) !important;
+      var(--popover) !important;
+    border-color: color-mix(in oklch, var(--destructive) 38%, var(--border)) !important;
   }
 
   [data-sonner-toast].cn-toast [data-description] {
@@ -305,32 +285,16 @@
     }
   }
 
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .glass-panel,
-    .glass-popover,
-    .glass-bar,
-    .glass-control {
-      background-color: var(--card);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    .glass-panel,
-    .glass-popover,
-    .glass-bar,
-    .glass-control {
-      background-color: var(--card);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-  }
-
   .title-card-shine {
     --title-shine-x: 50%;
     --title-shine-y: 50%;
     position: relative;
+  }
+
+  .title-card-shine:hover,
+  .title-card-shine:focus-visible,
+  .title-card-shine:has(:focus-visible),
+  .group:focus-visible .title-card-shine {
     isolation: isolate;
   }
 
@@ -385,9 +349,11 @@
 
   .title-card-shine:focus-visible::before,
   .title-card-shine:has(:focus-visible)::before,
+  .group:focus-visible .title-card-shine::before,
   .title-card-shine:hover::after,
   .title-card-shine:focus-visible::after,
-  .title-card-shine:has(:focus-visible)::after {
+  .title-card-shine:has(:focus-visible)::after,
+  .group:focus-visible .title-card-shine::after {
     opacity: 1;
   }
 
@@ -479,24 +445,30 @@
   * {
     @apply border-border outline-ring/50;
     }
+  html {
+    @apply bg-background font-sans text-foreground;
+  }
   body {
-    @apply bg-background text-foreground;
-    background-color: var(--background);
+    letter-spacing: var(--tracking-normal);
+  }
+
+  /* Fixed layer composites once; background-attachment: fixed on body repaints every scroll frame. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
     background-image: radial-gradient(
       1200px 600px at 70% -10%,
-      rgba(255, 224, 194, 0.1),
+      var(--ambient-glow),
       transparent 60%
     );
-    background-attachment: fixed;
-    letter-spacing: var(--tracking-normal);
-    }
+  }
 
   .app-frame {
     overflow-x: clip;
   }
-  html {
-    @apply font-sans;
-    }
 }
 @layer utilities {
   /* Hairline frame drawn from long dashes: border-style:dashed fixes the dash

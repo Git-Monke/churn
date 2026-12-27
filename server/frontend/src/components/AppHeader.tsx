@@ -41,7 +41,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
   const isAdmin = user?.isAdmin === true;
 
   return (
-    <header className="glass-bar sticky top-0 z-40">
+    <header className="sticky top-0 z-40 border-b border-border bg-popover backdrop-blur-md backdrop-saturate-150">
       <div
         className="app-header-row mx-auto flex w-full max-w-content flex-wrap items-center gap-x-6 px-4 sm:px-6 lg:px-10"
         data-dpad-row=""

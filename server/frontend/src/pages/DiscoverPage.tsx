@@ -203,7 +203,7 @@ export function DiscoverPage() {
             value={kind}
             onValueChange={changeKind}
             aria-label="Filter titles by type"
-            className="gap-1 glass-control p-1"
+            className="gap-1 rounded-lg border border-border bg-control p-1"
           >
             {KIND_FILTERS.map((option) => (
               <ToggleGroupItem

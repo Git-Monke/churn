@@ -4,17 +4,14 @@ import { Type } from "typebox";
 
 import type { AppConfig, ServiceConfig } from "../config.js";
 import { requireAuth, type AuthContext } from "../auth.js";
-import { ApiError, UpstreamError } from "../errors.js";
-import {
-  isAllowedArtworkUrl,
-  mapMovieResource,
-  mapSeriesResource,
-  rankSearchResults,
-} from "../search.js";
+import { ApiError } from "../errors.js";
+import type { ImageCache } from "../image-cache.js";
+import { loadSearchImage, SearchImageQuery, sendImage } from "../image-loader.js";
+import { mapMovieResource, mapSeriesResource, rankSearchResults } from "../search.js";
 import { ErrorResponse, fileContent, ref } from "../schemas/common.js";
 import { SearchResponse, type SearchResult, type SearchServiceState } from "../schemas/search.js";
 import { createJellyfinClient, mapJellyfinItem } from "../upstream/jellyfin.js";
-import { createArrClient, type ArrServiceId } from "../upstream/servarr.js";
+import { createArrClient } from "../upstream/servarr.js";
 import { errorMessage, stateForError } from "../upstream/states.js";
 
 interface ServiceSearch {
@@ -22,7 +19,11 @@ interface ServiceSearch {
   status: SearchServiceState;
 }
 
-export function registerSearchRoutes(app: FastifyInstance, config: AppConfig): void {
+export function registerSearchRoutes(
+  app: FastifyInstance,
+  config: AppConfig,
+  imageCache: ImageCache,
+): void {
   const api = app.withTypeProvider<TypeBoxTypeProvider>();
 
   api.get("/api/search", {
@@ -56,7 +57,10 @@ export function registerSearchRoutes(app: FastifyInstance, config: AppConfig): v
     return response;
   });
 
-  app.get<{ Params: { service: string }; Querystring: { url: string } }>(
+  app.get<{
+    Params: { service: string };
+    Querystring: { url: string; maxWidth?: string };
+  }>(
     "/api/search/images/:service",
     {
       schema: {
@@ -68,40 +72,23 @@ export function registerSearchRoutes(app: FastifyInstance, config: AppConfig): v
           // Unknown services are a 404 from the handler, so this is not an enum.
           service: Type.String({ description: "`sonarr` or `radarr`." }),
         }),
-        querystring: Type.Object({
-          url: Type.String({ description: "Artwork address on a host churn allows." }),
-        }),
+        querystring: SearchImageQuery,
         response: {
           200: fileContent("image/*", "The image."),
+          304: { description: "Not modified." },
           default: ref(ErrorResponse),
         },
       },
     },
     async (request, reply) => {
-      const service = parseImageService(request.params.service);
-      const url = parseImageUrl(request.query.url);
-      const serviceConfig = config.services[service];
-
-      const client = createArrClient(service, serviceConfig, config.requestTimeoutMs);
-      try {
-        const image = await client.getRemoteImage(url);
-        if (!image) {
-          throw new ApiError(404, "image_not_found", "Image not found");
-        }
-        reply.header("cache-control", "public, max-age=86400");
-        return reply.type(image.contentType).send(image.body);
-      } catch (error) {
-        if (error instanceof ApiError) {
-          throw error;
-        }
-        if (error instanceof UpstreamError) {
-          if (error.status === 404) {
-            throw new ApiError(404, "image_not_found", "Image not found");
-          }
-          throw new ApiError(502, `${service}_image_failed`, error.message);
-        }
-        throw error;
-      }
+      const image = await loadSearchImage(
+        config,
+        imageCache,
+        request.params.service,
+        request.query.url,
+        request.query.maxWidth,
+      );
+      return sendImage(request, reply, image);
     },
   );
 }
@@ -273,16 +260,4 @@ function unconfiguredDetail(id: "sonarr" | "radarr"): string {
 }
 
 
-function parseImageService(value: string): ArrServiceId {
-  if (value !== "sonarr" && value !== "radarr") {
-    throw new ApiError(404, "unknown_service", "Image service must be sonarr or radarr");
-  }
-  return value;
-}
 
-function parseImageUrl(value: string): string {
-  if (!isAllowedArtworkUrl(value)) {
-    throw new ApiError(400, "invalid_url", "Invalid image URL");
-  }
-  return value;
-}

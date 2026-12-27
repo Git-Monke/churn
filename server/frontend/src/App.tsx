@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { fetchStatus } from "@/api/client";
@@ -12,18 +12,19 @@ import { PasswordSettings } from "@/features/auth/PasswordSettings";
 import { BlockedDownloadNotice } from "@/features/library/BlockedDownloadNotice";
 import { useLibraryPosterNavigation } from "@/features/library/use-library-poster-navigation";
 import type { AppRoute } from "@/hooks/use-hash-route";
-import { DiscoverPage } from "@/pages/DiscoverPage";
-import { IndexersPage } from "@/pages/IndexersPage";
 import { LibraryPage } from "@/pages/LibraryPage";
 import { LoginPage } from "@/pages/LoginPage";
-import { MoviePage } from "@/pages/MoviePage";
-import { PairPage } from "@/pages/PairPage";
 import { DeviceSignInPage, useDeviceSignIn } from "@/pages/DeviceSignInPage";
-import { PeoplePage } from "@/pages/PeoplePage";
-import { PlayPage } from "@/pages/PlayPage";
-import { SearchPage } from "@/pages/SearchPage";
-import { ServicesPage } from "@/pages/ServicesPage";
-import { ShowPage } from "@/pages/ShowPage";
+
+const DiscoverPage = lazy(() => import("@/pages/DiscoverPage").then((m) => ({ default: m.DiscoverPage })));
+const IndexersPage = lazy(() => import("@/pages/IndexersPage").then((m) => ({ default: m.IndexersPage })));
+const MoviePage = lazy(() => import("@/pages/MoviePage").then((m) => ({ default: m.MoviePage })));
+const PairPage = lazy(() => import("@/pages/PairPage").then((m) => ({ default: m.PairPage })));
+const PeoplePage = lazy(() => import("@/pages/PeoplePage").then((m) => ({ default: m.PeoplePage })));
+const PlayPage = lazy(() => import("@/pages/PlayPage").then((m) => ({ default: m.PlayPage })));
+const SearchPage = lazy(() => import("@/pages/SearchPage").then((m) => ({ default: m.SearchPage })));
+const ServicesPage = lazy(() => import("@/pages/ServicesPage").then((m) => ({ default: m.ServicesPage })));
+const ShowPage = lazy(() => import("@/pages/ShowPage").then((m) => ({ default: m.ShowPage })));
 
 export default function App() {
   useEffect(() => installFireTvDpadFocus(), []);
@@ -117,43 +118,45 @@ function Dashboard({ onManagePasskeys, onChangePassword }: {
       />
       <main ref={main} tabIndex={-1} data-title-from-library={poster ? "" : undefined} className="app-main mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 sm:px-6 lg:px-10">
         <BlockedDownloadNotice />
-        {route.page === "services" ? (
-          <ServicesPage
-            status={statusQuery.data}
-            loading={statusQuery.isLoading}
-            error={statusQuery.error}
-          />
-        ) : null}
         {keepLibrary ? (
           <div hidden={route.page !== "library"} onClick={onLibraryClick}>
             <LibraryPage jellyfinUrl={jellyfinUrl} />
           </div>
         ) : null}
-        {route.page === "show" ? (
-          <ShowPage
-            key={`${route.source}:${route.id}`}
-            source={route.source}
-            id={route.id}
-            season={route.season}
-            pendingPosterUrl={poster?.imageUrl}
-          />
-        ) : null}
-        {route.page === "movie" ? (
-          <MoviePage key={`${route.source}:${route.id}`} source={route.source} id={route.id} pendingPosterUrl={poster?.imageUrl} />
-        ) : null}
-        {route.page === "search" ? <SearchPage /> : null}
-        {route.page === "discover" ? <DiscoverPage /> : null}
-        {route.page === "pair" ? <PairPage key={route.code ?? ""} code={route.code} /> : null}
-        {route.page === "people" && isAdmin ? <PeoplePage /> : null}
-        {route.page === "indexers" && isAdmin ? <IndexersPage /> : null}
-        {route.page === "play" ? (
-          <PlayPage
-            key={route.id}
-            id={route.id}
-            from={route.from}
-            restart={route.restart}
-          />
-        ) : null}
+        <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+          {route.page === "services" ? (
+            <ServicesPage
+              status={statusQuery.data}
+              loading={statusQuery.isLoading}
+              error={statusQuery.error}
+            />
+          ) : null}
+          {route.page === "show" ? (
+            <ShowPage
+              key={`${route.source}:${route.id}`}
+              source={route.source}
+              id={route.id}
+              season={route.season}
+              pendingPosterUrl={poster?.imageUrl}
+            />
+          ) : null}
+          {route.page === "movie" ? (
+            <MoviePage key={`${route.source}:${route.id}`} source={route.source} id={route.id} pendingPosterUrl={poster?.imageUrl} />
+          ) : null}
+          {route.page === "search" ? <SearchPage /> : null}
+          {route.page === "discover" ? <DiscoverPage /> : null}
+          {route.page === "pair" ? <PairPage key={route.code ?? ""} code={route.code} /> : null}
+          {route.page === "people" && isAdmin ? <PeoplePage /> : null}
+          {route.page === "indexers" && isAdmin ? <IndexersPage /> : null}
+          {route.page === "play" ? (
+            <PlayPage
+              key={route.id}
+              id={route.id}
+              from={route.from}
+              restart={route.restart}
+            />
+          ) : null}
+        </Suspense>
       </main>
     </div>
   );

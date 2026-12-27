@@ -46,7 +46,7 @@ function LibraryCard({
   const showPoster = Boolean(imageUrl) && failedPosterUrl !== imageUrl;
 
   const poster = (
-    <div className="relative aspect-[2/3] overflow-hidden rounded-2xl bg-muted ring-1 ring-[color:var(--glass-border)] shadow-[0_18px_40px_-24px_color-mix(in_oklch,var(--foreground)_35%,transparent)]">
+    <div className="relative aspect-[2/3] overflow-hidden rounded-2xl bg-muted ring-1 ring-border shadow-md">
       {showPoster ? (
         <MotionImage
           src={imageUrl}

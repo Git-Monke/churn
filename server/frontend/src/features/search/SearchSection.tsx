@@ -53,7 +53,7 @@ export function SearchSection() {
   return (
     <section className="flex flex-1 flex-col gap-6">
       <h1 className="sr-only">Search</h1>
-      <InputGroup className="h-17 w-full rounded-none border-x-0 border-t-0 border-b border-border bg-transparent shadow-none dark:bg-transparent has-[[data-slot=input-group-control]:focus-visible]:border-primary has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+      <InputGroup className="h-17 w-full rounded-none border-x-0 border-t-0 border-b border-border bg-transparent shadow-none backdrop-blur-none dark:bg-transparent has-[[data-slot=input-group-control]:focus-visible]:border-primary has-[[data-slot=input-group-control]:focus-visible]:ring-0">
         <InputGroupAddon className="pl-0">
           <SearchIcon className="size-5" />
         </InputGroupAddon>
