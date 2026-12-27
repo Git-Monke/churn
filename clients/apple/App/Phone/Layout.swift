@@ -50,6 +50,7 @@ private struct FoldReader: ViewModifier {
     @State private var hinge = 0
 
     func body(content: Content) -> some View {
+        #if compiler(>=6.4)
         if #available(iOS 27.1, *) {
             content
                 .background {
@@ -65,8 +66,12 @@ private struct FoldReader: ViewModifier {
         } else {
             content
         }
+        #else
+        content
+        #endif
     }
 
+    #if compiler(>=6.4)
     @available(iOS 27.1, *)
     private static func fold(in proxy: GeometryProxy) -> Fold? {
         guard let frame = proxy.reservedRegions(kind: .division).first(where: \.isActive)?.frame else { return nil }
@@ -83,4 +88,5 @@ private struct FoldReader: ViewModifier {
         default: 0
         }
     }
+    #endif
 }

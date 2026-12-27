@@ -511,11 +511,17 @@ export function canDirectPlay(
   }
 
   return (
-    video.every(
-      (stream) =>
-        stream.Codec !== undefined &&
-        profile.videoCodecs.has(stream.Codec.toLowerCase()),
-    ) &&
+    video.every((stream) => {
+      const codec = stream.Codec?.toLowerCase();
+      if (!codec || !profile.videoCodecs.has(codec)) return false;
+      // AVPlayer's MP4 pipeline only decodes hvc1 sample entries; hev1 stores
+      // parameter sets in-band and plays audio with no picture.
+      if (client !== "web" && (codec === "hevc" || codec === "h265")) {
+        const tag = stream.CodecTag?.toLowerCase();
+        if (tag !== undefined && tag !== "hvc1") return false;
+      }
+      return true;
+    }) &&
     audio.every(
       (stream) =>
         stream.Codec !== undefined &&

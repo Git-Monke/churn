@@ -921,6 +921,25 @@ describe("playback client profiles", () => {
     expect(canBrowserDirectPlay(mp4Hevc)).toBe(false);
   });
 
+  it("doesn't direct-play hev1-tagged HEVC MP4 on Apple clients, which AVPlayer can't decode", () => {
+    const hev1Mp4 = {
+      ...mp4Hevc,
+      MediaStreams: [
+        { Type: "Video", Codec: "hevc", CodecTag: "hev1", Profile: "Main 10" },
+        { Type: "Audio", Codec: "aac", Channels: 6 },
+      ],
+    };
+    expect(canDirectPlay(hev1Mp4, "tvos")).toBe(false);
+    const hvc1Mp4 = {
+      ...hev1Mp4,
+      MediaStreams: [
+        { Type: "Video", Codec: "hevc", CodecTag: "hvc1", Profile: "Main 10" },
+        { Type: "Audio", Codec: "aac", Channels: 6 },
+      ],
+    };
+    expect(canDirectPlay(hvc1Mp4, "tvos")).toBe(true);
+  });
+
   it("repackages an MKV for Apple TV without re-encoding it, with subtitles in the playlist", () => {
     const url = new URL(
       buildJellyfinHlsUrl("https://media.test", "item-1", mkvHevc, "session-1", "max", {}, undefined, "tvos"),

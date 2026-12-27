@@ -16,10 +16,14 @@ enum ImageCache {
 
 extension View {
     @ViewBuilder func imageCache() -> some View {
+        #if compiler(>=6.4)
         if #available(tvOS 27, *) {
             asyncImageURLSession(ImageCache.session)
         } else {
             self
         }
+        #else
+        self
+        #endif
     }
 }
