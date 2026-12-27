@@ -43,12 +43,12 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-popover backdrop-blur-md backdrop-saturate-150">
       <div
-        className="app-header-row mx-auto flex w-full max-w-content flex-wrap items-center gap-x-6 px-4 sm:px-6 lg:px-10"
+        className="app-header-row mx-auto flex w-full max-w-content flex-wrap items-center gap-x-4 gap-y-0 px-4 sm:flex-nowrap sm:gap-x-6 sm:px-6 lg:px-10"
         data-dpad-row=""
       >
         <a
           href="#/library"
-          className="fire-header-link flex h-17 items-center font-heading text-2xl font-semibold tracking-tight text-primary lowercase fire:text-xl"
+          className="fire-header-link order-1 flex h-14 items-center font-heading text-2xl font-semibold tracking-tight text-primary lowercase sm:order-none sm:h-17 fire:text-xl"
         >
           churn
         </a>
@@ -56,7 +56,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
         <nav
           ref={track}
           aria-label="Primary"
-          className="relative flex flex-wrap items-stretch gap-6 self-stretch"
+          className="relative order-3 flex w-full flex-nowrap items-stretch justify-between gap-2 self-stretch sm:order-none sm:w-auto sm:justify-start sm:gap-6"
           onMouseOver={onMouseOver}
           onMouseLeave={onMouseLeave}
         >
@@ -72,7 +72,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
                 data-dpad-library={item.page === "library" ? "" : undefined}
                 onClick={(event) => onClick(event, !active)}
                 className={cn(
-                  "fire-header-link flex h-17 items-center border-b-2 px-1 text-sm font-medium transition-colors fire:text-base",
+                  "fire-header-link flex h-11 items-center border-b-2 px-1 text-sm font-medium transition-colors sm:h-17 fire:text-base",
                   item.page === "discover" && "fire-compact-hide",
                   active
                     ? "border-transparent text-foreground"
@@ -87,7 +87,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
         </nav>
 
         {user ? (
-          <div className="ml-auto flex items-center gap-2 py-2 fire:gap-2 fire:py-0">
+          <div className="order-2 ml-auto flex items-center gap-2 py-1.5 sm:order-none sm:py-2 fire:gap-2 fire:py-0">
             <div className="fire-compact-hide contents">
               <ShareMeter />
             </div>
@@ -97,7 +97,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
                   <Avatar size="sm">
                     <AvatarFallback>{initial(user.name)}</AvatarFallback>
                   </Avatar>
-                  <span className="max-w-40 truncate">{user.name}</span>
+                  <span className="hidden max-w-40 truncate md:inline">{user.name}</span>
                   <ChevronDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
