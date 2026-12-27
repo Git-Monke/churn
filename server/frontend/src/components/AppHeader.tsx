@@ -1,4 +1,4 @@
-import { ChevronDownIcon, FingerprintIcon, KeyRoundIcon, LogOutIcon, RadarIcon, TvIcon, UsersIcon } from "lucide-react";
+import { ActivityIcon, CheckIcon, ChevronDownIcon, CompassIcon, FingerprintIcon, KeyRoundIcon, LibraryIcon, LogOutIcon, MenuIcon, RadarIcon, SearchIcon, TvIcon, UsersIcon } from "lucide-react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -25,10 +25,10 @@ interface AppHeaderProps {
 }
 
 const NAV_ITEMS = [
-  { page: "library", label: "Library", href: "#/library" },
-  { page: "search", label: "Search", href: "#/search" },
-  { page: "discover", label: "Discover", href: "#/discover" },
-  { page: "services", label: "Status", href: "#/services" },
+  { page: "library", label: "Library", href: "#/library", icon: LibraryIcon },
+  { page: "search", label: "Search", href: "#/search", icon: SearchIcon },
+  { page: "discover", label: "Discover", href: "#/discover", icon: CompassIcon },
+  { page: "services", label: "Status", href: "#/services", icon: ActivityIcon },
 ] as const;
 
 export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHeaderProps) {
@@ -43,12 +43,44 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-popover backdrop-blur-md backdrop-saturate-150">
       <div
-        className="app-header-row mx-auto flex w-full max-w-content flex-wrap items-center gap-x-4 gap-y-0 px-4 sm:flex-nowrap sm:gap-x-6 sm:px-6 lg:px-10"
+        className="app-header-row mx-auto flex w-full max-w-content flex-nowrap items-center gap-x-2 px-3 sm:gap-x-6 sm:px-6 lg:px-10"
         data-dpad-row=""
       >
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Navigation menu"
+              className="size-11 shrink-0 sm:hidden"
+            >
+              <MenuIcon className="size-5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-52">
+            {NAV_ITEMS.map((item) => {
+              const active = activePage === item.page;
+              const Icon = item.icon;
+              return (
+                <DropdownMenuItem key={item.page} asChild>
+                  <a
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={cn("py-2", active && "font-medium text-foreground")}
+                  >
+                    <Icon className="text-muted-foreground" />
+                    {item.label}
+                    {active ? <CheckIcon className="ml-auto text-primary" /> : null}
+                  </a>
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
         <a
           href="#/library"
-          className="fire-header-link order-1 flex h-14 items-center font-heading text-2xl font-semibold tracking-tight text-primary lowercase sm:order-none sm:h-17 fire:text-xl"
+          className="fire-header-link flex h-14 items-center font-heading text-2xl font-semibold tracking-tight text-primary lowercase sm:h-17 fire:text-xl"
         >
           churn
         </a>
@@ -56,7 +88,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
         <nav
           ref={track}
           aria-label="Primary"
-          className="relative order-3 flex w-full flex-nowrap items-stretch justify-between gap-2 self-stretch sm:order-none sm:w-auto sm:justify-start sm:gap-6"
+          className="relative hidden flex-nowrap items-stretch gap-6 self-stretch sm:flex"
           onMouseOver={onMouseOver}
           onMouseLeave={onMouseLeave}
         >
@@ -87,7 +119,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
         </nav>
 
         {user ? (
-          <div className="order-2 ml-auto flex items-center gap-2 py-1.5 sm:order-none sm:py-2 fire:gap-2 fire:py-0">
+          <div className="ml-auto flex items-center gap-2 py-1.5 sm:py-2 fire:gap-2 fire:py-0">
             <div className="fire-compact-hide contents">
               <ShareMeter />
             </div>
