@@ -7,6 +7,10 @@ const DEMO_USER = { id: "demo-user", name: "Demo", isAdmin: true };
 
 const DEMO_MOVIE_NAMES = [
   "The Test Pattern",
+  "Rainbow Test Card",
+  "The Matrix",
+  "Inception",
+  "Interstellar",
   "Neon Harbor",
   "Quiet Orbit",
   "Paper Satellites",
@@ -68,6 +72,50 @@ const DEMO_MOVIE_NAMES = [
   "Low Orbit Lullaby",
 ] as const;
 
+const FEATURED_MOVIES: Record<
+  string,
+  {
+    year: number;
+    overview: string;
+    rating: number;
+    officialRating: string;
+    genres: string[];
+    runtimeMinutes: number;
+    imageUrl: string;
+  }
+> = {
+  "The Matrix": {
+    year: 1999,
+    overview:
+      "A hacker discovers that reality is a simulation and joins a rebellion against the machines that control it.",
+    rating: 8.7,
+    officialRating: "R",
+    genres: ["Action", "Sci-Fi"],
+    runtimeMinutes: 136,
+    imageUrl: "/the-matrix-poster.jpg",
+  },
+  Inception: {
+    year: 2010,
+    overview:
+      "A thief who steals secrets through dream-sharing technology is offered a chance at redemption if he can plant an idea in a target's mind.",
+    rating: 8.8,
+    officialRating: "PG-13",
+    genres: ["Action", "Sci-Fi", "Thriller"],
+    runtimeMinutes: 148,
+    imageUrl: "/inception-poster.jpg",
+  },
+  Interstellar: {
+    year: 2014,
+    overview:
+      "Explorers travel through a wormhole in search of a new home for humanity as Earth becomes uninhabitable.",
+    rating: 8.7,
+    officialRating: "PG-13",
+    genres: ["Adventure", "Drama", "Sci-Fi"],
+    runtimeMinutes: 169,
+    imageUrl: "/interstellar-poster.jpg",
+  },
+};
+
 const DEMO_GENRE_SETS = [
   ["Sample", "Comedy", "Test"],
   ["Drama", "Mystery"],
@@ -127,6 +175,11 @@ function wrapTitle(title: string): string[] {
   return lines.slice(0, 3);
 }
 
+function rainbowPoster(): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900" viewBox="0 0 600 900"><defs><linearGradient id="rainbow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff2d55"/><stop offset="0.17" stop-color="#ff9500"/><stop offset="0.34" stop-color="#ffcc00"/><stop offset="0.5" stop-color="#34c759"/><stop offset="0.67" stop-color="#00c7be"/><stop offset="0.84" stop-color="#0a84ff"/><stop offset="1" stop-color="#af52de"/></linearGradient></defs><rect width="600" height="900" fill="url(#rainbow)"/><rect x="42" y="42" width="516" height="816" rx="22" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="3"/><text x="300" y="390" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="74" font-weight="700" fill="#ffffff">RAINBOW</text><text x="300" y="470" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="74" font-weight="700" fill="#ffffff">TEST CARD</text><text x="300" y="548" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="24" letter-spacing="7" fill="#ffffff" fill-opacity="0.85">COLOR SAMPLE</text><text x="300" y="790" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="22" letter-spacing="3" fill="#ffffff" fill-opacity="0.7">A FICTIONAL FILM</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 function demoPoster(title: string, index: number): string {
   const [from, via, to] = pick(DEMO_PALETTES, index);
   const lines = wrapTitle(title);
@@ -144,21 +197,32 @@ function demoPoster(title: string, index: number): string {
 }
 
 const demoMovies = DEMO_MOVIE_NAMES.map((name, index) => {
-  const genres = [...pick(DEMO_GENRE_SETS, index)];
+  const featured = FEATURED_MOVIES[name];
+  const genres = featured?.genres ?? [...pick(DEMO_GENRE_SETS, index)];
   return {
     id: `demo-movie-${index + 1}`,
     name,
     type: "Movie" as const,
-    year: index === 0 ? 2026 : 2018 + ((index * 3) % 9),
+    year: featured?.year ?? (index === 0 ? 2026 : 2018 + ((index * 3) % 9)),
     overview:
-      index === 0
+      featured?.overview ??
+      (index === 0
         ? "A fictional film added to exercise the Churn dashboard. Nothing here is real, and no media files exist."
-        : `${name} is a fictional ${genres[0]?.toLowerCase() ?? "demo"} film added so the Churn library has plenty to scroll through. Nothing here is real, and no media files exist.`,
-    rating: index === 0 ? 8.1 : Number((6.2 + ((index * 7) % 29) / 10).toFixed(1)),
-    officialRating: pick(["PG", "PG-13", "R", "G"], index),
+        : `${name} is a fictional ${genres[0]?.toLowerCase() ?? "demo"} film added so the Churn library has plenty to scroll through. Nothing here is real, and no media files exist.`),
+    rating:
+      featured?.rating ??
+      (index === 0 ? 8.1 : Number((6.2 + ((index * 7) % 29) / 10).toFixed(1))),
+    officialRating: featured?.officialRating ?? pick(["PG", "PG-13", "R", "G"], index),
     genres,
-    runtimeMinutes: index === 0 ? 118 : 86 + ((index * 13) % 67),
-    imageUrl: index === 0 ? "/demo-poster.svg" : demoPoster(name, index),
+    runtimeMinutes:
+      featured?.runtimeMinutes ?? (index === 0 ? 118 : 86 + ((index * 13) % 67)),
+    imageUrl:
+      featured?.imageUrl ??
+      (index === 0
+        ? "/demo-poster.svg"
+        : name === "Rainbow Test Card"
+          ? rainbowPoster()
+          : demoPoster(name, index)),
     addedAt: new Date(
       Date.UTC(2026, 11, 27, 12) - index * 3 * 60 * 60 * 1000,
     ).toISOString(),

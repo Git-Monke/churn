@@ -301,18 +301,18 @@
     position: absolute;
     inset: 0;
     z-index: 20;
-    padding: 1px;
+    padding: 2px;
     border-radius: inherit;
     background:
       radial-gradient(
-        circle 170px at var(--title-shine-x, 50%) var(--title-shine-y, 50%),
-        rgba(255, 255, 255, 1),
-        rgba(255, 255, 255, 0.66) 38%,
-        transparent 78%
+        circle 190px at var(--title-shine-x, 50%) var(--title-shine-y, 50%),
+        color-mix(in oklch, rgb(var(--title-shine-color, 255 255 255)) 92%, white),
+        color-mix(in oklch, rgb(var(--title-shine-color, 255 255 255)) 92%, white) 30%,
+        transparent 80%
       ),
       linear-gradient(
-        rgba(255, 255, 255, 0.18),
-        rgba(255, 255, 255, 0.18)
+        rgb(var(--title-shine-color, 255 255 255) / 0.22),
+        rgb(var(--title-shine-color, 255 255 255) / 0.22)
       );
     -webkit-mask:
       linear-gradient(#000 0 0) content-box,
@@ -330,10 +330,22 @@
   .title-card-shine::after {
     content: "";
     position: absolute;
-    inset: 0;
+    inset: 1px;
     z-index: 19;
     border-radius: inherit;
-    box-shadow: inset 0 0 18px rgba(255, 255, 255, 0.2);
+    box-shadow: inset 0 0 18px rgb(var(--title-shine-color, 255 255 255) / 0.2);
+    -webkit-mask-image: radial-gradient(
+      circle 190px at var(--title-shine-x, 50%) var(--title-shine-y, 50%),
+      #000 0%,
+      #000 30%,
+      transparent 80%
+    );
+    mask-image: radial-gradient(
+      circle 190px at var(--title-shine-x, 50%) var(--title-shine-y, 50%),
+      #000 0%,
+      #000 30%,
+      transparent 80%
+    );
     opacity: 0;
     pointer-events: none;
     transition: opacity 160ms ease;
@@ -352,7 +364,9 @@
   .title-card-shine:hover::after,
   .title-card-shine:focus-visible::after,
   .title-card-shine:has(:focus-visible)::after,
-  .group:focus-visible .title-card-shine::after {
+  .group:focus-visible .title-card-shine::after,
+  .group:hover > .title-card-shine::after,
+  .group:has(:focus-visible) > .title-card-shine::after {
     opacity: 1;
   }
 
@@ -626,7 +640,8 @@
   transition-duration: 70ms;
 }
 
-.motion-library-card[data-card-menu-locked] > .title-card-shine::before {
+.motion-library-card[data-card-menu-locked] > .title-card-shine::before,
+.motion-library-card[data-card-menu-locked] > .title-card-shine::after {
   opacity: 1;
 }
 
