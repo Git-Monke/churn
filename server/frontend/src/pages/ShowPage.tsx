@@ -35,6 +35,7 @@ import {
   type TitleAction,
 } from "@/features/title/TitlePrimaryAction";
 import { useTitleAttribution } from "@/features/title/use-title-attribution";
+import { useTitlePlayback } from "@/features/title/use-title-playback";
 import { playHash, replaceHash, showHash, type ShowSource } from "@/hooks/use-hash-route";
 import { formatCompletionAbout, formatTimeLeftAbout } from "@/lib/format";
 
@@ -507,7 +508,15 @@ function ShowHeader({
           label: `Play S${episode.seasonNumber} · E${episode.episodeNumber}`,
         };
 
+  const playback = useTitlePlayback(episode?.jellyfinId);
   const menuItems: TitleMenuItem[] = [
+    ...(playback.downloadUrl
+      ? [{
+          label: "Save to device",
+          href: playback.downloadUrl,
+          download: true,
+        }]
+      : []),
     {
       label: "Delete from library",
       destructive: true,
