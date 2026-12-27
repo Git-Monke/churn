@@ -1,16 +1,15 @@
-import { useId } from "react";
 import { FilmIcon, Loader2Icon, TvIcon } from "lucide-react";
 
 import type { DiscoverResult } from "@/api/types";
 import { MotionImage } from "@/components/MotionImage";
 import { Card, CardTitle } from "@/components/ui/card";
+import { trackTitleCardGlow } from "@/lib/title-card-glow";
 import { cn } from "@/lib/utils";
 
 interface DiscoverCardProps {
   result: DiscoverResult;
   onRequest: (result: DiscoverResult) => void;
   requesting: boolean;
-  requestError?: string;
   requestDisabled: boolean;
 }
 
@@ -21,10 +20,8 @@ export function DiscoverCard({
   result,
   onRequest,
   requesting,
-  requestError,
   requestDisabled,
 }: DiscoverCardProps) {
-  const errorId = useId();
   const requested = result.inLibrary === true;
   const requestLabel = result.kind === "movie" ? "Request Film" : "Request Series";
   const facts = [
@@ -40,7 +37,13 @@ export function DiscoverCard({
   );
 
   return (
-    <Card className={cn("group relative gap-0 py-0", !requested && "motion-poster-card")}>
+    <Card
+      className={cn(
+        "title-card-shine group relative gap-0 py-0",
+        !requested && "motion-poster-card",
+      )}
+      onPointerMove={trackTitleCardGlow}
+    >
       {requested ? (
         result.libraryHref ? (
           <a
@@ -64,7 +67,6 @@ export function DiscoverCard({
           aria-label={`${requestLabel} ${result.title}`}
           aria-disabled={requestDisabled || requesting}
           aria-busy={requesting}
-          aria-describedby={requestError ? errorId : undefined}
           className={cn(overlayClassName, requesting && "opacity-100")}
           onClick={() => {
             if (!requestDisabled && !requesting) onRequest(result);
@@ -114,11 +116,6 @@ export function DiscoverCard({
         <p className="truncate text-xs text-muted-foreground tabular-nums">
           {facts.join(" · ")}
         </p>
-        {!requested && requestError ? (
-          <p id={errorId} role="alert" className="text-xs text-destructive">
-            {requestError}
-          </p>
-        ) : null}
       </div>
     </Card>
   );

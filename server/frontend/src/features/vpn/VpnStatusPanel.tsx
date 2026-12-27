@@ -123,7 +123,7 @@ function Report({ data }: { data: VpnStatusResponse }) {
   const unreachable = data.coverage.filter((entry) => !entry.reachable);
 
   return (
-    <div className="overflow-hidden rounded-xl bg-card text-sm ring-1 ring-foreground/10">
+    <div className="glass-panel overflow-hidden rounded-xl text-sm">
       <div
         className={
           data.secure
@@ -270,7 +270,7 @@ function RunningReport() {
   const elapsed = useElapsedSeconds();
 
   return (
-    <div className="overflow-hidden rounded-xl bg-card text-sm ring-1 ring-foreground/10">
+    <div className="glass-panel overflow-hidden rounded-xl text-sm">
       <div className="flex flex-col gap-4 border-b bg-muted/40 px-5 py-5">
         <div className="flex items-start gap-4">
           <span className="rounded-full bg-primary/10 p-2 text-primary">

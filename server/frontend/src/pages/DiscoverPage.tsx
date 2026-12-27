@@ -120,12 +120,7 @@ export function DiscoverPage() {
   const resultsRef = useRef<HTMLDivElement>(null);
   const columns = useGridColumns();
   const pageSize = columns * ROWS_PER_PAGE;
-  const {
-    requestErrors,
-    requestingKey,
-    requestDisabled,
-    handleRequest,
-  } = useTitleRequest();
+  const { requestingKey, requestDisabled, handleRequest } = useTitleRequest();
 
   const discoverQuery = useQuery({
     queryKey: ["discover", kind, genre, minVotes, minRating, page, pageSize],
@@ -208,7 +203,7 @@ export function DiscoverPage() {
             value={kind}
             onValueChange={changeKind}
             aria-label="Filter titles by type"
-            className="gap-1 bg-card p-1"
+            className="gap-1 glass-control p-1"
           >
             {KIND_FILTERS.map((option) => (
               <ToggleGroupItem
@@ -353,7 +348,6 @@ export function DiscoverPage() {
                 result={result}
                 onRequest={handleRequest}
                 requesting={requestingKey === result.key}
-                requestError={requestErrors[result.key]}
                 requestDisabled={requestDisabled}
               />
             ))}

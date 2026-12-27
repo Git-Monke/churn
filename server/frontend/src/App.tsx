@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { fetchStatus } from "@/api/client";
@@ -11,6 +11,7 @@ import { PasskeySettings } from "@/features/auth/PasskeySettings";
 import { PasswordSettings } from "@/features/auth/PasswordSettings";
 import { BlockedDownloadNotice } from "@/features/library/BlockedDownloadNotice";
 import { useLibraryPosterNavigation } from "@/features/library/use-library-poster-navigation";
+import type { AppRoute } from "@/hooks/use-hash-route";
 import { DiscoverPage } from "@/pages/DiscoverPage";
 import { IndexersPage } from "@/pages/IndexersPage";
 import { LibraryPage } from "@/pages/LibraryPage";
@@ -31,7 +32,7 @@ export default function App() {
       <AuthProvider>
         <AppShell />
       </AuthProvider>
-      <Toaster theme="dark" richColors />
+      <Toaster theme="dark" />
     </>
   );
 }
@@ -76,6 +77,20 @@ function Dashboard({ onManagePasskeys, onChangePassword }: {
   const { route, poster, keepLibrary, main, onLibraryClick } = useLibraryPosterNavigation();
   const { session, signedIn } = useAuth();
   const isAdmin = session?.authenticated === true && session.user.isAdmin;
+  const previousPage = useRef(route.page);
+
+  useLayoutEffect(() => {
+    const previous = previousPage.current;
+    previousPage.current = route.page;
+    if (!isTabPage(previous) || !isTabPage(route.page) || previous === route.page) return;
+    const element = main.current;
+    if (!element) return;
+    element.dataset.tabDirection =
+      TAB_ORDER.indexOf(route.page) > TAB_ORDER.indexOf(previous) ? "forward" : "back";
+    element.classList.remove("motion-tab-enter");
+    void element.offsetWidth;
+    element.classList.add("motion-tab-enter");
+  }, [main, route.page]);
 
   useEffect(() => {
     if ((route.page === "people" || route.page === "indexers") && !isAdmin) {
@@ -142,6 +157,14 @@ function Dashboard({ onManagePasskeys, onChangePassword }: {
       </main>
     </div>
   );
+}
+
+const TAB_ORDER = ["library", "search", "discover", "services"] as const;
+
+type TabPage = (typeof TAB_ORDER)[number];
+
+function isTabPage(page: AppRoute["page"]): page is TabPage {
+  return (TAB_ORDER as readonly string[]).includes(page);
 }
 
 function AppLoading() {

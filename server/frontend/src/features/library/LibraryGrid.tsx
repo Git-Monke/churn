@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryEntry } from "@/features/library/library-entries";
 import { entryHref, entryTitle } from "@/features/library/library-entries";
 import { posterImageProps } from "@/lib/poster-image";
+import { trackTitleCardGlow } from "@/lib/title-card-glow";
 
 export function LibraryGrid({ entries, newlyReady }: { entries: LibraryEntry[]; newlyReady: ReadonlySet<string> }) {
   return (
@@ -45,7 +46,7 @@ function LibraryCard({
   const showPoster = Boolean(imageUrl) && failedPosterUrl !== imageUrl;
 
   const poster = (
-    <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-muted">
+    <div className="relative aspect-[2/3] overflow-hidden rounded-2xl bg-muted ring-1 ring-[color:var(--glass-border)] shadow-[0_18px_40px_-24px_color-mix(in_oklch,var(--foreground)_35%,transparent)]">
       {showPoster ? (
         <MotionImage
           src={imageUrl}
@@ -74,10 +75,14 @@ function LibraryCard({
   );
 
   const className =
-    "group block rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none";
+    "title-card-shine group block rounded-2xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none";
 
   if (!href) {
-    return <div className={className}>{poster}</div>;
+    return (
+      <div className={className} onPointerMove={trackTitleCardGlow}>
+        {poster}
+      </div>
+    );
   }
 
   return (
@@ -86,6 +91,7 @@ function LibraryCard({
       data-library-title
       data-dpad-autofocus={autofocus ? "" : undefined}
       className={`${className} motion-poster-card`}
+      onPointerMove={trackTitleCardGlow}
     >
       {poster}
     </a>

@@ -304,7 +304,7 @@ export function ShowPage({
               ) : null}
 
               {showMissingBanner ? (
-                <div className="flex flex-wrap items-center gap-4 rounded-xl bg-card px-4.5 py-3.5">
+                <div className="glass-panel flex flex-wrap items-center gap-4 rounded-xl px-4.5 py-3.5">
                   <p className="flex-1 text-sm text-foreground">
                     {missingEpisodes.length} {missingEpisodes.length === 1 ? "episode" : "episodes"}{" "}
                     in this season {missingEpisodes.length === 1 ? "isn't" : "aren't"} downloaded yet.

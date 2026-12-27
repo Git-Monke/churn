@@ -31,7 +31,6 @@ export function SearchSection() {
   const searchEnabled = term.length > 0;
   const {
     requestLinks,
-    requestErrors,
     requestingKey,
     requestDisabled,
     handleRequest,
@@ -108,7 +107,6 @@ export function SearchSection() {
           onShowNicheChange={setShowNiche}
           pending={searchQuery.isPlaceholderData}
           requestLinks={requestLinks}
-          requestErrors={requestErrors}
           onRequest={handleRequest}
           requestingKey={requestingKey}
           requestDisabled={requestDisabled}

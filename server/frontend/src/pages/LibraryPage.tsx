@@ -232,7 +232,7 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
               value={filter}
               onValueChange={(value) => setLibraryFilter(value, setFilter)}
               aria-label="Filter the library"
-              className="gap-1 bg-card p-1"
+              className="gap-1 glass-control p-1"
             >
               {FILTERS.map((option) => (
                 <ToggleGroupItem
@@ -260,7 +260,7 @@ export function LibraryPage({ jellyfinUrl }: { jellyfinUrl?: string }) {
             ) : null}
 
             {browseable.length > 0 ? (
-              <InputGroup className="library-search w-full bg-card sm:w-65">
+              <InputGroup className="library-search glass-control w-full sm:w-65">
                 <InputGroupAddon>
                   <SearchIcon />
                 </InputGroupAddon>

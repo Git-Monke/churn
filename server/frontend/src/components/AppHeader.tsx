@@ -35,19 +35,20 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
   const { session, logout, isPending } = useAuth();
   const { available: passkeysAvailable } = usePasskeyAvailability();
   const activePage = route.page === "show" || route.page === "movie" || route.page === "play" ? "library" : route.page;
-  const { track, indicator, onClick } = useSelectionUnderline<HTMLElement>(activePage);
+  const { track, indicator, onClick, onMouseOver, onMouseLeave } =
+    useSelectionUnderline<HTMLElement>(activePage);
   const user = session?.authenticated ? session.user : undefined;
   const isAdmin = user?.isAdmin === true;
 
   return (
-    <header className="border-b">
+    <header className="glass-bar sticky top-0 z-40">
       <div
         className="app-header-row mx-auto flex w-full max-w-content flex-wrap items-center gap-x-6 px-4 sm:px-6 lg:px-10"
         data-dpad-row=""
       >
         <a
           href="#/library"
-          className="fire-header-link flex h-17 items-center font-heading text-2xl font-semibold tracking-tight lowercase fire:text-xl"
+          className="fire-header-link flex h-17 items-center font-heading text-2xl font-semibold tracking-tight text-primary lowercase fire:text-xl"
         >
           churn
         </a>
@@ -56,6 +57,8 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
           ref={track}
           aria-label="Primary"
           className="relative flex flex-wrap items-stretch gap-6 self-stretch"
+          onMouseOver={onMouseOver}
+          onMouseLeave={onMouseLeave}
         >
           {NAV_ITEMS.map((item) => {
             const active = activePage === item.page;
@@ -65,6 +68,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 data-underline-active={active ? "" : undefined}
+                data-underline-tab
                 data-dpad-library={item.page === "library" ? "" : undefined}
                 onClick={(event) => onClick(event, !active)}
                 className={cn(

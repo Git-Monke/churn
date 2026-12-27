@@ -8,6 +8,7 @@ import {
 } from "@/features/library/continue-watching-items";
 import { useContinueWatching } from "@/features/library/use-continue-watching";
 import { posterImageProps } from "@/lib/poster-image";
+import { trackTitleCardGlow } from "@/lib/title-card-glow";
 
 /**
  * Jellyfin's per-user resume list: the last episode in progress per show, plus
@@ -46,7 +47,8 @@ function ResumeCard({ item, autofocus }: { item: ContinueWatchingCard; autofocus
     <a
       href={item.href}
       data-dpad-autofocus={autofocus ? "" : undefined}
-      className="group flex h-full flex-col gap-3 rounded-lg motion-poster-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      className="title-card-shine group flex h-full flex-col gap-3 rounded-lg motion-poster-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      onPointerMove={trackTitleCardGlow}
     >
       <div className="relative aspect-video overflow-hidden rounded-lg bg-secondary">
         {item.imageUrl ? (

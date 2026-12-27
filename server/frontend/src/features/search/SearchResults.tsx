@@ -27,7 +27,6 @@ interface SearchResultsProps {
   onShowNicheChange: (showNiche: boolean) => void;
   pending: boolean;
   requestLinks: Record<string, string>;
-  requestErrors: Record<string, string>;
   onRequest: (result: SearchResult) => void;
   requestingKey: string | null;
   requestDisabled: boolean;
@@ -40,7 +39,6 @@ export function SearchResults({
   onShowNicheChange,
   pending,
   requestLinks,
-  requestErrors,
   onRequest,
   requestingKey,
   requestDisabled,
@@ -121,7 +119,6 @@ export function SearchResults({
                 result={result}
                 onRequest={onRequest}
                 requestHref={requestLinks[result.key]}
-                requestError={requestErrors[result.key]}
                 requesting={requestingKey === result.key}
                 requestDisabled={requestDisabled}
               />

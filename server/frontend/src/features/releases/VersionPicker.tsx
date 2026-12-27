@@ -225,7 +225,7 @@ function VersionPickerCard({
   const grabError = search.grabError;
 
   return (
-    <Card className="min-w-0 gap-0 rounded-xl bg-card p-6" data-dpad-version-picker="">
+    <Card className="glass-panel min-w-0 gap-0 rounded-xl p-6" data-dpad-version-picker="">
       <div
         className="motion-picker-fold"
         data-collapsed={collapsed ? "true" : "false"}
