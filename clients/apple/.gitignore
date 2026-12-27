@@ -1,0 +1,7 @@
+.DS_Store
+xcuserdata/
+*.xcresult
+App/Churn.xcodeproj/
+App/build/
+Packages/ChurnKit/.build/
+Packages/ChurnKit/.swiftpm/

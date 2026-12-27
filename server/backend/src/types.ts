@@ -15,3 +15,5 @@ export type * from "./schemas/shows.js";
 export type * from "./schemas/system.js";
 
 export type RequestMonitor = "all" | "firstSeason" | "future" | "none";
+
+export type * from "./schemas/pairing.js";

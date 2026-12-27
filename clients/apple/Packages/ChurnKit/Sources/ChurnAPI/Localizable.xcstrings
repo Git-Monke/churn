@@ -1,0 +1,37 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Churn can't play this." : {
+
+    },
+    "Pairing was refused." : {
+
+    },
+    "That isn't a web address." : {
+
+    },
+    "The code expired. Start again for a new one." : {
+
+    },
+    "The server answered HTTP %lld." : {
+
+    },
+    "The server didn't answer over HTTP." : {
+
+    },
+    "This Churn is missing %@. Update Churn and try again." : {
+
+    },
+    "This Churn speaks API versions %@, but the app needs version %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This Churn speaks API versions %1$@, but the app needs version %2$lld."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

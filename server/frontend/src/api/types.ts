@@ -80,3 +80,5 @@ export type DeleteSuggestionsResponse = Schemas["DeleteSuggestionsResponse"];
 
 /** Sonarr's monitoring choices; not part of churn's API. */
 export type RequestMonitor = "all" | "firstSeason" | "future" | "none";
+
+export type PairedDevice = Schemas["PairedDevice"];

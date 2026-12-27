@@ -1,3 +1,4 @@
+import { parsePlaybackClient } from "../playback-clients.js";
 import { Readable } from "node:stream";
 
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
@@ -13,6 +14,7 @@ import {
   buildJellyfinHlsUrl,
   buildJellyfinStreamUrl,
   canBrowserDirectPlay,
+  canDirectPlay,
   mapPlaybackItem,
   pickMediaSource,
   pickNextEpisode,
@@ -33,6 +35,7 @@ import {
   noContent,
   PlaybackIdParam,
   ref,
+  stringEnum,
 } from "../schemas/common.js";
 import { PlaybackItemResponse, PlaybackQuality, PlaybackReport } from "../schemas/playback.js";
 import {
@@ -87,6 +90,7 @@ const DirectQuery = {
 };
 
 const ItemQuery = Type.Object({
+  client: Type.Optional(stringEnum(["web", "tvos"])),
   quality: Type.Optional(PlaybackQuality),
   ...TrackQuery,
   ...DirectQuery,
@@ -108,6 +112,7 @@ const StreamQuery = Type.Object({
 const HlsQuery = Type.Object({
   mediaSourceId: Type.Optional(PlaybackIdParam),
   playSessionId: Type.Optional(PlaybackIdParam),
+  client: Type.Optional(stringEnum(["web", "tvos"])),
   quality: Type.Optional(PlaybackQuality),
   ...TrackQuery,
   ...DirectQuery,
@@ -163,6 +168,7 @@ export function registerPlaybackRoutes(
       reply.header("cache-control", "no-store");
       const auth = requireAuth(request);
       const itemId = request.params.itemId;
+      const playbackClient = parsePlaybackClient(request.query.client);
       const quality = request.query.quality ?? "max";
       const client = createJellyfinClient(
         config.services.jellyfin,
@@ -209,7 +215,9 @@ export function registerPlaybackRoutes(
         appliedQuality === "max" &&
         picked.directPlay &&
         tracksAllowDirectPlay(picked.source, tracks) &&
-        canBrowserDirectPlay(picked.source, formats);
+        (playbackClient === "web"
+          ? canBrowserDirectPlay(picked.source, formats)
+          : canDirectPlay(picked.source, playbackClient));
       const streamUrl = directPlay
         ? playbackStreamPath(itemId, picked.source?.Id, picked.playSessionId)
         : playbackHlsPath(
@@ -219,6 +227,7 @@ export function registerPlaybackRoutes(
             appliedQuality,
             tracks,
             appliedQuality === "max" ? request.query.direct : undefined,
+            playbackClient,
           );
       const mapped = mapPlaybackItem(
         item,
@@ -228,6 +237,7 @@ export function registerPlaybackRoutes(
         directPlay,
         appliedQuality,
         tracks,
+        playbackClient,
       );
       if (!mapped) {
         throw new ApiError(
@@ -324,6 +334,7 @@ export function registerPlaybackRoutes(
 
       let mediaSourceId = request.query.mediaSourceId;
       let playSessionId = request.query.playSessionId;
+      const playbackClient = parsePlaybackClient(request.query.client);
       const quality = request.query.quality ?? "max";
 
       let source;
@@ -361,6 +372,7 @@ export function registerPlaybackRoutes(
         hlsQuality,
         resolveTracks(source, requestedTracks(request.query)),
         new Set((request.query.direct ?? "").split(",").filter(Boolean)),
+        playbackClient,
       );
       return proxyUpstreamMedia(
         request,
