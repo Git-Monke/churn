@@ -6,6 +6,7 @@ import { fetchMovie, fetchMovieDownload } from "@/api/client";
 import type { ActivityItem } from "@/api/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CreatorMark } from "@/features/title/CreatorMark";
 import { CancelRequestDialog } from "@/features/library/CancelRequestDialog";
 import { CancelMovieDownloadDialog } from "@/features/movie/CancelMovieDownloadDialog";
 import { VersionPicker } from "@/features/releases/VersionPicker";
@@ -187,7 +188,9 @@ export function MoviePage({
               title={movie.title}
               metadata={[
                 movie.year === undefined ? undefined : String(movie.year),
-                movie.network,
+                movie.network ? (
+                  <CreatorMark key={movie.network} name={movie.network} />
+                ) : undefined,
                 movie.runtimeMinutes === undefined
                   ? undefined
                   : formatRuntime(movie.runtimeMinutes),

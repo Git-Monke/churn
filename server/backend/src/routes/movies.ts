@@ -375,6 +375,9 @@ async function loadJellyfinMovie(
 
   const imageTag = item.ImageTags?.Primary;
   const metadata = radarrMovie ? movieMetadata(radarrMovie) : undefined;
+  const network =
+    metadata?.network ??
+    item.Studios?.map((studio) => studio.Name?.trim()).find(Boolean);
   const movie = {
     title: item.Name?.trim() || metadata?.title || "Unknown movie",
     ...(item.ProductionYear ?? metadata?.year
@@ -383,7 +386,7 @@ async function loadJellyfinMovie(
     ...(item.Overview ?? metadata?.overview
       ? { overview: item.Overview ?? metadata?.overview }
       : {}),
-    ...(metadata?.network ? { network: metadata.network } : {}),
+    ...(network ? { network } : {}),
     ...(item.CommunityRating ?? metadata?.rating
       ? { rating: item.CommunityRating ?? metadata?.rating }
       : {}),

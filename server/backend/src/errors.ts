@@ -5,7 +5,8 @@ export type UpstreamServiceId =
   | "qbittorrent"
   | "prowlarr"
   | "introdb"
-  | "vpn";
+  | "vpn"
+  | "brandfetch";
 
 export type UpstreamErrorKind = "unreachable" | "unauthorized" | "http" | "invalid_response";
 

@@ -9,7 +9,7 @@ export interface TitleHeaderProps {
   poster: { imageUrl?: string; alt: string };
   title: string;
   /** Pre-formatted metadata values; missing fields are simply not passed. */
-  metadata: Array<string | undefined>;
+  metadata: Array<ReactNode | undefined>;
   synopsis?: string;
   /** Dim the poster when there is nothing playable yet. */
   dimmed?: boolean;
@@ -39,7 +39,9 @@ export function TitleHeader({
   backHref = "#/library",
   backLabel = "Library",
 }: TitleHeaderProps) {
-  const values = metadata.filter((value): value is string => Boolean(value));
+  const values = metadata.filter(
+    (value) => value !== undefined && value !== null && value !== false,
+  );
 
   return (
     <section className="flex flex-wrap items-end gap-x-10 gap-y-6">
@@ -80,8 +82,8 @@ export function TitleHeader({
 
         {values.length > 0 ? (
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-sm text-muted-foreground">
-            {values.map((value) => (
-              <span key={value}>{value}</span>
+            {values.map((value, index) => (
+              <span key={index}>{value}</span>
             ))}
           </div>
         ) : null}
