@@ -772,7 +772,9 @@ function seriesSummaryFromJellyfin(
     title: item.Name?.trim() || sonarr?.title?.trim() || "Unknown show",
     year: item.ProductionYear ?? sonarr?.year,
     overview: item.Overview ?? sonarr?.overview,
-    network: sonarr?.network,
+    network:
+      sonarr?.network ??
+      item.Studios?.map((studio) => studio.Name?.trim()).find(Boolean),
     rating: item.CommunityRating ?? sonarr?.ratings?.value,
     imageUrl: imageTag
       ? `/api/library/images/${encodeURIComponent(item.Id ?? "")}?tag=${encodeURIComponent(imageTag)}`

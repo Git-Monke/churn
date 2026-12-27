@@ -5757,6 +5757,62 @@
         }
       }
     },
+    "/creator-logos": {
+      "get": {
+        "operationId": "getCreatorLogo",
+        "summary": "Get a company logo for a creator",
+        "tags": [
+          "library"
+        ],
+        "description": "Resolves a studio or network name through Brandfetch and caches the image.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "description": "Studio, network, or creator name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The logo image.",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Not modified."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/playback/items/{itemId}": {
       "get": {
         "operationId": "getPlaybackItem",

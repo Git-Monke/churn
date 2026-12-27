@@ -61,6 +61,7 @@ export interface JellyfinItem {
   CommunityRating?: number;
   OfficialRating?: string;
   Genres?: string[];
+  Studios?: Array<{ Name?: string }>;
   Overview?: string;
   PremiereDate?: string;
   /** When Jellyfin added the file; only returned when the query asks for it. */
@@ -202,7 +203,7 @@ const LIBRARY_QUERY = new URLSearchParams({
   EnableImageTypes: "Primary",
 });
 const DETAIL_FIELDS =
-  "ProductionYear,RunTimeTicks,CommunityRating,OfficialRating,Genres,Overview,ProviderIds,PremiereDate,Trickplay";
+  "ProductionYear,RunTimeTicks,CommunityRating,OfficialRating,Genres,Studios,Overview,ProviderIds,PremiereDate,Trickplay";
 const RESUME_FIELDS =
   "RunTimeTicks,SeriesId,ParentIndexNumber,IndexNumber,ImageTags,BackdropImageTags,SeriesPrimaryImageTag";
 

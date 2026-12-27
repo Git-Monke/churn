@@ -27,6 +27,7 @@ import { EpisodeList, EpisodeRow } from "@/features/show/EpisodeRow";
 import { resumeTarget } from "@/features/show/episode-watch-state";
 import { ReleasePickerDialog } from "@/features/show/ReleasePickerDialog";
 import { SeasonTabs } from "@/features/show/SeasonTabs";
+import { CreatorMark } from "@/features/title/CreatorMark";
 import { DeleteTitleDialog } from "@/features/title/DeleteTitleDialog";
 import { TitleHeader } from "@/features/title/TitleHeader";
 import { TitleMenu, type TitleMenuItem } from "@/features/title/TitleMenu";
@@ -531,7 +532,9 @@ function ShowHeader({
         title={series.title}
         metadata={[
           series.year === undefined ? undefined : String(series.year),
-          series.network,
+          series.network ? (
+            <CreatorMark key={series.network} name={series.network} />
+          ) : undefined,
           regularSeasons.length === 0
             ? undefined
             : `${regularSeasons.length} ${regularSeasons.length === 1 ? "season" : "seasons"}`,

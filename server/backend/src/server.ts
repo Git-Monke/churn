@@ -24,6 +24,7 @@ import { createDiskShareService } from "./disk-shares.js";
 import { createIndexerService } from "./indexers.js";
 import { createMediaAttributionStore } from "./media-attribution.js";
 import { createMediaCache } from "./media-cache.js";
+import { createCreatorLogoService } from "./creator-logos.js";
 import { createImageCache } from "./image-cache.js";
 import { createPasskeyOriginStore, createPasskeyStore } from "./passkey-store.js";
 import { registerPasskeyRoutes } from "./routes/passkeys.js";
@@ -37,6 +38,7 @@ import { registerDiscoverRoutes } from "./routes/discover.js";
 import { registerDiskShareRoutes } from "./routes/disk-share.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerIndexerRoutes } from "./routes/indexers.js";
+import { registerCreatorLogoRoutes } from "./routes/creator-logos.js";
 import { registerLibraryRoutes } from "./routes/library.js";
 import { registerMovieRoutes } from "./routes/movies.js";
 import { registerPlaybackRoutes } from "./routes/playback.js";
@@ -101,6 +103,10 @@ export async function buildServer(
   const mediaCache = createMediaCache({ cacheDir: path.join(cacheDir, "media") });
   const imageCache = createImageCache({
     cacheDir: path.join(cacheDir, "images"),
+    onWarning: (message) => app.log.warn(message),
+  });
+  const creatorLogos = createCreatorLogoService({
+    imageCache,
     onWarning: (message) => app.log.warn(message),
   });
   const introDb = createIntroDbService({
@@ -286,6 +292,7 @@ export async function buildServer(
   registerStatsRoutes(app, config);
   registerVpnRoutes(app, config);
   registerLibraryRoutes(app, config, releaseSearch, mediaAttribution, imageCache);
+  registerCreatorLogoRoutes(app, creatorLogos);
   registerPlaybackRoutes(app, config, introDb);
   registerRequestedLibraryRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
   registerMovieRoutes(app, config, releaseSearch, diskShares, mediaAttribution, releaseBlacklist);
