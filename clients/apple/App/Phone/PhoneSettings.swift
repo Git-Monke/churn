@@ -9,6 +9,7 @@ struct PhoneSettings: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var captions = CaptionsChoice.shared
+    @AppStorage("streamingQuality") private var streamingQuality = PlaybackQuality.max.rawValue
 
     var body: some View {
         NavigationStack {
@@ -32,11 +33,16 @@ struct PhoneSettings: View {
                 }
 
                 Section {
+                    Picker("Quality", selection: $streamingQuality) {
+                        ForEach(PlaybackQuality.allCases, id: \.rawValue) { quality in
+                            Text(quality.label).tag(quality.rawValue)
+                        }
+                    }
                     Toggle("Captions", isOn: captions.binding)
                 } header: {
                     Text("Playback")
                 } footer: {
-                    Text("In your preferred language when there's a choice. Changing captions while something plays changes them for what plays next too.")
+                    Text("Max keeps the original picture and only converts it when the format needs it; High, Medium and Low transcode video on the server. In your preferred language for captions. Changes apply to what plays next.")
                 }
 
                 Section {

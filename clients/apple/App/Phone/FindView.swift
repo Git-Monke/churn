@@ -140,6 +140,7 @@ struct LibraryCard: View {
 struct AccountMenu: View {
     @Environment(PhoneModel.self) private var model
     @State private var showingSettings = false
+    @AppStorage("streamingQuality") private var streamingQuality = PlaybackQuality.max.rawValue
 
     var body: some View {
         Menu {
@@ -148,6 +149,11 @@ struct AccountMenu: View {
             }
             if let host = model.client?.baseURL.host() {
                 Text(verbatim: host)
+            }
+            Picker("Quality", systemImage: "slider.horizontal.3", selection: $streamingQuality) {
+                ForEach(PlaybackQuality.allCases, id: \.rawValue) { quality in
+                    Text(quality.label).tag(quality.rawValue)
+                }
             }
             Toggle("Captions", systemImage: "captions.bubble", isOn: CaptionsChoice.shared.binding)
             Button("Settings…", systemImage: "gearshape") { showingSettings = true }

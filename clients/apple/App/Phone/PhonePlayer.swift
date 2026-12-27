@@ -5,28 +5,36 @@ import Network
 import Synchronization
 import SwiftUI
 
-/// Whether the iPhone is on a network to go easy on: cellular, a personal
-/// hotspot, or Low Data Mode. Read when a title starts, to pick its quality.
+/// Whether the iPhone has a connection to Churn's server right now.
 final class NetworkWatch: Sendable {
     static let shared = NetworkWatch()
     private let monitor = NWPathMonitor()
-    private static let state = Mutex((online: true, expensive: false, constrained: false))
+    private static let state = Mutex(true)
 
     private init() {
         monitor.pathUpdateHandler = { path in
-            Self.state.withLock { $0 = (path.status == .satisfied, path.isExpensive, path.isConstrained) }
+            Self.state.withLock { $0 = path.status == .satisfied }
         }
         monitor.start(queue: DispatchQueue(label: "churn.network-watch"))
     }
 
-    var isOnline: Bool { Self.state.withLock { $0.online } }
+    var isOnline: Bool { Self.state.withLock { $0 } }
+}
 
-    /// Churn's best on Wi-Fi; lighter on cellular, and lightest in Low Data Mode.
-    var quality: PlaybackQuality {
-        let now = Self.state.withLock { $0 }
-        if now.constrained { return .low }
-        if now.expensive { return .medium }
-        return .max
+extension PlaybackQuality {
+    /// Label for the streaming quality picker, matching Churn's presets.
+    var label: String {
+        switch self {
+        case .max: String(localized: "Max (Original)")
+        case .high: String(localized: "High (1080p)")
+        case .medium: String(localized: "Medium (720p)")
+        case .low: String(localized: "Low (480p)")
+        }
+    }
+
+    /// Streaming quality chosen on this device; defaults to Max.
+    static var streaming: PlaybackQuality {
+        PlaybackQuality(rawValue: UserDefaults.standard.string(forKey: "streamingQuality") ?? "") ?? .max
     }
 }
 
@@ -188,7 +196,7 @@ final class ItemSession {
 
     private func streamed() async throws -> Source {
         guard let client else { throw ChurnError.http(status: 0, code: "offline", message: String(localized: "Churn can't be reached, and this isn't downloaded.")) }
-        let item = try await client.playback(itemId: request.itemId, quality: NetworkWatch.shared.quality)
+        let item = try await client.playback(itemId: request.itemId, quality: .streaming)
         guard let url = client.resolve(item.streamUrl) else { throw ChurnError.invalidAddress }
         let cookies = HTTPCookieStorage.shared.cookies(for: client.baseURL) ?? []
         let itemId = item.id
