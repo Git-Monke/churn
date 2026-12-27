@@ -80,7 +80,10 @@ jobs:
   cli-macos:
     name: churn-cli (${{ matrix.target }})
     needs: vpn-gate
-    runs-on: macos-latest
+    # macos-latest is an ARM64 runner pool that repeatedly times out at 15 min
+    # ("job was not acquired by Runner of type hosted"). macos-13 is Intel and
+    # cross-compiles aarch64-apple-darwin via --target just as it already did here.
+    runs-on: macos-13
     strategy:
       fail-fast: false
       matrix:
