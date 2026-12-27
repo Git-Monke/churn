@@ -352,6 +352,38 @@ export function installDemoApi(): void {
       return json({ source: "jellyfin", state: "ok", items: [] });
     }
 
+    const playbackPath = path.match(/^\/api\/playback\/items\/([^/]+)$/);
+    if (playbackPath) {
+      const movie = demoMovies.find(
+        (candidate) => candidate.id === decodeURIComponent(playbackPath[1]!),
+      );
+      if (movie) {
+        return json({
+          state: "ok",
+          item: {
+            id: movie.id,
+            type: "Movie",
+            name: movie.name,
+            year: movie.year,
+            officialRating: movie.officialRating,
+            overview: movie.overview,
+            imageUrl: movie.imageUrl,
+            runtimeTicks: movie.runtimeMinutes * 600_000_000,
+            played: false,
+            streamUrl: "/demo-video.mp4",
+            downloadUrl: "/demo-video.mp4",
+            client: "web",
+            directPlay: true,
+            playbackMethod: "direct",
+            quality: "max",
+            qualities: [{ id: "max", label: "Max", detail: "Original" }],
+            audioTracks: [],
+            subtitles: [],
+          },
+        });
+      }
+    }
+
     if (path === "/api/library") {
       return json({
         source: "jellyfin",

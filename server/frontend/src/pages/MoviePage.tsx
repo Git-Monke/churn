@@ -107,6 +107,13 @@ export function MoviePage({
   });
 
   const menuItems: TitleMenuItem[] = [];
+  if (playback.downloadUrl) {
+    menuItems.push({
+      label: "Save to device",
+      href: playback.downloadUrl,
+      download: true,
+    });
+  }
   if (downloading) {
     if (download) {
       menuItems.push({
