@@ -138,7 +138,7 @@ export function DiscoverPage() {
   });
 
   const data = discoverQuery.data;
-  const results = data?.results ?? [];
+  const results = (data?.results ?? []).filter((result) => result.inLibrary !== true);
   const total = data?.total ?? 0;
   const pageCount = data?.pageCount ?? 1;
   const currentPage = data?.page ?? page;
