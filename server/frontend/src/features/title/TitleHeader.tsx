@@ -3,6 +3,7 @@ import { ChevronLeftIcon, FilmIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { posterImageProps } from "@/lib/poster-image";
+import { DownloadProgressRing } from "@/features/download/DownloadProgressRing";
 import { Synopsis } from "@/features/title/Synopsis";
 
 export interface TitleHeaderProps {
@@ -13,6 +14,8 @@ export interface TitleHeaderProps {
   synopsis?: string;
   /** Dim the poster when there is nothing playable yet. */
   dimmed?: boolean;
+  /** When set, the poster dims under a download progress ring. */
+  downloadProgress?: number;
   /** Primary action: play, resume, not-downloaded or downloading. */
   action: ReactNode;
   /** The "⋯" menu, when the title has actions. */
@@ -33,6 +36,7 @@ export function TitleHeader({
   metadata,
   synopsis,
   dimmed = false,
+  downloadProgress,
   action,
   menu,
   attribution,
@@ -46,10 +50,20 @@ export function TitleHeader({
       <div
         data-detail-poster
         className={cn(
-          "w-35 shrink-0 overflow-hidden rounded-lg bg-muted sm:w-55 fire:w-48",
+          "relative w-35 shrink-0 overflow-hidden rounded-lg bg-muted sm:w-55 fire:w-48",
           dimmed && "opacity-70",
         )}
       >
+        {downloadProgress === undefined ? null : (
+          <>
+            <div aria-hidden="true" className="absolute inset-0 z-10 bg-black/40" />
+            <DownloadProgressRing
+              progress={downloadProgress}
+              label={`${title} download progress`}
+              className="absolute top-1/2 left-1/2 z-10 size-24 -translate-x-1/2 -translate-y-1/2"
+            />
+          </>
+        )}
         {poster.imageUrl ? (
           <img
             src={poster.imageUrl}

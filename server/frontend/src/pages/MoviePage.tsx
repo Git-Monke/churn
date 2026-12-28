@@ -197,6 +197,7 @@ export function MoviePage({
               ]}
               synopsis={movie.overview}
               dimmed={!playable}
+              downloadProgress={action.kind === "downloading" ? action.progress : undefined}
               action={showPicker && action.kind === "downloading" ? undefined : <TitlePrimaryAction action={action} />}
               menu={<TitleMenu items={menuItems} />}
               attribution={
