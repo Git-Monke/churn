@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Churn — One frontend for your media stack</title>
+    <meta
+      name="description"
+      content="churn puts search, torrents, your Jellyfin library, and playback in one self-hosted dashboard, with downloads locked inside a fail-closed VPN container. Install on Linux. Watch on web, TV, and phones."
+    />
+    <meta name="theme-color" content="#14110f" />
+    <link rel="icon" type="image/png" href="assets/favicon.png" />
+    <link rel="apple-touch-icon" href="assets/icon.png" />
+    <link rel="canonical" href="https://git-monke.github.io/churn/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="churn" />
+    <meta property="og:title" content="Churn — One frontend for your media stack" />
+    <meta
+      property="og:description"
+      content="Search, torrents, library, and playback in one self-hosted frontend. Fail-closed container VPN isolation. Install on Linux, watch on web, TV, and phones."
+    />
+    <meta property="og:url" content="https://git-monke.github.io/churn/" />
+    <meta property="og:image" content="https://git-monke.github.io/churn/assets/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="assets/icon.png" as="image" />
+    <link rel="stylesheet" href="style.css" />
+    <script>
+      document.documentElement.classList.replace("no-js", "js");
+      (function () {
+        var nav = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        var slow = Boolean(nav && nav.saveData);
+        var skip = /[?&](nointro|skip-intro)\b/.test(location.search) || window.matchMedia("(prefers-reduced-motion: reduce)").matches || slow;
+        if (skip) return;
+        function guard() {
+          setTimeout(function () {
+            if (document.documentElement.classList.contains("intro-playing") && !document.querySelector(".intro")) {
+              document.documentElement.classList.remove("intro-playing");
+            }
+          }, 2500);
+        }
+        if (/[?&]intro\b/.test(location.search)) {
+          document.documentElement.classList.add("intro-playing");
+          guard();
+          return;
+        }
+        var seen = false;
+        try { seen = sessionStorage.getItem("churn-intro-played") === "1"; } catch (e) {}
+        if (!seen) {
+          try { sessionStorage.setItem("churn-intro-played", "1"); } catch (e) {}
+          document.documentElement.classList.add("intro-playing");
+          guard();
+        }
+      })();
+    </script>
+    <script src="intro.js" defer></script>
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <!-- Inline icon sprite: stroke icons share one geometry, no icon fonts or glyph characters. -->
+    <svg class="svg-sprite" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="i-github" viewBox="0 0 24 24">
+          <path fill="currentColor" stroke="none" d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.72-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.62.07-.62 1.01.07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.12 2.91.85.09-.66.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.38 9.38 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.59.69.49A10.25 10.25 0 0 0 22 12.25C22 6.58 17.52 2 12 2z" />
+        </symbol>
+        <symbol id="i-search" viewBox="0 0 24 24">
+          <circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L20 20" />
+        </symbol>
+        <symbol id="i-download" viewBox="0 0 24 24">
+          <path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19.5h14" />
+        </symbol>
+        <symbol id="i-play" viewBox="0 0 24 24">
+          <path d="M8 5.5v13l10.5-6.5z" />
+        </symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24">
+          <path d="M9 5.5v13M15 5.5v13" />
+        </symbol>
+        <symbol id="i-check" viewBox="0 0 24 24">
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </symbol>
+        <symbol id="i-x" viewBox="0 0 24 24">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24">
+          <rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" />
+        </symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24">
+          <rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h8" />
+        </symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24">
+          <path d="M12 3l7.5 3v5.5c0 4.6-3.2 7.9-7.5 9.5-4.3-1.6-7.5-4.9-7.5-9.5V6z" /><path d="M9 12l2 2 4-4" />
+        </symbol>
+        <symbol id="i-monitor" viewBox="0 0 24 24">
+          <rect x="2.5" y="4" width="19" height="12.5" rx="2" /><path d="M8 20h8M12 16.5V20" />
+        </symbol>
+        <symbol id="i-firetv" viewBox="0 0 24 24">
+          <rect x="2" y="4" width="15.5" height="12" rx="2" /><path d="M6 20h7.5M9.75 16v4" /><rect x="19" y="6.5" width="3" height="13" rx="1.5" /><path d="M20.5 9.5v.01" />
+        </symbol>
+        <symbol id="i-appletv" viewBox="0 0 24 24">
+          <rect x="2" y="8" width="14" height="9" rx="2.5" /><path d="M12 12.5h.01" /><rect x="18" y="4" width="4" height="16" rx="2" /><path d="M20 7h.01" />
+        </symbol>
+        <symbol id="i-phone" viewBox="0 0 24 24">
+          <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M10.5 18.5h3" />
+        </symbol>
+        <symbol id="i-android" viewBox="0 0 24 24">
+          <rect x="5" y="7.5" width="14" height="12" rx="2" /><path d="M7.5 7.5a4.5 4.5 0 0 1 9 0M8.5 3.5l1.2 2M15.5 3.5l-1.2 2M8.5 11.5h.01M15.5 11.5h.01" />
+        </symbol>
+        <symbol id="i-mac" viewBox="0 0 24 24">
+          <rect x="3.5" y="4" width="17" height="11.5" rx="1.8" /><path d="M8 19.5h8M12 15.5v4" />
+        </symbol>
+        <symbol id="i-server" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="6.5" rx="2" /><rect x="3" y="13.5" width="18" height="6.5" rx="2" /><path d="M6.5 7.2h2M6.5 16.8h2" />
+        </symbol>
+        <symbol id="i-terminal" viewBox="0 0 24 24">
+          <rect x="2.5" y="4" width="19" height="16" rx="2.5" /><path d="M6.5 9l3.5 3-3.5 3M12.5 15H17" />
+        </symbol>
+        <symbol id="i-globe" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.3 2.3 3.2 5.2 3.2 8.5s-.9 6.2-3.2 8.5c-2.3-2.3-3.2-5.2-3.2-8.5s.9-6.2 3.2-8.5z" />
+        </symbol>
+        <symbol id="i-arrow-up-right" viewBox="0 0 24 24">
+          <path d="M7 17L17 7M8 7h9v9" />
+        </symbol>
+        <symbol id="i-arrow-up" viewBox="0 0 24 24">
+          <path d="M12 19V5m0 0l-6 6m6-6l6 6" />
+        </symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24">
+          <path d="M20 11a8 8 0 1 0-2.34 6.34M20 5v6h-6" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <header class="nav">
+      <a class="brand" href="#top" aria-label="Churn home">
+        <img src="assets/icon.png" alt="" width="28" height="28" />
+        <span class="brand-name">Churn</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#security">VPN isolation</a>
+        <a href="#install">Install</a>
+        <a href="#platforms">Platforms</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="nav-github" href="https://github.com/Git-Monke/churn">
+          <svg class="icon" aria-hidden="true"><use href="#i-github" /></svg>
+          <span>GitHub</span>
+        </a>
+        <details class="nav-menu">
+          <summary aria-label="Section menu">
+            <svg class="icon" aria-hidden="true"><use href="#i-menu" /></svg>
+          </summary>
+          <nav class="nav-menu-panel" aria-label="Mobile sections">
+            <a href="#features">Features</a>
+            <a href="#security">VPN isolation</a>
+            <a href="#install">Install</a>
+            <a href="#platforms">Platforms</a>
+            <a href="https://github.com/Git-Monke/churn">GitHub repository</a>
+          </nav>
+        </details>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-text">
+          <h1 id="hero-title">One frontend for your media stack.</h1>
+          <p class="lede">
+            One interface for search, downloads, and playback on top of Jellyfin, Sonarr, Radarr, Prowlarr, and qBittorrent. Torrents stay inside a fail-closed VPN; everyone else just presses Play.
+          </p>
+          <div class="cta">
+            <a class="button primary" href="#install">
+              <svg class="icon" aria-hidden="true"><use href="#i-terminal" /></svg>
+              Install churn
+            </a>
+            <a class="button" href="https://github.com/Git-Monke/churn">
+              <svg class="icon" aria-hidden="true"><use href="#i-github" /></svg>
+              View on GitHub
+            </a>
+          </div>
+          <div class="quick-install">
+            <code><span class="prompt" aria-hidden="true">$ </span>curl -fsSL https://raw.githubusercontent.com/<wbr>Git-Monke/churn/<wbr>main/install.sh | sudo sh</code>
+            <button
+              type="button"
+              class="copy-btn"
+              data-copy="curl -fsSL https://raw.githubusercontent.com/Git-Monke/churn/main/install.sh | sudo sh"
+              aria-label="Copy install command"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>
+              <span>Copy</span>
+            </button>
+          </div>
+          <p class="quick-note">Fresh Linux · x86_64 or ARM64 · root required · installs Docker if missing</p>
+        </div>
+
+        <div class="stage">
+          <div class="browser" role="region" aria-labelledby="preview-heading">
+            <h2 class="sr-only" id="preview-heading">Interactive churn dashboard preview</h2>
+            <div class="browser-bar">
+              <div class="browser-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="browser-url">
+                <svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg>
+                <span>media.local:4000</span>
+              </div>
+              <div class="browser-user" title="Signed in with a Jellyfin profile">
+                <span class="avatar" aria-hidden="true">A</span>
+                <span>Alex</span>
+              </div>
+            </div>
+
+            <div class="app-top">
+              <div class="app-tabs" role="tablist" aria-label="Dashboard preview">
+                <button
+                  type="button"
+                  role="tab"
+                  id="hero-tab-search"
+                  aria-controls="hero-panel-search"
+                  aria-selected="true"
+                  data-hero-tab="search"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+                  Search
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="hero-tab-library"
+                  aria-controls="hero-panel-library"
+                  aria-selected="false"
+                  tabindex="-1"
+                  data-hero-tab="library"
+                >
+                  Library
+                  <span class="tab-count" id="library-count">1</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="hero-tab-player"
+                  aria-controls="hero-panel-player"
+                  aria-selected="false"
+                  tabindex="-1"
+                  data-hero-tab="player"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg>
+                  Player
+                </button>
+              </div>
+              <span class="app-vpn-pill" id="app-vpn-pill">
+                <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>
+                <span>VPN on</span>
+              </span>
+            </div>
+
+            <div class="app-body">
+              <!-- Search panel -->
+              <div class="app-panel" role="tabpanel" id="hero-panel-search" aria-labelledby="hero-tab-search">
+                <div class="search-row">
+                  <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+                  <input
+                    type="search"
+                    id="hero-search-input"
+                    value="The Odyssey"
+                    aria-label="Search sample releases"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <span class="search-source">Prowlarr</span>
+                </div>
+
+                <div class="search-meta">
+                  <div class="chip-group" role="group" aria-label="Filter sample releases by quality">
+                    <button type="button" class="chip is-active" data-quality-filter="all" aria-pressed="true">All</button>
+                    <button type="button" class="chip" data-quality-filter="2160p" aria-pressed="false">2160p</button>
+                    <button type="button" class="chip" data-quality-filter="1080p" aria-pressed="false">1080p</button>
+                    <button type="button" class="chip" data-quality-filter="720p" aria-pressed="false">720p</button>
+                  </div>
+                  <span class="indexer-count" id="indexer-count">7 of 7 indexers finished</span>
+                </div>
+
+                <div class="release-list" id="release-list">
+                  <article
+                    class="release"
+                    data-title="The Odyssey"
+                    data-quality="1080p"
+                    data-release-id="odyssey-1080"
+                    data-release-name="The Odyssey · 1080p"
+                    data-sub="1080p BluRay · H.264 / AAC"
+                    data-mode="direct"
+                  >
+                    <div class="release-info">
+                      <div class="release-title-row">
+                        <strong>The Odyssey</strong>
+                        <span class="pill pill-best">Best match</span>
+                        <span class="pill pill-direct">Plays directly</span>
+                      </div>
+                      <p class="rel-meta">1080p BluRay · x264 · AAC 5.1 <span>12.4 GB · 842 seeders</span></p>
+                    </div>
+                    <button type="button" class="dl-btn" data-dl="odyssey-1080" aria-label="Download The Odyssey 1080p release">
+                      <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>
+                      <span>Download</span>
+                    </button>
+                  </article>
+
+                  <article
+                    class="release"
+                    data-title="The Odyssey"
+                    data-quality="2160p"
+                    data-release-id="odyssey-2160"
+                    data-release-name="The Odyssey · 2160p"
+                    data-sub="2160p WEB-DL · AV1"
+                    data-mode="video"
+                  >
+                    <div class="release-info">
+                      <div class="release-title-row">
+                        <strong>The Odyssey</strong>
+                        <span class="pill pill-tier">2160p</span>
+                        <span class="pill pill-convert">Converts video (AV1)</span>
+                      </div>
+                      <p class="rel-meta">2160p WEB-DL · AV1 · EAC3 <span>18.1 GB · 510 seeders</span></p>
+                    </div>
+                    <button type="button" class="dl-btn" data-dl="odyssey-2160" aria-label="Download The Odyssey 2160p release">
+                      <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>
+                      <span>Download</span>
+                    </button>
+                  </article>
+
+                  <article
+                    class="release"
+                    data-title="Arrival"
+                    data-quality="1080p"
+                    data-release-id="arrival-1080"
+                    data-release-name="Arrival · 1080p"
+                    data-sub="1080p BluRay · DTS-HD MA"
+                    data-mode="audio"
+                  >
+                    <div class="release-info">
+                      <div class="release-title-row">
+                        <strong>Arrival</strong>
+                        <span class="pill pill-tier">1080p</span>
+                        <span class="pill pill-convert">Converts audio (DTS)</span>
+                      </div>
+                      <p class="rel-meta">1080p BluRay · x264 · DTS-HD MA <span>11.8 GB · 394 seeders</span></p>
+                    </div>
+                    <button type="button" class="dl-btn" data-dl="arrival-1080" aria-label="Download Arrival 1080p release">
+                      <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>
+                      <span>Download</span>
+                    </button>
+                  </article>
+
+                  <article
+                    class="release"
+                    data-title="The Odyssey"
+                    data-quality="720p"
+                    data-release-id="odyssey-720"
+                    data-release-name="The Odyssey · 720p"
+                    data-sub="720p HDTV · H.264 / AAC"
+                    data-mode="direct"
+                  >
+                    <div class="release-info">
+                      <div class="release-title-row">
+                        <strong>The Odyssey</strong>
+                        <span class="pill pill-tier">720p</span>
+                        <span class="pill pill-direct">Plays directly</span>
+                      </div>
+                      <p class="rel-meta">720p HDTV · x264 · AAC <span>4.2 GB · 208 seeders</span></p>
+                    </div>
+                    <button type="button" class="dl-btn" data-dl="odyssey-720" aria-label="Download The Odyssey 720p release">
+                      <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>
+                      <span>Download</span>
+                    </button>
+                  </article>
+                </div>
+                <p class="empty-note" id="release-empty" hidden>No sample releases match. Try “The Odyssey” or “Arrival”.</p>
+
+                <div class="sim-banner" id="hero-sim-banner">
+                  <span class="sim-dot" aria-hidden="true"></span>
+                  <p id="hero-sim-text">Pick a release to send it straight to qBittorrent.</p>
+                  <button type="button" class="sim-action" id="hero-sim-action" hidden>View Library</button>
+                </div>
+              </div>
+
+              <!-- Library panel -->
+              <div class="app-panel" role="tabpanel" id="hero-panel-library" aria-labelledby="hero-tab-library" hidden>
+                <div class="panel-section-head">
+                  <h3>Downloads</h3>
+                  <span class="panel-muted">In qBittorrent, inside the VPN namespace</span>
+                </div>
+                <ul class="dl-list" id="hero-dl-list">
+                  <li class="dl-item" data-dl-row="arrival-preload" data-progress="64" data-done="0">
+                    <div class="dl-item-top">
+                      <strong>Arrival · 2160p</strong>
+                      <span class="dl-pct">64%</span>
+                    </div>
+                    <div class="progress-track"><div class="progress-bar" style="width: 64%"></div></div>
+                    <div class="dl-item-sub">
+                      <span class="dl-state">Downloading</span>
+                      <span class="dl-eta">ETA 4 min</span>
+                    </div>
+                  </li>
+                </ul>
+
+                <div class="panel-section-head library-head">
+                  <h3>Playable library</h3>
+                  <span class="panel-muted">From Jellyfin</span>
+                </div>
+                <div class="library-grid">
+                  <div class="library-item">
+                    <div class="thumb thumb-sky" aria-hidden="true"><span>EP</span></div>
+                    <div class="library-meta">
+                      <strong>Severance</strong>
+                      <span>S02 E04 · 34 min left</span>
+                    </div>
+                    <button
+                      type="button"
+                      class="resume-btn"
+                      data-play-title="Severance"
+                      data-play-sub="S02 E04 · Season 2"
+                      data-play-time="1210"
+                      data-play-mode="direct"
+                    >
+                      Resume
+                    </button>
+                  </div>
+                  <div class="library-item">
+                    <div class="thumb thumb-dune" aria-hidden="true"></div>
+                    <div class="library-meta">
+                      <strong>The Odyssey</strong>
+                      <span>Ready · added by churn</span>
+                    </div>
+                    <button
+                      type="button"
+                      class="resume-btn"
+                      data-play-title="The Odyssey"
+                      data-play-sub="1080p BluRay · H.264 / AAC"
+                      data-play-time="42"
+                      data-play-mode="direct"
+                    >
+                      Play
+                    </button>
+                  </div>
+                </div>
+                <p class="panel-note">Jellyfin titles, live downloads, and missing episodes in one list.</p>
+              </div>
+
+              <!-- Player panel -->
+              <div class="app-panel" role="tabpanel" id="hero-panel-player" aria-labelledby="hero-tab-player" hidden>
+                <div class="player-frame" id="player-frame">
+                  <svg class="player-art" viewBox="0 0 960 460" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="sky-grad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#241712" />
+                        <stop offset="42%" stop-color="#6d3f24" />
+                        <stop offset="72%" stop-color="#d4945c" />
+                        <stop offset="100%" stop-color="#f2c596" />
+                      </linearGradient>
+                      <radialGradient id="sun-glow" cx="62%" cy="58%" r="36%">
+                        <stop offset="0%" stop-color="#ffe6c9" stop-opacity="0.55" />
+                        <stop offset="100%" stop-color="#ffe6c9" stop-opacity="0" />
+                      </radialGradient>
+                      <linearGradient id="dune-far" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#9c6037" />
+                        <stop offset="100%" stop-color="#5c351e" />
+                      </linearGradient>
+                      <linearGradient id="dune-mid" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#63371f" />
+                        <stop offset="100%" stop-color="#2e1a11" />
+                      </linearGradient>
+                      <linearGradient id="dune-near" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#2b190f" />
+                        <stop offset="100%" stop-color="#120b08" />
+                      </linearGradient>
+                    </defs>
+                    <rect width="960" height="460" fill="url(#sky-grad)" />
+                    <rect width="960" height="460" fill="url(#sun-glow)" />
+                    <circle cx="596" cy="256" r="46" fill="#ffe8ce" opacity="0.94" />
+                    <path d="M0 300 Q 180 232 370 282 T 740 266 T 960 286 V460 H0 Z" fill="url(#dune-far)" />
+                    <path d="M0 332 Q 260 274 520 330 T 960 308 V460 H0 Z" fill="url(#dune-mid)" />
+                    <path d="M0 382 Q 320 330 640 388 T 960 366 V460 H0 Z" fill="url(#dune-near)" />
+                  </svg>
+
+                  <div class="player-top">
+                    <div class="player-now">
+                      <strong id="player-title">The Odyssey</strong>
+                      <span id="player-sub">1080p BluRay · H.264 / AAC</span>
+                    </div>
+                    <span class="stream-badge" id="player-mode">Direct play</span>
+                  </div>
+
+                  <button type="button" class="skip-intro-btn" id="skip-intro-btn">Skip intro</button>
+
+                  <div class="player-controls">
+                    <button type="button" class="player-toggle" id="player-toggle" aria-label="Pause playback">
+                      <svg class="icon icon-pause" aria-hidden="true"><use href="#i-pause" /></svg>
+                      <svg class="icon icon-play" aria-hidden="true" hidden><use href="#i-play" /></svg>
+                    </button>
+                    <span class="timecode" id="player-time">0:42</span>
+                    <input type="range" id="player-seek" min="0" max="8100" step="1" value="42" aria-label="Seek playback" />
+                    <span class="timecode" id="player-duration">2:15:00</span>
+                    <label class="quality-label">
+                      <span class="sr-only">Playback quality</span>
+                      <select id="player-quality" aria-label="Playback quality">
+                        <option value="max">Max</option>
+                        <option value="1080p">1080p</option>
+                        <option value="720p">720p</option>
+                        <option value="480p">480p</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+                <p class="panel-note player-note">
+                  Video streams from Jellyfin. Direct play when the browser supports the file; HLS transcode when it doesn’t, and 1080p/720p/480p caps for slower connections. Episodes show a 3-second next-episode countdown at credits and remember your chosen quality.
+                </p>
+              </div>
+            </div>
+
+            <div class="browser-foot">
+              <span class="sample-note"><span class="sample-dot" aria-hidden="true"></span> Sample data · simulated in your browser</span>
+              <button type="button" class="reset-demo" id="reset-demo">
+                <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
+                Reset preview
+              </button>
+            </div>
+          </div>
+          <p class="stage-caption">Sample data · simulated in your browser.</p>
+        </div>
+      </section>
+
+      <!-- Feature 1: One frontend -->
+      <section id="features" class="section" aria-labelledby="features-title">
+        <div class="section-head">
+          <h2 id="features-title">Find, download, and watch from one frontend.</h2>
+          <p class="section-lede">Skip four separate admin panels. Search, download, and playback live behind one search box and a Play button.</p>
+        </div>
+
+        <div class="feature-cards">
+          <article class="feature-card">
+            <div class="feature-head">
+              <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+              <h3>Search every indexer at once</h3>
+            </div>
+            <p>
+              Prowlarr and FlareSolverr search 7 public torrent indexers for movies and shows in parallel, out of the box. Add more anytime from the dashboard.
+            </p>
+            <div class="spec spec-search" aria-label="Example ranked search result">
+              <div class="spec-row">
+                <div class="spec-row-main">
+                  <span class="spec-tag">1080p</span>
+                  <strong>Best match</strong>
+                </div>
+                <span class="pill pill-direct">Direct play</span>
+              </div>
+              <div class="spec-row is-muted">
+                <div class="spec-row-main">
+                  <span class="spec-tag">2160p</span>
+                  <span>AV1 encode</span>
+                </div>
+                <span class="pill pill-convert">Converts video</span>
+              </div>
+              <div class="spec-footer">Best match labeled before you download.</div>
+            </div>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-head">
+              <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>
+              <h3>Download straight from the frontend</h3>
+            </div>
+            <p>
+              Filter rules weed out wrong matches and suggest the best direct-play torrent. Click once and churn sends it straight to qBittorrent — all in one interface.
+            </p>
+            <div class="spec spec-download" aria-label="Example library download state">
+              <div class="spec-row">
+                <div class="spec-row-main">
+                  <strong>The Odyssey</strong>
+                  <span>Downloading</span>
+                </div>
+                <span class="spec-eta">ETA 4m</span>
+              </div>
+              <div class="mini-track"><div class="mini-bar" style="width: 64%"></div></div>
+              <div class="spec-footer">Saves to the right folder and refreshes Jellyfin when done.</div>
+            </div>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-head">
+              <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg>
+              <h3>Press play.</h3>
+            </div>
+            <p>
+              Stream your Jellyfin library with direct play or automatic transcoding, on your own profile. Resume, skip intro, and next-episode countdowns are built in.
+            </p>
+            <div class="spec spec-player" aria-label="Example player controls">
+              <div class="quality-pills">
+                <span class="is-selected">Max</span><span>1080p</span><span>720p</span><span>480p</span>
+              </div>
+              <div class="mini-track"><div class="mini-bar" style="width: 38%"></div></div>
+              <div class="spec-footer">Resumes per profile · works on iPhone and TV browsers</div>
+            </div>
+          </article>
+        </div>
+
+      </section>
+
+      <!-- Feature 2: Container VPN isolation -->
+      <section id="security" class="band" aria-labelledby="security-title">
+        <div class="band-inner">
+          <div class="section-head">
+          <h2 id="security-title">Downloads live inside a VPN container. They cannot leak around it.</h2>
+          <p class="section-lede">churn isolates all torrenting services with no internet of their own — only VPN access through Gluetun. If any VPN isolation test fails on startup, the stack refuses to start.</p>
+          </div>
+
+          <div class="vpn-demo">
+            <!-- Topology -->
+            <div class="topo" id="vpn-topology">
+              <div class="topo-world">
+                <div class="world-node">
+                  <svg class="icon" aria-hidden="true"><use href="#i-globe" /></svg>
+                  <div>
+                    <strong>Internet</strong>
+                    <span>Only reachable through gluetun</span>
+                  </div>
+                </div>
+                <div class="world-links" aria-hidden="true">
+                  <div class="tunnel-link" id="tunnel-link">
+                    <span class="packet p1"></span>
+                    <span class="packet p2"></span>
+                    <span class="link-caption" id="tunnel-link-caption">VPN tunnel</span>
+                  </div>
+                  <div class="eth0-link" title="Direct egress via eth0 is always blocked by Gluetun's kill switch">
+                    <span class="eth0-line"></span>
+                    <span class="eth0-block">
+                      <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
+                      <code>eth0</code> blocked
+                    </span>
+                  </div>
+                </div>
+
+                <div class="stack-frame">
+                  <div class="stack-label">
+                    <span>Torrent stack</span>
+                    <code>docker compose</code>
+                  </div>
+
+                  <div class="ns-box">
+                    <div class="ns-head">
+                      <div class="ns-title">
+                        <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>
+                        <strong>gluetun</strong>
+                        <span class="ns-tag">VPN container</span>
+                      </div>
+                      <span class="ns-pill" id="topo-gluetun-pill">Tunnel up</span>
+                    </div>
+                    <p class="ns-sub">Owns the only network interface in this namespace. Publishes qBittorrent and Prowlarr ports here, never on the apps themselves.</p>
+
+                    <div class="ns-apps">
+                      <div class="ns-app">
+                        <div class="ns-app-name">
+                          <span class="app-dot" aria-hidden="true"></span>
+                          <strong>qBittorrent</strong>
+                        </div>
+                        <code class="ns-mode">service:gluetun</code>
+                        <span class="ns-app-state" data-app-state>Using VPN route</span>
+                      </div>
+                      <div class="ns-app">
+                        <div class="ns-app-name">
+                          <span class="app-dot" aria-hidden="true"></span>
+                          <strong>Prowlarr</strong>
+                        </div>
+                        <code class="ns-mode">service:gluetun</code>
+                        <span class="ns-app-state" data-app-state>Using VPN route</span>
+                      </div>
+                      <div class="ns-app">
+                        <div class="ns-app-name">
+                          <span class="app-dot" aria-hidden="true"></span>
+                          <strong>FlareSolverr</strong>
+                        </div>
+                        <code class="ns-mode">service:gluetun</code>
+                        <span class="ns-app-state" data-app-state>Using VPN route</span>
+                      </div>
+                    </div>
+
+                    <div class="ns-sidecars">
+                      <span><code>qbit-watch</code></span>
+                      <span><code>vpn-check</code></span>
+                      <span title="Listens on 127.0.0.1:8098 only"><code>vpn-status</code> · loopback only</span>
+                    </div>
+                  </div>
+
+                  <div class="none-box">
+                    <div>
+                      <strong>qbittorrent-init</strong>
+                      <code>network_mode: "none"</code>
+                    </div>
+                    <span>Writes config only · zero network access</span>
+                  </div>
+                </div>
+
+                <div class="server-stack-box">
+                  <div class="server-stack-head">
+                    <span>Server stack · separate Compose project</span>
+                    <span class="lan-pill">Normal LAN access</span>
+                  </div>
+                  <div class="server-chips">
+                    <span>Jellyfin</span><span>Sonarr</span><span>Radarr</span><span>churn dashboard</span>
+                  </div>
+                  <p class="server-stack-note">
+                    Sonarr and Radarr reach qBittorrent and Prowlarr through the single firewall exception, <code>HOST_IP/32</code> (local LAN only — public ranges are rejected).
+                  </p>
+                </div>
+              </div>
+              <p class="topo-caption">Rendered from the real <code>torrent/docker-compose.yml</code> layout. Try <strong>Simulate tunnel drop</strong> to see what fails closed.</p>
+            </div>
+
+            <!-- VPN status panel -->
+            <div class="vpn-console">
+              <div class="console-head">
+                <h3>Services · VPN</h3>
+                <span class="status-pill ok" id="vpn-status-pill">Protected</span>
+              </div>
+
+              <div class="console-controls">
+                <label class="provider-label" for="vpn-provider">
+                  <span>VPN provider</span>
+                  <select id="vpn-provider">
+                    <option value="mullvad">Mullvad</option>
+                    <option value="ivpn">IVPN</option>
+                    <option value="protonvpn">ProtonVPN</option>
+                    <option value="nordvpn">NordVPN</option>
+                    <option value="surfshark">Surfshark</option>
+                    <option value="pia">Private Internet Access</option>
+                  </select>
+                </label>
+                <div class="console-btns">
+                  <button type="button" class="button small" id="vpn-toggle-btn" aria-pressed="false">
+                    Simulate tunnel drop
+                  </button>
+                  <button type="button" class="button primary small" id="vpn-test-btn">
+                    Run leak test
+                  </button>
+                </div>
+              </div>
+
+              <dl class="vpn-meta">
+                <div>
+                  <dt>Protocol</dt>
+                  <dd id="vpn-proto">WireGuard</dd>
+                </div>
+                <div>
+                  <dt>Exit IP (sample)</dt>
+                  <dd id="vpn-ip">203.0.113.24</dd>
+                </div>
+                <div>
+                  <dt>Location (sample)</dt>
+                  <dd id="vpn-loc">Netherlands</dd>
+                </div>
+                <div>
+                  <dt>DNS</dt>
+                  <dd id="vpn-dns">127.0.0.1 (DoT)</dd>
+                </div>
+              </dl>
+
+              <div class="test-sweep-track" id="test-sweep-track" aria-hidden="true">
+                <div class="test-sweep"></div>
+              </div>
+
+              <ul class="check-list" id="vpn-checks" aria-live="polite">
+                <li class="check-row" data-check="tunnel">
+                  <span class="check-icon is-pass"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg></span>
+                  <div class="check-copy">
+                    <strong>Tunnel interface running</strong>
+                    <span class="check-detail">Gluetun reports the tunnel up</span>
+                  </div>
+                  <span class="check-badge is-pass">Pass</span>
+                </li>
+                <li class="check-row" data-check="exit">
+                  <span class="check-icon is-pass"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg></span>
+                  <div class="check-copy">
+                    <strong>Public IPv4 exit via VPN</strong>
+                    <span class="check-detail" id="check-exit-detail">Exit 203.0.113.24 (sample), not home IP</span>
+                  </div>
+                  <span class="check-badge is-pass">Pass</span>
+                </li>
+                <li class="check-row" data-check="eth0">
+                  <span class="check-icon is-pass"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg></span>
+                  <div class="check-copy">
+                    <strong>Direct eth0 egress blocked</strong>
+                    <span class="check-detail">Kill switch prevents non-VPN internet traffic</span>
+                  </div>
+                  <span class="check-badge is-pass">Pass</span>
+                </li>
+                <li class="check-row" data-check="dns">
+                  <span class="check-icon is-pass"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg></span>
+                  <div class="check-copy">
+                    <strong>DNS locked to Gluetun resolver</strong>
+                    <span class="check-detail">Static resolv.conf: only nameserver 127.0.0.1</span>
+                  </div>
+                  <span class="check-badge is-pass">Pass</span>
+                </li>
+                <li class="check-row" data-check="ipv6">
+                  <span class="check-icon is-pass"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg></span>
+                  <div class="check-copy">
+                    <strong>IPv6 disabled in namespace</strong>
+                    <span class="check-detail">No un-tunnelled IPv6 route exists</span>
+                  </div>
+                  <span class="check-badge is-pass">Pass</span>
+                </li>
+                <li class="check-row" data-check="ns">
+                  <span class="check-icon is-pass"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg></span>
+                  <div class="check-copy">
+                    <strong>Apps share gluetun namespace</strong>
+                    <span class="check-detail">qBittorrent, Prowlarr, FlareSolverr on loopback only</span>
+                  </div>
+                  <span class="check-badge is-pass">Pass</span>
+                </li>
+              </ul>
+
+              <div class="vpn-callout" id="vpn-callout" aria-live="polite">
+                <strong>Fail closed by default.</strong> Torrent apps only reach the internet through gluetun — never your ISP connection.
+              </div>
+            </div>
+          </div>
+
+          <div class="vpn-facts">
+            <article>
+              <h3>Unsafe configs never start</h3>
+              <p>
+                Checks the Compose config before launch and refuses any setup where a torrent service could bypass Gluetun or publish its own ports. DNS stays locked to Gluetun.
+              </p>
+            </article>
+            <article>
+              <h3>Verified before apps start</h3>
+              <p>
+                <code>vpn-check</code> proves the tunnel is up, <code>eth0</code> cannot reach the internet, and DNS uses Gluetun. Any failure stops torrent apps from starting.
+              </p>
+            </article>
+            <article>
+              <h3>Watched while running</h3>
+              <p>
+                Restarts qBittorrent’s session if the tunnel reconnects or its exit IP changes. Rerun leak tests anytime in Services → VPN.
+              </p>
+            </article>
+            <article>
+              <h3>Bring your own VPN</h3>
+              <p>
+                WireGuard on Mullvad, IVPN, ProtonVPN, NordVPN, and Surfshark; OpenVPN on Private Internet Access. Use your own account — churn wires and verifies it.
+              </p>
+            </article>
+          </div>
+
+          <p class="security-note">The dashboard container also runs read-only with all Linux capabilities dropped. VPN isolation protects your home IP — it does not make you anonymous on the internet.</p>
+        </div>
+      </section>
+
+      <!-- Feature 3: Trivial installation -->
+      <section id="install" class="section" aria-labelledby="install-title">
+        <div class="section-head">
+          <h2 id="install-title">Trivial installation. Two commands on a fresh Linux box.</h2>
+          <p class="section-lede">One command downloads churn. The next runs a short wizard that installs Docker if needed, sets up your VPN, and wires every service together.</p>
+        </div>
+
+        <div class="install-grid">
+          <div class="terminal-card">
+            <div class="term-bar">
+              <span class="term-bar-left">
+                <svg class="icon" aria-hidden="true"><use href="#i-terminal" /></svg>
+                Fresh Linux install
+              </span>
+              <span class="term-distro">Ubuntu · Debian · Fedora · Arch</span>
+            </div>
+
+            <div class="term-body">
+              <div class="term-step">
+                <div class="term-step-head">
+                  <span class="step-num">1</span>
+                  <span>Install the churn binary</span>
+                  <button
+                    type="button"
+                    class="copy-btn"
+                    data-copy="curl -fsSL https://raw.githubusercontent.com/Git-Monke/churn/main/install.sh | sudo sh"
+                    aria-label="Copy binary install command"
+                  >
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <div class="term-line">
+                  <code><span class="prompt" aria-hidden="true">$ </span>curl -fsSL https://raw.githubusercontent.com/<wbr>Git-Monke/churn/<wbr>main/install.sh | sudo sh</code>
+                </div>
+                <p class="term-note">Single static binary for <code>x86_64</code> or <code>ARM64</code> — no other runtimes needed.</p>
+              </div>
+
+              <div class="term-step">
+                <div class="term-step-head">
+                  <span class="step-num">2</span>
+                  <span>Run the setup wizard</span>
+                  <button type="button" class="copy-btn" data-copy="sudo churn" aria-label="Copy sudo churn command">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <div class="term-line">
+                  <code><span class="prompt" aria-hidden="true">$ </span>sudo churn</code>
+                </div>
+                <ul class="wizard-list">
+                  <li><strong>Prerequisites:</strong> checks root and offers to install Docker on Ubuntu, Debian, Fedora, or Arch.</li>
+                  <li><strong>Your setup:</strong> asks what runs on the box plus your VPN provider and exit location.</li>
+                  <li><strong>Automatic wiring:</strong> connects all services through their APIs — safe to rerun.</li>
+                </ul>
+              </div>
+
+              <div class="wizard-output">
+                <div class="wizard-output-label">Example run output (abbreviated)</div>
+                <pre><span class="muted-line">preflight</span>  root and Docker Compose ready
+<span class="muted-line">stacks</span>     server + torrent
+<span class="muted-line">wire</span>       Jellyfin API key · Movies &amp; Shows libraries
+            Sonarr · Radarr · Prowlarr · qBittorrent
+<span class="muted-line">vpn-check</span>  <span class="ok">PASS: torrent egress is confined to the VPN</span></pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="install-side">
+            <div class="side-block">
+              <h3>Or let your AI agent do it</h3>
+              <p><code>churn llm-install</code> prints a prompt your AI agent can run end-to-end: inspect the machine, install, and verify the VPN.</p>
+              <div class="cmd-chip">
+                <code>churn llm-install</code>
+                <button type="button" class="copy-btn icon-only" data-copy="churn llm-install" aria-label="Copy churn llm-install command">
+                  <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="side-block">
+              <h3>“Get me The Odyssey” from a terminal</h3>
+              <p>Install <code>churn-cli</code> without root on Linux or macOS to search, compare, and start downloads — for you or an agent.</p>
+              <div class="cmd-stack">
+                <div class="cmd-chip">
+                  <code>curl -fsSL https://raw.githubusercontent.com/<wbr>Git-Monke/churn/<wbr>main/install-cli.sh | sh</code>
+                  <button type="button" class="copy-btn icon-only" data-copy="curl -fsSL https://raw.githubusercontent.com/Git-Monke/churn/main/install-cli.sh | sh" aria-label="Copy churn-cli install command">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>
+                  </button>
+                </div>
+                <div class="cmd-chip">
+                  <code>churn-cli agent-brief</code>
+                  <button type="button" class="copy-btn icon-only" data-copy="churn-cli agent-brief" aria-label="Copy churn-cli agent-brief command">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="side-block">
+              <h3>One-command updates</h3>
+              <p><code>sudo churn update</code> verifies the new binary, pulls the matching dashboard, and leaves unchanged containers running.</p>
+              <div class="cmd-chip">
+                <code>sudo churn update</code>
+                <button type="button" class="copy-btn icon-only" data-copy="sudo churn update" aria-label="Copy sudo churn update command">
+                  <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="install-meta">
+          <div>
+            <strong>Runs together on one box.</strong>
+            <span><code>server</code> and <code>torrent</code> stacks on a single Linux machine, wired for you.</span>
+          </div>
+          <div>
+            <strong>No account, no phone-home.</strong>
+            <span>MIT-licensed. Remote Jellyfin access stays off; LAN and Tailscale work out of the box.</span>
+          </div>
+          <div>
+            <strong>Unattended installs.</strong>
+            <span>Flags, answer files, and environment variables supported.</span>
+            <a class="text-link" href="https://github.com/Git-Monke/churn/blob/main/docs/src/automation.md">
+              Automation docs
+              <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right" /></svg>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Platform support grid -->
+      <section id="platforms" class="section platforms" aria-labelledby="platforms-title">
+        <div class="section-head">
+          <h2 id="platforms-title">On the web, on your TV, and on your phone.</h2>
+          <p class="section-lede">Open the dashboard on LAN, Tailscale, or MagicDNS with no extra setup — or pair a native Apple app with a six-character code.</p>
+        </div>
+
+        <div class="platform-grid">
+          <article class="platform-card">
+            <div class="platform-head">
+              <svg class="icon" aria-hidden="true"><use href="#i-monitor" /></svg>
+              <h3>Web browsers</h3>
+            </div>
+            <span class="platform-status">Works out of the box</span>
+            <p>Full search, library, profiles, and playback in any modern desktop or laptop browser.</p>
+            <div class="platform-foot">
+              <span>LAN · Tailscale · MagicDNS</span>
+              <a class="text-link" href="https://github.com/Git-Monke/churn/blob/main/docs/src/web-ui.md">
+                Docs <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right" /></svg>
+              </a>
+            </div>
+          </article>
+
+          <article class="platform-card">
+            <div class="platform-head">
+              <svg class="icon" aria-hidden="true"><use href="#i-firetv" /></svg>
+              <h3>Fire TV &amp; Fire TV Stick</h3>
+            </div>
+            <span class="platform-status">Built into the web dashboard</span>
+            <p>Open in the Silk browser — automatic D-pad focus, overscan margins, and TV-sized controls.</p>
+            <div class="platform-foot">
+              <span>D-pad navigation · Silk browser</span>
+              <a class="text-link" href="https://github.com/Git-Monke/churn/blob/main/server/frontend/src/lib/fire-tv.ts">
+                Source <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right" /></svg>
+              </a>
+            </div>
+          </article>
+
+          <article class="platform-card">
+            <div class="platform-head">
+              <svg class="icon" aria-hidden="true"><use href="#i-appletv" /></svg>
+              <h3>Apple TV</h3>
+            </div>
+            <span class="platform-status is-source">Native app · build from source</span>
+            <p>Native tvOS 26+ app with AVPlayer. Pair with a six-character code over HTTPS.</p>
+            <div class="platform-foot">
+              <span>tvOS 26+ · Xcode build</span>
+              <a class="text-link" href="https://github.com/Git-Monke/churn/tree/main/clients/apple">
+                Get source <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right" /></svg>
+              </a>
+            </div>
+          </article>
+
+          <article class="platform-card">
+            <div class="platform-head">
+              <svg class="icon" aria-hidden="true"><use href="#i-phone" /></svg>
+              <h3>iPhone &amp; iPad</h3>
+            </div>
+            <span class="platform-status">Native app or browser</span>
+            <p>Build the native app from <code>clients/apple</code> (iOS/iPadOS 26+), or use Safari with native HLS.</p>
+            <div class="platform-foot">
+              <span>iOS / iPadOS 26+ · Safari</span>
+              <a class="text-link" href="https://github.com/Git-Monke/churn/tree/main/clients/apple">
+                Get source <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right" /></svg>
+              </a>
+            </div>
+          </article>
+
+          <article class="platform-card">
+            <div class="platform-head">
+              <svg class="icon" aria-hidden="true"><use href="#i-android" /></svg>
+              <h3>Android phones &amp; tablets</h3>
+            </div>
+            <span class="platform-status">Works in the browser</span>
+            <p>Open your dashboard URL in Chrome — search, downloads, and streaming with nothing to sideload.</p>
+            <div class="platform-foot">
+              <span>Android browser</span>
+              <a class="text-link" href="https://github.com/Git-Monke/churn/blob/main/docs/src/web-ui.md#playback">
+                Playback docs <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right" /></svg>
+              </a>
+            </div>
+          </article>
+
+          <article class="platform-card">
+            <div class="platform-head">
+              <svg class="icon" aria-hidden="true"><use href="#i-mac" /></svg>
+              <h3>Mac</h3>
+            </div>
+            <span class="platform-status">App, browser, or CLI</span>
+            <p>Watch in a browser, build the native macOS 26+ app, or run <code>churn-cli</code> in Terminal.</p>
+            <div class="platform-foot">
+              <span>macOS 26+ · Safari · CLI</span>
+              <a class="text-link" href="https://github.com/Git-Monke/churn/tree/main/clients/apple">
+                Get source <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right" /></svg>
+              </a>
+            </div>
+          </article>
+        </div>
+
+        <div class="host-strip">
+          <svg class="icon" aria-hidden="true"><use href="#i-server" /></svg>
+          <div>
+            <h3>Server host: Linux, x86_64 or ARM64.</h3>
+            <p>A mini PC, spare desktop, or home server. For native Apple app pairing, enable Jellyfin Quick Connect and HTTPS.</p>
+          </div>
+          <a class="button primary" href="#install">Install churn</a>
+        </div>
+      </section>
+    </main>
+
+    <footer id="credits">
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <div class="brand footer-brand-lockup">
+            <img src="assets/icon.png" alt="" width="36" height="36" />
+            <span class="brand-name">Churn</span>
+          </div>
+          <p class="footer-tagline">for those who hate streaming apps, and love open source.</p>
+        </div>
+
+        <div class="credits-grid">
+          <div class="credit-col">
+            <h2>Project</h2>
+            <p>
+              churn is free and open-source software under the <a href="https://github.com/Git-Monke/churn/blob/main/LICENSE">MIT License</a>, built by <a href="https://github.com/Git-Monke">Git-Monke</a> and contributors.
+            </p>
+            <ul class="credit-links">
+              <li><a href="https://github.com/Git-Monke/churn">Source on GitHub</a></li>
+              <li><a href="https://github.com/Git-Monke/churn/releases">Releases</a></li>
+              <li><a href="https://github.com/Git-Monke/churn/issues">Issues &amp; feature requests</a></li>
+              <li><a href="https://github.com/Git-Monke/churn#readme">README &amp; documentation</a></li>
+            </ul>
+          </div>
+
+          <div class="credit-col">
+            <h2>Built on open source</h2>
+            <p>churn wires these open-source projects together. Credit to their maintainers, each under its own license.</p>
+            <ul class="credit-tags">
+              <li><a href="https://github.com/jellyfin/jellyfin">Jellyfin</a></li>
+              <li><a href="https://github.com/Sonarr/Sonarr">Sonarr</a></li>
+              <li><a href="https://github.com/Radarr/Radarr">Radarr</a></li>
+              <li><a href="https://github.com/Prowlarr/Prowlarr">Prowlarr</a></li>
+              <li><a href="https://github.com/qbittorrent/qBittorrent">qBittorrent</a></li>
+              <li><a href="https://github.com/qdm12/gluetun">Gluetun</a></li>
+              <li><a href="https://github.com/FlareSolverr/FlareSolverr">FlareSolverr</a></li>
+              <li><a href="https://github.com/video-dev/hls.js">hls.js</a></li>
+            </ul>
+          </div>
+
+          <div class="credit-col">
+            <h2>Lineage &amp; credits</h2>
+            <p>
+              Native Apple apps in <code>clients/apple</code> are adapted from <a href="https://github.com/malpern/churn-tvos">Churn Home</a> at <a href="https://github.com/malpern/churn-tvos/tree/e2109c17dcb454737869b95f2f95201068d183c2">commit e2109c1</a> by <a href="https://github.com/malpern">malpern</a> (MIT).
+            </p>
+            <p>
+              This site’s intro and theme also come from the <a href="https://github.com/malpern/churn-tvos/tree/main/site">Churn Home website</a> (MIT). Churn Home is malpern’s separate app, not the clients in <code>Git-Monke/churn</code>.
+            </p>
+            <p class="credit-fine">Previews use sample data and simulated network results. Not sponsored by any VPN provider.</p>
+          </div>
+        </div>
+
+        <div class="footer-bar">
+          <span>churn · MIT · self-hosted</span>
+          <a class="back-top" href="#top">
+            Back to top
+            <svg class="icon" aria-hidden="true"><use href="#i-arrow-up" /></svg>
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <div class="sr-only" id="copy-live" aria-live="polite"></div>
+  </body>
+</html>
