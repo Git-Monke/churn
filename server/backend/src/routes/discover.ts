@@ -86,26 +86,26 @@ export function registerDiscoverRoutes(app: FastifyInstance, config: AppConfig):
 
   async function loadLibrary(
     serviceId: ArrServiceId,
-  ): Promise<Map<string, number | undefined> | undefined> {
+  ): Promise<Set<string> | undefined> {
     const service = config.services[serviceId];
     if (!service.apiKey) {
       return undefined;
     }
     try {
       const client = createArrClient(serviceId, service, config.searchTimeoutMs);
-      const items = new Map<string, number | undefined>();
+      const imdbIds = new Set<string>();
       if (serviceId === "radarr") {
         for (const movie of await client.listMovies()) {
           const imdbId = movie.imdbId?.trim().toLowerCase();
-          if (imdbId) items.set(imdbId, movie.id);
+          if (imdbId) imdbIds.add(imdbId);
         }
       } else {
         for (const series of await client.listSeries()) {
           const imdbId = series.imdbId?.trim().toLowerCase();
-          if (imdbId) items.set(imdbId, series.id);
+          if (imdbId) imdbIds.add(imdbId);
         }
       }
-      return items;
+      return imdbIds;
     } catch {
       return undefined;
     }
@@ -144,34 +144,29 @@ export function registerDiscoverRoutes(app: FastifyInstance, config: AppConfig):
       : entries;
     const genres = [...new Set(kindEntries.flatMap((item) => item.genres ?? []))]
       .sort((left, right) => left.localeCompare(right));
-    const filtered = kindEntries.filter(
+    const matched = kindEntries.filter(
       (item) =>
         item.votes >= minVotes &&
         item.rating >= minRating &&
         (!genre || item.genres?.includes(genre)),
     );
-    const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-    const page = Math.min(Number(request.query.page ?? 1), pageCount);
-    const start = (page - 1) * pageSize;
-    const pageEntries = filtered.slice(start, start + pageSize);
-    const kinds = new Set(pageEntries.map((item) => item.kind));
+    const kinds = new Set(matched.map((item) => item.kind));
     const [radarrLibrary, sonarrLibrary] = await Promise.all([
       kinds.has("movie") ? loadLibrary("radarr") : Promise.resolve(undefined),
       kinds.has("series") ? loadLibrary("sonarr") : Promise.resolve(undefined),
     ]);
+    const filtered = matched.filter((item) => {
+      const library = item.kind === "movie" ? radarrLibrary : sonarrLibrary;
+      return library === undefined || !library.has(item.tconst.toLowerCase());
+    });
+    const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const page = Math.min(Number(request.query.page ?? 1), pageCount);
+    const start = (page - 1) * pageSize;
+    const pageEntries = filtered.slice(start, start + pageSize);
 
     const results = await Promise.all(
       pageEntries.map(async (item): Promise<DiscoverResult> => {
         const library = item.kind === "movie" ? radarrLibrary : sonarrLibrary;
-        const libraryKey = item.tconst.toLowerCase();
-        const libraryId = library?.get(libraryKey);
-        const inLibrary = library === undefined ? null : library.has(libraryKey);
-        const libraryHref =
-          libraryId === undefined
-            ? undefined
-            : item.kind === "movie"
-              ? `#/library/movie/radarr/${libraryId}`
-              : `#/library/show/sonarr/${libraryId}`;
         const imageUrl = await hydratePoster(item.kind, item.tconst);
         return {
           key: `${item.kind}:${item.tconst}`,
@@ -183,8 +178,7 @@ export function registerDiscoverRoutes(app: FastifyInstance, config: AppConfig):
           votes: item.votes,
           genres: item.genres ?? [],
           ...(imageUrl === undefined ? {} : { imageUrl }),
-          inLibrary,
-          ...(libraryHref === undefined ? {} : { libraryHref }),
+          inLibrary: library === undefined ? null : false,
         };
       }),
     );

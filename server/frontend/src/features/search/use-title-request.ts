@@ -75,11 +75,7 @@ interface RequestMutationVariables {
         current
           ? {
               ...current,
-              results: current.results.map((result) =>
-                result.key === key
-                  ? { ...result, inLibrary: true, ...(href ? { libraryHref: href } : {}) }
-                  : result,
-              ),
+              results: current.results.filter((result) => result.key !== key),
             }
           : current,
       );

@@ -2505,7 +2505,7 @@ describe("discover", () => {
     await app.close();
   });
 
-  it("marks titles already in Radarr and Sonarr with library links", async () => {
+  it("hides titles already in Radarr and Sonarr from the catalogue", async () => {
     const config = makeConfig();
     writeCatalog(config, [
       {
@@ -2525,6 +2525,15 @@ describe("discover", () => {
         rating: 9.0,
         votes: 200000,
         genres: ["Comedy"],
+      },
+      {
+        tconst: "tt300",
+        kind: "movie",
+        title: "Fresh Movie",
+        year: 2003,
+        rating: 9.1,
+        votes: 250000,
+        genres: ["Drama"],
       },
     ]);
     installFetch((url) => {
@@ -2550,30 +2559,84 @@ describe("discover", () => {
     expect(response.statusCode).toBe(200);
     expect(body.results).toEqual([
       {
-        key: "movie:tt100",
+        key: "movie:tt300",
         kind: "movie",
-        imdbId: "tt100",
-        title: "Owned Movie",
-        year: 2001,
-        rating: 9.2,
-        votes: 300000,
+        imdbId: "tt300",
+        title: "Fresh Movie",
+        year: 2003,
+        rating: 9.1,
+        votes: 250000,
         genres: ["Drama"],
-        inLibrary: true,
-        libraryHref: "#/library/movie/radarr/42",
-      },
-      {
-        key: "series:tt200",
-        kind: "series",
-        imdbId: "tt200",
-        title: "Owned Show",
-        year: 2002,
-        rating: 9.0,
-        votes: 200000,
-        genres: ["Comedy"],
-        inLibrary: true,
-        libraryHref: "#/library/show/sonarr/17",
+        inLibrary: false,
       },
     ]);
+    expect(body.total).toBe(1);
+    expect(body.pageCount).toBe(1);
+    await app.close();
+  });
+
+  it("paginates over titles that are not already in the library", async () => {
+    const config = makeConfig();
+    writeCatalog(
+      config,
+      Array.from({ length: 5 }, (_, index) => ({
+        tconst: `tt${2000 + index}`,
+        kind: "movie",
+        title: `Movie ${index + 1}`,
+        year: 2000 + index,
+        rating: 9 - index / 100,
+        votes: 100000 - index,
+        genres: ["Drama"],
+      })),
+    );
+    installFetch((url) => {
+      if (url.includes("radarr.test")) {
+        if (url.includes("/movie/lookup")) return jsonResponse([]);
+        if (url.endsWith("/api/v3/movie")) {
+          return jsonResponse([
+            { imdbId: "tt2000", id: 1 },
+            { imdbId: "tt2002", id: 2 },
+          ]);
+        }
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(config);
+    const firstResponse = await app.inject({
+      method: "GET",
+      url: "/api/discover?pageSize=2",
+    });
+    const firstBody = firstResponse.json();
+
+    expect(firstResponse.statusCode).toBe(200);
+    expect(firstBody.total).toBe(3);
+    expect(firstBody.pageCount).toBe(2);
+    expect(
+      firstBody.results.map((result: { imdbId: string }) => result.imdbId),
+    ).toEqual(["tt2001", "tt2003"]);
+
+    const secondResponse = await app.inject({
+      method: "GET",
+      url: "/api/discover?page=2&pageSize=2",
+    });
+    const secondBody = secondResponse.json();
+
+    expect(secondBody.page).toBe(2);
+    expect(
+      secondBody.results.map((result: { imdbId: string }) => result.imdbId),
+    ).toEqual(["tt2004"]);
+
+    const clampedResponse = await app.inject({
+      method: "GET",
+      url: "/api/discover?page=9&pageSize=2",
+    });
+    const clampedBody = clampedResponse.json();
+
+    expect(clampedBody.page).toBe(2);
+    expect(
+      clampedBody.results.map((result: { imdbId: string }) => result.imdbId),
+    ).toEqual(["tt2004"]);
     await app.close();
   });
 
