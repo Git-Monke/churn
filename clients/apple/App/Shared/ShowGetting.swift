@@ -240,7 +240,7 @@ final class ShowGetting {
         guard !all.isEmpty, all.allSatisfy({ $0.gettable(now: now()) }),
               let list = try? await client.showReleases(sonarrId: sonarrId, season: season),
               list.state != .searching else { return }
-        wholeSeasonSizes[season] = list.bestWholeSeason(episodeCount: all.count, screen4K: screen4K)?.sizeBytes
+        wholeSeasonSizes[season] = list.bestWholeSeason(season: season, episodeCount: all.count, screen4K: screen4K)?.sizeBytes
             .map { ($0, now()) }
     }
 
