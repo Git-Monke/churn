@@ -42,12 +42,13 @@ struct ShowEpisodes: View {
             getting.clearNotice()
             if let season { await getting.prepare(season: season) }
         }
+        .modifier(SeasonEstimateRefresh(getting: getting, season: season))
         .task { await getting.watch() }
         .confirmationDialog(Text("Get Every Season?"), isPresented: $confirmingAll, titleVisibility: .visible) {
             Button("Get All Seasons") { Task { await getting.getAllSeasons() } }
         } message: {
             let offer = getting.allSeasonsOffer
-            Text(verbatim: String(localized: "Churn downloads \(ShowGetting.amount(episodes: offer.episodes, bytes: offer.bytes)) for your Apple TV."))
+            Text(verbatim: String(localized: "Churn downloads \(ShowGetting.amount(episodes: offer.episodes, bytes: offer.bytes)) to your library."))
         }
     }
 
@@ -106,6 +107,7 @@ struct ShowEpisodes: View {
         }
         .buttonStyle(.bordered)
         .tint(Brand.accent)
+        .downloadOptions { await getting.getSeason(season.seasonNumber, quality: $0) }
         .disabled({ if case .working = getting.action(for: season.seasonNumber) { true } else { false } }())
         .sensoryFeedback(.success, trigger: getting.action(for: season.seasonNumber) == .none)
     }

@@ -27,6 +27,7 @@ import { createMediaCache } from "./media-cache.js";
 import { createImageCache } from "./image-cache.js";
 import { createPasskeyOriginStore, createPasskeyStore } from "./passkey-store.js";
 import { registerPasskeyRoutes } from "./routes/passkeys.js";
+import { householdQuality, registerDownloadQuality } from "./download-quality.js";
 import { createReleaseSearchService } from "./release-search.js";
 import { createReleaseEventStore } from "./release-events.js";
 import { registerModels } from "./schemas/common.js";
@@ -123,7 +124,9 @@ export async function buildServer(
     stateDir: config.stateDir,
     onWarning: (message) => app.log.warn(message),
   });
+  const quality = householdQuality(config.stateDir, (message) => app.log.warn(message));
   const releaseSearch = createReleaseSearchService(config, mediaCache, {
+    downloadQuality: quality.read,
     cacheDir: path.join(cacheDir, "prowlarr"),
     blacklist: releaseBlacklist,
   });
@@ -285,6 +288,7 @@ export async function buildServer(
   registerStatusRoutes(app, config);
   registerStatsRoutes(app, config);
   registerVpnRoutes(app, config);
+  registerDownloadQuality(app, config, quality);
   registerLibraryRoutes(app, config, releaseSearch, mediaAttribution, imageCache);
   registerPlaybackRoutes(app, config, introDb);
   registerRequestedLibraryRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);

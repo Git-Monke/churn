@@ -45,6 +45,7 @@ struct PhoneSettings: View {
                     Text("Max keeps the original picture and only converts it when the format needs it; High, Medium and Low transcode video on the server. In your preferred language for captions. Changes apply to what plays next.")
                 }
 
+                if let client = model.client { DownloadQualitySection(client: client) }
                 Section {
                     Button("Notification Settings") {
                         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }

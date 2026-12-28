@@ -11,6 +11,20 @@ final class TVUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testHouseholdDownloadQuality() {
+        let app = launched()
+        moveToTab("Settings", in: app)
+        let picker = app.cells["Download Quality"].firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<5 where !picker.hasFocus {
+            remote.press(.down)
+            _ = picker.wait(for: \.hasFocus, toEqual: true, timeout: 1)
+        }
+        XCTAssertTrue(picker.hasFocus, app.debugDescription)
+        remote.press(.select)
+        XCTAssertTrue(app.cells["Save Space"].firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testPairingShowsHome() {
         let app = launched()
         for tab in ["Home", "Movies", "Shows", "Search"] {

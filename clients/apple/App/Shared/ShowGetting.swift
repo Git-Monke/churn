@@ -62,8 +62,8 @@ final class ShowGetting {
     private var episodeWork: Set<String> = []
     private var allWork = false
     private var missingDownloads: Set<String> = []
-    /// A season's single download, for this screen, and when it was looked up.
-    private var wholeSeasonSizes: [Int: (bytes: Double, at: Date)] = [:]
+    /// An estimate. Another device may change the household preference.
+    private var wholeSeasonSizes: [Int: Double] = [:]
     private let screen4K: Bool
 
     init(source: Source, client: ChurnClient, screen4K: Bool = true,
@@ -214,7 +214,7 @@ final class ShowGetting {
         guard canGet, !wanted.isEmpty else { return .none }
         // The single download's size counts only while the whole season would be got in it.
         let aired = episodes(in: season).filter { $0.aired(on: now()) }.count
-        return .get(count: wanted.count, bytes: wanted.count == aired ? wholeSeasonSizes[season]?.bytes : nil)
+        return .get(count: wanted.count, bytes: wanted.count == aired ? wholeSeasonSizes[season] : nil)
     }
 
     /// How much getting every season would download, when known for each
@@ -231,25 +231,23 @@ final class ShowGetting {
     }
 
     /// Learns the size of a season's single download, for its button. Quiet
-    /// if Churn hasn't searched yet: the button just has no size. A size is
-    /// looked up again after a few minutes, as Churn's search may have changed.
+    /// if Churn hasn't searched yet: the button just has no size.
     func prepare(season: Int) async {
         guard let sonarrId else { return }
-        if let known = wholeSeasonSizes[season], now().timeIntervalSince(known.at) < 300 { return }
+        wholeSeasonSizes[season] = nil
         let all = episodes(in: season).filter { $0.aired(on: now()) }
         guard !all.isEmpty, all.allSatisfy({ $0.gettable(now: now()) }),
               let list = try? await client.showReleases(sonarrId: sonarrId, season: season),
-              list.state != .searching else { return }
+              !Task.isCancelled, list.state != .searching else { return }
         wholeSeasonSizes[season] = list.bestWholeSeason(episodeCount: all.count, screen4K: screen4K)?.sizeBytes
-            .map { ($0, now()) }
     }
 
-    func getSeason(_ season: Int) async {
+    func getSeason(_ season: Int, quality: DownloadQuality? = nil) async {
         guard let sonarrId, let detail, seasonWork[season] == nil else { return }
         seasonWork[season] = .finding
         defer { seasonWork[season] = nil }
         do {
-            let outcome = try await fetcher.season(season, of: detail, sonarrId: sonarrId) { step in
+            let outcome = try await fetcher.season(season, of: detail, sonarrId: sonarrId, quality: quality) { step in
                 await MainActor.run { self.seasonWork[season] = step }
             }
             record(outcome)
@@ -383,7 +381,7 @@ extension ShowGetting {
     static func amount(episodes: Int, bytes: Double?) -> String {
         let count = String(localized: "\(episodes) episodes")
         guard let bytes, bytes > 0 else { return count }
-        return "\(count) · \(Int64(bytes).formatted(.byteCount(style: .file)))"
+        return "\(count) · ≈\(Int64(bytes).formatted(.byteCount(style: .file)))"
     }
 
     static func describe(_ step: ShowFetchStep) -> String {

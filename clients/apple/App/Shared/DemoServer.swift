@@ -17,6 +17,7 @@ final class DemoServer: HTTPTransport {
     private struct State {
         /// Radarr ids of movies got, with when their download started.
         var started: [Int: Date] = [:]
+        var downloadQuality = "automatic"
         var nextId = 100
         var added: [String: Int] = [:]
         /// Where playback stopped, by item, from the player's reports.
@@ -83,6 +84,13 @@ final class DemoServer: HTTPTransport {
                     "pollIntervalSeconds": 1, "expiresAt": "2099-01-01T00:00:00Z"]
         case (_, "tv/pair/DEMO42"):
             json = ["status": "approved", "token": "demo-token", "user": Self.user]
+        case (_, "settings/download-quality"):
+            json = state.withLock { s in
+                if request.httpMethod == "PUT", let value = body["downloadQuality"] as? String {
+                    s.downloadQuality = value
+                }
+                return ["downloadQuality": s.downloadQuality]
+            }
         case (_, "auth/session"):
             json = ["authenticated": true, "user": Self.user]
         case (_, "library"):
@@ -183,6 +191,10 @@ final class DemoServer: HTTPTransport {
             ]]]
         default:
             return try respond(url, status: 404, ["error": ["code": "not_found", "message": "Not in the demo."]])
+        }
+        if var list = json as? [String: Any], list["groups"] != nil {
+            list["downloadQuality"] = state.withLock { $0.downloadQuality }
+            return try respond(url, status: 200, list)
         }
         return try respond(url, status: 200, json)
     }

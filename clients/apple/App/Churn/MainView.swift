@@ -71,6 +71,7 @@ struct SettingsView: View {
             } footer: {
                 Text("In your preferred language when there's a choice. Changing captions while something plays changes them for what plays next too.")
             }
+            if let client = model.client { DownloadQualitySection(client: client) }
             if model.user?.isAdmin == true, let base = model.client?.baseURL, let address = WebSettings.shortAddress(for: base) {
                 Section {
                     LabeledContent("Churn Settings", value: address)

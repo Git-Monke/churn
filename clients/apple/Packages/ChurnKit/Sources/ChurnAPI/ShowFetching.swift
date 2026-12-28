@@ -78,21 +78,21 @@ public extension ShowEpisode {
 public extension ReleaseList {
     /// The best download holding every one of `episodeCount` episodes of one
     /// season, for an Apple TV.
-    func bestWholeSeason(episodeCount: Int, screen4K: Bool = true) -> Release? {
-        best(screen4K: screen4K) { release in
+    func bestWholeSeason(episodeCount: Int, screen4K: Bool = true, quality: DownloadQuality? = nil) -> Release? {
+        best(screen4K: screen4K, quality: quality) { release in
             release.multiSeason != true && (release.mappedEpisodeCount ?? 0) >= episodeCount
         }
     }
 
     /// The best download of a single episode, for an Apple TV. A download
     /// Churn couldn't match to episodes may be a whole season, so it's left out.
-    func bestEpisode(screen4K: Bool = true) -> Release? {
-        best(screen4K: screen4K) { $0.mappedEpisodeCount == 1 && $0.multiSeason != true }
+    func bestEpisode(screen4K: Bool = true, quality: DownloadQuality? = nil) -> Release? {
+        best(screen4K: screen4K, quality: quality) { $0.mappedEpisodeCount == 1 && $0.multiSeason != true }
     }
 
-    private func best(screen4K: Bool, where keep: (Release) -> Bool) -> Release? {
+    private func best(screen4K: Bool, quality: DownloadQuality?, where keep: (Release) -> Bool) -> Release? {
         let kept = groups.map { Group(tier: $0.tier, label: $0.label, releases: $0.releases.filter(keep)) }
-        return AppleTVPick.choose(from: kept, screen4K: screen4K)
+        return AppleTVPick.choose(from: kept, screen4K: (quality ?? householdQuality).prefers4K(screen4K: screen4K))
     }
 }
 
@@ -177,7 +177,7 @@ public struct ShowFetcher: Sendable {
     /// Gets what's missing of a season: in one download when nothing of it is
     /// here yet and Churn found one holding every aired episode, otherwise
     /// each missing episode.
-    public func season(_ number: Int, of detail: ShowDetail, sonarrId: Int,
+    public func season(_ number: Int, of detail: ShowDetail, sonarrId: Int, quality: DownloadQuality? = nil,
                        step: @Sendable (ShowFetchStep) async -> Void = { _ in }) async throws -> ShowFetchOutcome {
         let episodes = detail.episodes.filter { $0.seasonNumber == number }
         let aired = episodes.filter { $0.aired(on: now()) }
@@ -189,9 +189,9 @@ public struct ShowFetcher: Sendable {
         // nothing downloads twice.
         if wanted.count == aired.count {
             let list = try await settled(sonarrId: sonarrId, season: number, episode: nil) {
-                $0.bestWholeSeason(episodeCount: aired.count, screen4K: screen4K)
+                $0.bestWholeSeason(episodeCount: aired.count, screen4K: screen4K, quality: quality)
             }
-            if let pack = list.bestWholeSeason(episodeCount: aired.count, screen4K: screen4K) {
+            if let pack = list.bestWholeSeason(episodeCount: aired.count, screen4K: screen4K, quality: quality) {
                 await step(.starting(done: 0, total: 1))
                 try await client.grabShowRelease(sonarrId: sonarrId, season: number, release: pack)
                 return ShowFetchOutcome(wholeSeason: true, started: wanted.map(\.key))
@@ -201,7 +201,7 @@ public struct ShowFetcher: Sendable {
         var outcome = ShowFetchOutcome()
         for (index, episode) in wanted.enumerated() {
             await step(.starting(done: index, total: wanted.count))
-            if try await startEpisode(episode, sonarrId: sonarrId) {
+            if try await startEpisode(episode, sonarrId: sonarrId, quality: quality) {
                 outcome.started.append(episode.key)
             } else {
                 outcome.notFound.append(episode.key)
@@ -245,11 +245,11 @@ public struct ShowFetcher: Sendable {
             + seasons.filter { $0.seasonNumber == 0 }
     }
 
-    private func startEpisode(_ episode: ShowEpisode, sonarrId: Int) async throws -> Bool {
+    private func startEpisode(_ episode: ShowEpisode, sonarrId: Int, quality: DownloadQuality? = nil) async throws -> Bool {
         let list = try await settled(sonarrId: sonarrId, season: episode.seasonNumber, episode: episode.episodeNumber) {
-            $0.bestEpisode(screen4K: screen4K)
+            $0.bestEpisode(screen4K: screen4K, quality: quality)
         }
-        guard let release = list.bestEpisode(screen4K: screen4K) else { return false }
+        guard let release = list.bestEpisode(screen4K: screen4K, quality: quality) else { return false }
         try await client.grabShowRelease(sonarrId: sonarrId, season: episode.seasonNumber,
                                          episode: episode.episodeNumber, release: release)
         return true

@@ -156,12 +156,31 @@ import Testing
         await getting.load()
         await getting.prepare(season: 1)
         #expect(getting.action(for: 1) == .get(count: 3, bytes: 8_000_000_000))
-        #expect(getting.seasonButton(for: getting.seasons[0])?.detail.hasPrefix("3 episodes · 8") == true)
+        #expect(getting.seasonButton(for: getting.seasons[0])?.detail.hasPrefix("3 episodes · ≈8") == true)
 
         let (partly, _) = self.getting([Self.show([Self.episode(1, downloading: 10), Self.episode(2), Self.episode(3)])])
         await partly.load()
         await partly.prepare(season: 1)
         #expect(partly.action(for: 1) == .get(count: 2, bytes: nil))
+    }
+
+    @Test func automaticUsesNativePixelsInEitherOrientation() {
+        #expect(!PhoneModel.supports4K(pixels: CGSize(width: 1290, height: 2796)))
+        #expect(!PhoneModel.supports4K(pixels: CGSize(width: 3840, height: 1600)))
+        #expect(PhoneModel.supports4K(pixels: CGSize(width: 2160, height: 3840)))
+        #expect(PhoneModel.supports4K(pixels: CGSize(width: 3840, height: 2160)))
+    }
+
+    @Test func oneTimeSeasonChoiceReachesTheRequest() async throws {
+        let show = Self.show([Self.episode(1), Self.episode(2), Self.episode(3)])
+        let choices = Self.wholeSeason.replacingOccurrences(of: #""groups":["#,
+            with: #""downloadQuality":"saveSpace","groups":[{"tier":3,"label":"4K","releases":[{"id":"uhd","title":"Show.S01.2160p.HEVC","canGrab":true,"seeders":40,"sizeBytes":18000000000,"mappedEpisodeCount":3,"searchSeasonNumber":1}]},"#)
+        let (getting, transport) = getting([show, choices, #"{"status":"grabbed","title":"Show"}"#, show], screen4K: false)
+        await getting.load()
+        await getting.getSeason(1, quality: .bestQuality)
+        let data = try #require(transport.seen.first { $0.url?.lastPathComponent == "grab" }?.httpBody)
+        let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        #expect(body?["releaseId"] as? String == "uhd")
     }
 
     @Test func gettingASeasonStartsItAndReloads() async {
