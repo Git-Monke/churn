@@ -5,6 +5,7 @@ import { Type, type Static } from "typebox";
 import { expireSession, requireAuth } from "../auth.js";
 import type { AppConfig } from "../config.js";
 import { ApiError, isUnauthorized, UpstreamError } from "../errors.js";
+import { refreshJellyfinLibrary } from "../library-scan.js";
 import type { MediaAttributionStore } from "../media-attribution.js";
 import type { ReleaseSearchService } from "../release-search.js";
 import {
@@ -241,20 +242,33 @@ export function registerLibraryRoutes(
         );
       }
 
-      await deleteJellyfinTitle(
-        config,
-        kind,
-        title,
-        item.ProductionYear,
-        providerIds,
-        itemId,
-      );
+      // Remove torrents before deleting Jellyfin files so qBittorrent releases
+      // its open handles first (unlinked open files on FUSE/NTFS become
+      // .fuse_hidden entries and make folder deletion fail).
+      await removeQbittorrentForTitle(config, kind, title, item.ProductionYear);
+      try {
+        await deleteJellyfinTitle(
+          config,
+          kind,
+          title,
+          item.ProductionYear,
+          providerIds,
+          itemId,
+        );
+      } catch {
+        // Jellyfin cleanup is best effort; a failed delete must not block
+        // torrent cleanup or leave a stale requester tag behind.
+      }
       await mediaAttribution.remove({
         kind,
         tmdbId: providerIds.tmdbId,
         tvdbId: providerIds.tvdbId,
       });
-      await removeQbittorrentForTitle(config, kind, title, item.ProductionYear);
+      try {
+        await refreshJellyfinLibrary(config);
+      } catch {
+        // Jellyfin will notice missing files on its next scheduled scan.
+      }
 
       const response: CancelJellyfinItemResponse = {
         status: "cancelled",

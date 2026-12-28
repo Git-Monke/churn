@@ -1331,6 +1331,90 @@ describe("remove Jellyfin title", () => {
     await app.close();
   });
 
+  it("removes torrents and attribution when Jellyfin item deletion fails", async () => {
+    const config = makeConfig({
+      jellyfin: {
+        id: "jellyfin",
+        name: "Jellyfin",
+        url: "http://jellyfin.test:8096",
+        apiKey: "jellyfin-key",
+      },
+    });
+    config.qbittorrent.apiKey = "qbt-test-key";
+    mkdirSync(config.stateDir, { recursive: true });
+    const attributionPath = path.join(config.stateDir, "media-attribution.json");
+    writeFileSync(
+      attributionPath,
+      JSON.stringify({
+        version: 1,
+        entries: [
+          {
+            key: "movie:tmdb:999",
+            addedBy: { id: "user-1", name: "Ada" },
+            addedAt: "2026-01-01T00:00:00.000Z",
+          },
+        ],
+      }),
+      "utf8",
+    );
+    const order: string[] = [];
+    installFetch((url, init) => {
+      if (url.includes("jellyfin.test") && url.includes("/Items/jellyfin-movie?")) {
+        return jsonResponse({
+          Id: "jellyfin-movie",
+          Name: "Jellyfin Only",
+          Type: "Movie",
+          ProductionYear: 2024,
+          ProviderIds: { Tmdb: "999" },
+        });
+      }
+      if (url.includes("radarr.test") && url.endsWith("/api/v3/movie")) {
+        return jsonResponse([]);
+      }
+      if (url === "http://qbittorrent.test:8080/api/v2/torrents/info") {
+        return jsonResponse([
+          {
+            hash: "jellyfin-only-hash",
+            name: "Jellyfin.Only.2024.1080p",
+            progress: 1,
+            size: 1000,
+            state: "stalledUP",
+          },
+        ]);
+      }
+      if (url === "http://qbittorrent.test:8080/api/v2/torrents/delete") {
+        order.push("qbt-delete");
+        return new Response(null, { status: 200 });
+      }
+      if (
+        url.includes("jellyfin.test") &&
+        url.endsWith("/Items/jellyfin-movie") &&
+        init?.method === "DELETE"
+      ) {
+        order.push("jellyfin-delete");
+        return new Response("Directory not empty", { status: 500 });
+      }
+      if (url.includes("jellyfin.test") && url.includes("/Library/Refresh")) {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(config);
+    const response = await app.inject({
+      method: "DELETE",
+      url: "/api/library/jellyfin/jellyfin-movie",
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(order).toEqual(["qbt-delete", "jellyfin-delete"]);
+    const persisted = JSON.parse(readFileSync(attributionPath, "utf8")) as {
+      entries: unknown[];
+    };
+    expect(persisted.entries).toEqual([]);
+    await app.close();
+  });
+
 
   it("deletes every duplicate Jellyfin version of a movie", async () => {
     const deleted: string[] = [];
@@ -1838,7 +1922,7 @@ describe("cancel requested title", () => {
     await app.close();
   });
 
-  it("removes matching qBittorrent torrents after deleting a title", async () => {
+  it("removes matching qBittorrent torrents before deleting a title", async () => {
     const calls: Array<{ url: string; method?: string; body?: string }> = [];
     const config = makeConfig();
     config.qbittorrent.apiKey = "qbt-test-key";
@@ -1905,11 +1989,122 @@ describe("cancel requested title", () => {
     expect(calls.find((call) => call.url.includes("/api/v3/series/42"))?.method).toBe(
       "DELETE",
     );
+    const deleteIndexes = calls.flatMap((call, index) =>
+      call.url.endsWith("/api/v2/torrents/delete") ? [index] : [],
+    );
+    const arrDeleteIndex = calls.findIndex(
+      (call) => call.url.includes("/api/v3/series/42") && call.method === "DELETE",
+    );
+    expect(deleteIndexes).toHaveLength(2);
+    expect(Math.max(...deleteIndexes)).toBeLessThan(arrDeleteIndex);
     const removed = calls
       .filter((call) => call.url.endsWith("/api/v2/torrents/delete"))
       .map((call) => new URLSearchParams(call.body));
     expect(removed.map((body) => body.get("hashes")).sort()).toEqual(["show-hash", "tagged-hash"]);
     expect(removed.every((body) => body.get("deleteFiles") === "true")).toBe(true);
+    await app.close();
+  });
+
+  it("clears attribution and deletes from Radarr when Jellyfin deletion fails", async () => {
+    const config = makeConfig({
+      jellyfin: {
+        id: "jellyfin",
+        name: "Jellyfin",
+        url: "http://jellyfin.test:8096",
+        apiKey: "jellyfin-key",
+      },
+    });
+    config.qbittorrent.apiKey = "qbt-test-key";
+    mkdirSync(config.stateDir, { recursive: true });
+    const attributionPath = path.join(config.stateDir, "media-attribution.json");
+    writeFileSync(
+      attributionPath,
+      JSON.stringify({
+        version: 1,
+        entries: [
+          {
+            key: "movie:tmdb:1170608",
+            addedBy: { id: "user-marcus", name: "Marcus" },
+            addedAt: "2026-12-26T13:57:16.976Z",
+          },
+        ],
+      }),
+      "utf8",
+    );
+    const order: string[] = [];
+    installFetch((url, init) => {
+      if (url === "http://qbittorrent.test:8080/api/v2/torrents/info") {
+        return jsonResponse([
+          {
+            hash: "dune-hash",
+            name: "Dune: Part Three (2026) (1080P)",
+            tags: "churn-direct, churn-movie-52",
+            progress: 1,
+            size: 1000,
+            state: "stalledUP",
+          },
+        ]);
+      }
+      if (url === "http://qbittorrent.test:8080/api/v2/torrents/delete") {
+        order.push("qbt-delete");
+        return new Response(null, { status: 200 });
+      }
+      if (url.includes("radarr.test") && url.includes("/api/v3/queue?")) {
+        return jsonResponse({ records: [] });
+      }
+      if (url.includes("radarr.test") && url.includes("/api/v3/movie/52")) {
+        if (init?.method === "DELETE") {
+          order.push("arr-delete");
+          return new Response(null, { status: 200 });
+        }
+        return jsonResponse({
+          id: 52,
+          title: "Dune: Part Three",
+          year: 2026,
+          tmdbId: 1170608,
+        });
+      }
+      if (url.includes("jellyfin.test") && url.includes("/Items?")) {
+        return jsonResponse({
+          Items: [
+            {
+              Id: "jf-dune",
+              Name: "Dune: Part Three",
+              Type: "Movie",
+              ProductionYear: 2026,
+              ProviderIds: { Tmdb: "1170608" },
+            },
+          ],
+        });
+      }
+      if (
+        url.includes("jellyfin.test") &&
+        url.endsWith("/Items/jf-dune") &&
+        init?.method === "DELETE"
+      ) {
+        order.push("jellyfin-delete");
+        return new Response("Directory not empty", { status: 500 });
+      }
+      if (url.includes("jellyfin.test") && url.includes("/Library/Refresh")) {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    const app = await buildAuthedServer(config);
+    const response = await app.inject({
+      method: "DELETE",
+      url: "/api/library/requested/radarr/52",
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().status).toBe("cancelled");
+    // Torrent handles released before Jellyfin/Radarr touch files on disk.
+    expect(order).toEqual(["qbt-delete", "jellyfin-delete", "arr-delete"]);
+    const persisted = JSON.parse(readFileSync(attributionPath, "utf8")) as {
+      entries: unknown[];
+    };
+    expect(persisted.entries).toEqual([]);
     await app.close();
   });
 
