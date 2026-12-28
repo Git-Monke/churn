@@ -193,6 +193,7 @@ export const fetchDiscover = (
     genre?: string;
     minVotes?: number;
     minRating?: number;
+    year?: number;
     page?: number;
     pageSize?: number;
   } = {},
@@ -205,6 +206,7 @@ export const fetchDiscover = (
           ...(filters.genre ? { genre: filters.genre } : {}),
           ...(filters.minVotes === undefined ? {} : { minVotes: String(filters.minVotes) }),
           ...(filters.minRating === undefined ? {} : { minRating: String(filters.minRating) }),
+          ...(filters.year === undefined ? {} : { year: String(filters.year) }),
           ...(filters.page === undefined ? {} : { page: String(filters.page) }),
           ...(filters.pageSize === undefined ? {} : { pageSize: String(filters.pageSize) }),
         },

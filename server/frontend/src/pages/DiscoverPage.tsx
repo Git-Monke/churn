@@ -3,6 +3,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
+  ChevronsLeftIcon,
+  ChevronsRightIcon,
   CircleAlertIcon,
   CompassIcon,
   DicesIcon,
@@ -12,6 +14,7 @@ import { fetchDiscover } from "@/api/client";
 import type { DiscoverResult } from "@/api/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Empty,
   EmptyContent,
@@ -115,7 +118,10 @@ export function DiscoverPage() {
   const [genre, setGenre] = useState("all");
   const [minVotes, setMinVotes] = useState(DEFAULT_MIN_VOTES);
   const [minRating, setMinRating] = useState(DEFAULT_MIN_RATING);
+  const [year, setYear] = useState("");
+  const [yearDraft, setYearDraft] = useState("");
   const [page, setPage] = useState(1);
+  const [pageDraft, setPageDraft] = useState("1");
   const [luckySpin, setLuckySpin] = useState(0);
   const resultsRef = useRef<HTMLDivElement>(null);
   const columns = useGridColumns();
@@ -123,13 +129,14 @@ export function DiscoverPage() {
   const { requestingKey, requestDisabled, handleRequest } = useTitleRequest();
 
   const discoverQuery = useQuery({
-    queryKey: ["discover", kind, genre, minVotes, minRating, page, pageSize],
+    queryKey: ["discover", kind, genre, minVotes, minRating, year, page, pageSize],
     queryFn: () =>
       fetchDiscover({
         ...(kind === "all" ? {} : { kind }),
         ...(genre === "all" ? {} : { genre }),
         minVotes: Number(minVotes),
         minRating: Number(minRating),
+        ...(year === "" ? {} : { year: Number(year) }),
         page,
         pageSize,
       }),
@@ -142,6 +149,9 @@ export function DiscoverPage() {
   const total = data?.total ?? 0;
   const pageCount = data?.pageCount ?? 1;
   const currentPage = data?.page ?? page;
+  useEffect(() => {
+    setPageDraft(String(page));
+  }, [page]);
   const genres = data?.genres ?? [];
   const showResults = !discoverQuery.error && data !== undefined;
 
@@ -169,17 +179,41 @@ export function DiscoverPage() {
     setPage(1);
   }
 
+  function changeYear(value: string) {
+    const next = value.replace(/\D/g, "").slice(0, 4);
+    setYearDraft(next);
+    if (next === "" || next.length === 4) {
+      setYear(next);
+      setPage(1);
+    }
+  }
+
   function resetFilters() {
     setKind("all");
     setGenre("all");
     setMinVotes(DEFAULT_MIN_VOTES);
     setMinRating(DEFAULT_MIN_RATING);
+    setYear("");
+    setYearDraft("");
     setPage(1);
   }
 
   function goToPage(nextPage: number) {
     setPage(nextPage);
     resultsRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  function commitPageDraft() {
+    const nextPage = Number.parseInt(pageDraft, 10);
+    if (!Number.isFinite(nextPage)) {
+      setPageDraft(String(page));
+      return;
+    }
+    const clamped = Math.min(Math.max(nextPage, 1), pageCount);
+    setPageDraft(String(clamped));
+    if (clamped !== page) {
+      goToPage(clamped);
+    }
   }
 
   function feelLucky() {
@@ -268,11 +302,31 @@ export function DiscoverPage() {
             </Select>
           </div>
 
-          <span role="status" className="ml-auto text-sm text-muted-foreground tabular-nums">
-            {discoverQuery.isFetching
-              ? "Updating…"
-              : `${total.toLocaleString()} ${total === 1 ? "title" : "titles"}`}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-muted-foreground">Year</span>
+            <Input
+              type="text"
+              inputMode="numeric"
+              maxLength={4}
+              placeholder="Any"
+              aria-label="Filter by year"
+              className="h-8 w-20 text-center text-sm tabular-nums"
+              value={yearDraft}
+              onChange={(event) => changeYear(event.target.value)}
+              onBlur={() => {
+                if (yearDraft.length !== 4) {
+                  setYearDraft(year);
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  setYearDraft(year);
+                } else if (event.key === "Enter") {
+                  event.currentTarget.blur();
+                }
+              }}
+            />
+          </div>
           <Button
             variant="outline"
             size="sm"
@@ -286,6 +340,14 @@ export function DiscoverPage() {
             />
             Feeling lucky
           </Button>
+          <span
+            role="status"
+            className="basis-full text-sm text-muted-foreground tabular-nums"
+          >
+            {discoverQuery.isFetching
+              ? "Updating…"
+              : `${total.toLocaleString()} ${total === 1 ? "title" : "titles"}`}
+          </span>
         </div>
       ) : null}
 
@@ -359,24 +421,62 @@ export function DiscoverPage() {
         <nav aria-label="Discover pages" className="flex items-center justify-center gap-4">
           <Button
             variant="outline"
-            size="sm"
+            size="icon-sm"
+            aria-label="First page"
+            disabled={currentPage <= 1 || discoverQuery.isFetching}
+            onClick={() => goToPage(1)}
+          >
+            <ChevronsLeftIcon />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Previous page"
             disabled={currentPage <= 1 || discoverQuery.isFetching}
             onClick={() => goToPage(currentPage - 1)}
           >
             <ChevronLeftIcon />
-            Previous
           </Button>
-          <span className="text-sm text-muted-foreground tabular-nums">
-            Page {currentPage} of {pageCount}
+          <span className="flex items-center gap-1.5 text-sm text-muted-foreground tabular-nums">
+            Page
+            <Input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              aria-label="Page number"
+              className="h-8 w-9 px-0 text-center text-sm tabular-nums"
+              value={pageDraft}
+              disabled={discoverQuery.isFetching}
+              onChange={(event) => setPageDraft(event.target.value.replace(/\D/g, ""))}
+              onBlur={commitPageDraft}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  commitPageDraft();
+                  event.currentTarget.blur();
+                } else if (event.key === "Escape") {
+                  setPageDraft(String(page));
+                }
+              }}
+            />
+            of {pageCount}
           </span>
           <Button
             variant="outline"
-            size="sm"
+            size="icon-sm"
+            aria-label="Next page"
             disabled={currentPage >= pageCount || discoverQuery.isFetching}
             onClick={() => goToPage(currentPage + 1)}
           >
-            Next
             <ChevronRightIcon />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Last page"
+            disabled={currentPage >= pageCount || discoverQuery.isFetching}
+            onClick={() => goToPage(pageCount)}
+          >
+            <ChevronsRightIcon />
           </Button>
         </nav>
       ) : null}
