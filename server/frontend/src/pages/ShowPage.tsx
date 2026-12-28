@@ -235,6 +235,7 @@ export function ShowPage({
             source={source}
             id={id}
             hideAction={seasonDownloadStatus !== undefined}
+            downloadProgress={seasonDownloadStatus?.progress}
           />
 
           {showQuery.data.warnings?.map((warning) => (
@@ -471,12 +472,15 @@ function ShowHeader({
   source,
   id,
   hideAction = false,
+  downloadProgress,
 }: {
   data: ShowDetailResponse;
   source: ShowSource;
   id: string;
   /** The page's download card already shows this progress, so drop the header copy. */
   hideAction?: boolean;
+  /** Active season download, drawn as a ring on the poster. */
+  downloadProgress?: number;
 }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const { series, episodes, seasons, sonarrId } = data;
@@ -539,6 +543,7 @@ function ShowHeader({
         ]}
         synopsis={series.overview}
         dimmed={!playable}
+        downloadProgress={downloadProgress}
         action={hideAction ? undefined : <TitlePrimaryAction action={action} />}
         menu={<TitleMenu items={menuItems} />}
         attribution={

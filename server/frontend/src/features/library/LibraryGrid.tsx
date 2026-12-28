@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DownloadProgressRing } from "@/features/download/DownloadProgressRing";
 import type { LibraryEntry } from "@/features/library/library-entries";
 import { entryHref, entryTitle } from "@/features/library/library-entries";
 import { DeleteTitleDialog } from "@/features/title/DeleteTitleDialog";
@@ -55,6 +56,7 @@ function LibraryCard({
   const [menuLocked, setMenuLocked] = useState(false);
   const [dotsSuppressed, setDotsSuppressed] = useState(false);
   const showPoster = Boolean(imageUrl) && failedPosterUrl !== imageUrl;
+  const activity = entry.activity;
 
   const poster = (
     <div className="relative aspect-[2/3] overflow-hidden rounded-2xl bg-muted ring-1 ring-border shadow-md">
@@ -74,6 +76,19 @@ function LibraryCard({
           </span>
         </div>
       )}
+      {activity ? (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-black/40"
+          />
+          <DownloadProgressRing
+            progress={activity.progress}
+            label={`${title} download progress`}
+            className="pointer-events-none absolute top-1/2 left-1/2 size-24 -translate-x-1/2 -translate-y-1/2"
+          />
+        </>
+      ) : null}
       {ready ? (
         <span
           role="status"
