@@ -17,8 +17,8 @@ public struct ReleaseList: Decodable, Sendable, Equatable {
         public let seeders: Int?
         public let sizeBytes: Double?
         public let protocolName: String?
-        public let seasonLabel: String?
-        public let episodeLabel: String?
+        /// True when the release is a season pack (full-season or multi-season).
+        public let seasonPack: Bool?
         /// Individual episode numbers parsed from the listing. A season pack can have zero.
         public let mappedEpisodeCount: Int?
         /// A show's release that spans several seasons.
@@ -28,7 +28,7 @@ public struct ReleaseList: Decodable, Sendable, Equatable {
 
         private enum CodingKeys: String, CodingKey {
             case id, title, canGrab, seeders, sizeBytes, protocolName = "protocol"
-            case seasonLabel, episodeLabel, mappedEpisodeCount, multiSeason, searchSeasonNumber
+            case seasonPack, mappedEpisodeCount, multiSeason, searchSeasonNumber
         }
     }
     public struct Group: Decodable, Sendable, Equatable {

@@ -57,7 +57,7 @@ private func grab(_ request: URLRequest?) throws -> String {
 }
 
 @Suite struct GettingASeason {
-    let pack = #"{"id":"pack","title":"Show S01 1080p HEVC","canGrab":true,"seeders":20,"seasonLabel":"Season 1","mappedEpisodeCount":0,"multiSeason":false,"searchSeasonNumber":1}"#
+    let pack = #"{"id":"pack","title":"Show S01 1080p HEVC","canGrab":true,"seeders":20,"seasonPack":true,"mappedEpisodeCount":0,"multiSeason":false,"searchSeasonNumber":1}"#
 
     @Test func aSeasonWithNoIndividualNumbersUsesOneDownload() async throws {
         let detail = try show([episode(1, 1), episode(1, 2), episode(1, 3)])
@@ -70,11 +70,10 @@ private func grab(_ request: URLRequest?) throws -> String {
 
     @Test func zeroAloneDoesNotIdentifyASeasonPack() throws {
         for item in [release("unknown", episodes: 0),
-                     pack.replacingOccurrences(of: "Season 1", with: "Season 2"),
+                     pack.replacingOccurrences(of: #""seasonPack":true"#, with: #""seasonPack":false"#),
                      pack.replacingOccurrences(of: #""multiSeason":false"#, with: #""multiSeason":true"#),
-                     pack.replacingOccurrences(of: #""searchSeasonNumber":1"#, with: #""searchSeasonNumber":2"#),
-                     pack.replacingOccurrences(of: #""mappedEpisodeCount":0"#, with: #""episodeLabel":"S01E02""#),
-                     pack.replacingOccurrences(of: #""mappedEpisodeCount":0"#, with: #""mappedEpisodeCount":0,"episodeLabel":"S01E02""#)] {
+                     pack.replacingOccurrences(of: #","multiSeason":false"#, with: ""),
+                     pack.replacingOccurrences(of: #""searchSeasonNumber":1"#, with: #""searchSeasonNumber":2"#)] {
             let json = #"{"state":"ready","groups":[{"tier":2,"label":"1080p","releases":[\#(item)]}]}"#
             let list = try JSONDecoder().decode(ReleaseList.self, from: Data(json.utf8))
             #expect(list.bestWholeSeason(season: 1, episodeCount: 3) == nil)

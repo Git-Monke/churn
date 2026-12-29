@@ -2748,6 +2748,7 @@
           "title",
           "sizeBytes",
           "seasonLabel",
+          "seasonPack",
           "multiSeason",
           "approved",
           "canGrab",
@@ -2786,6 +2787,10 @@
           },
           "episodeLabel": {
             "type": "string"
+          },
+          "seasonPack": {
+            "type": "boolean",
+            "description": "True when the release is a season pack (full-season or multi-season), even if individual episodes were not parsed."
           },
           "multiSeason": {
             "type": "boolean"

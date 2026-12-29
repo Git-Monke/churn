@@ -83,10 +83,10 @@ public extension ReleaseList {
             guard episodeCount > 0, release.multiSeason != true,
                   let count = release.mappedEpisodeCount else { return false }
             if count != 0 { return count >= episodeCount }
-            // Churn reports S01 with no episode numbers as a season pack.
-            // Zero alone is ambiguous. Require the server's single-season match.
-            return release.multiSeason == false && release.searchSeasonNumber == season
-                && release.seasonLabel == "Season \(season)" && release.episodeLabel == nil
+            // A season pack can have no individual episode numbers. Require the
+            // server's pack flag and its single-season match.
+            return release.seasonPack == true && release.multiSeason == false
+                && release.searchSeasonNumber == season
         }
     }
 
