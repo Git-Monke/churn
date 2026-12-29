@@ -71,6 +71,8 @@ export interface VersionPickerProps {
   seasonNumber?: number;
   /** Narrow a season search to one episode. */
   episodeNumber?: number;
+  /** Episodes in the season, so a season download covers all of them. */
+  episodeCount?: number;
   title?: ReactNode;
   subtitle?: ReactNode;
   /** `Download`, or `Download season` for a season pack. */
@@ -132,6 +134,7 @@ function VersionPickerCard({
   footerExtra,
   onClose,
   onGrabbed,
+  episodeCount,
   downloadStatus,
   onCancelDownload,
 }: VersionPickerProps & { target: ReleaseSearchTarget }) {
@@ -139,7 +142,27 @@ function VersionPickerCard({
   // spend an indexer search loading options nobody can see.
   const fireTv = isFireTvDisplay();
   const search = useReleaseSearch(target, { onGrabbed, enabled: downloadStatus === undefined });
-  const groups = search.groups;
+  const rawGroups = search.groups;
+  // A season search also returns individual episodes for the per-episode
+  // pickers; the whole-season picker only offers season packs (often parsed
+  // with zero episode numbers) and batches covering every episode.
+  const groups = useMemo(() => {
+    if (target.kind !== "series" || target.episodeNumber !== undefined) {
+      return rawGroups;
+    }
+    return rawGroups
+      .map((group) => ({
+        ...group,
+        releases: group.releases.filter(
+          (release) =>
+            release.mappedEpisodeCount === 0 ||
+            (episodeCount !== undefined &&
+              episodeCount > 0 &&
+              release.mappedEpisodeCount >= episodeCount),
+        ),
+      }))
+      .filter((group) => group.releases.length > 0);
+  }, [rawGroups, target, episodeCount]);
   const data = search.data;
   const [selectedTier, setSelectedTier] = useState<number | null>(null);
   const [tierPinned, setTierPinned] = useState(false);
