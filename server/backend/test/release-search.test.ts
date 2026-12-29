@@ -201,10 +201,13 @@ describe("progressive Prowlarr release search", () => {
       if (snapshot.state === "ready") {
         expect(snapshot.progress).toMatchObject({ finished: 2, total: 2 });
         expect(snapshot.releaseCount).toBe(2);
-        expect(snapshot.groups.flatMap((group) => group.releases).map((release) => release.title).sort()).toEqual([
+        const releases = snapshot.groups.flatMap((group) => group.releases);
+        expect(releases.map((release) => release.title).sort()).toEqual([
           "Example.Show.S01.720p",
           "Example.Show.S01E01.1080p",
         ]);
+        expect(releases.find((release) => release.title === "Example.Show.S01.720p")?.seasonPack).toBe(true);
+        expect(releases.find((release) => release.title === "Example.Show.S01E01.1080p")?.seasonPack).toBe(false);
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 5));

@@ -814,6 +814,7 @@ export function createReleaseSearchService(
       ...(releaseEpisodeLabel(release.parsed)
         ? { episodeLabel: releaseEpisodeLabel(release.parsed) }
         : {}),
+      seasonPack: release.parsed.seasonPack,
       multiSeason: release.parsed.seasonNumbers.length > 1,
       approved: true,
       canGrab,

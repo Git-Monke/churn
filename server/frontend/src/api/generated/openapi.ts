@@ -2182,6 +2182,8 @@ export interface components {
             tierLabel?: string;
             seasonLabel: string;
             episodeLabel?: string;
+            /** @description True when the release is a season pack (full-season or multi-season), even if individual episodes were not parsed. */
+            seasonPack: boolean;
             multiSeason: boolean;
             approved: boolean;
             canGrab: boolean;

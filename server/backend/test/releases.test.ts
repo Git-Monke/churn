@@ -173,8 +173,19 @@ describe("show releases", () => {
     ).toBe(false);
 
     const mapped = toShowReleases([episode, otherEpisode]);
-    expect(mapped[0]).toMatchObject({ episodeLabel: "S07E01", seasonLabel: "Season 7" });
-    expect(mapped[1]).toMatchObject({ episodeLabel: "S07E02", seasonLabel: "Season 7" });
+    expect(mapped[0]).toMatchObject({ episodeLabel: "S07E01", seasonLabel: "Season 7", seasonPack: false });
+    expect(mapped[1]).toMatchObject({ episodeLabel: "S07E02", seasonLabel: "Season 7", seasonPack: false });
+    const pack = toShowReleases([
+      release({
+        guid: "pack",
+        title: "Example.Show.S07.1080p",
+        seasonNumber: 7,
+        episodeNumbers: [],
+        mappedEpisodeInfo: [],
+        fullSeason: true,
+      }),
+    ]);
+    expect(pack[0]).toMatchObject({ seasonLabel: "Season 7", seasonPack: true, multiSeason: false });
   });
 
   it("builds opaque ids and finds the original release", () => {
