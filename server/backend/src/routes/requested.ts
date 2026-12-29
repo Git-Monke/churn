@@ -51,6 +51,7 @@ export function registerRequestedLibraryRoutes(
   mediaAttribution: MediaAttributionStore,
 ): void {
   const api = app.withTypeProvider<TypeBoxTypeProvider>();
+  const refreshAgain = delayedLibraryRefresh(app, config);
 
   api.get("/api/library/requested", {
     schema: {
@@ -108,7 +109,7 @@ export function registerRequestedLibraryRoutes(
     async (request, reply) => {
       reply.header("cache-control", "no-store");
       const { service, id } = request.params;
-      return cancelRequestedTitle(config, service, Number(id), releaseSearch, mediaAttribution);
+      return cancelRequestedTitle(config, service, Number(id), releaseSearch, mediaAttribution, refreshAgain);
     },
   );
 }
@@ -119,6 +120,7 @@ export async function cancelRequestedTitle(
   id: number,
   releaseSearch: ReleaseSearchService,
   mediaAttribution: MediaAttributionStore,
+  refreshAgain: () => void,
 ): Promise<CancelLibraryItemResponse> {
   const serviceConfig = config.services[service];
   if (!serviceConfig.apiKey) {
@@ -204,7 +206,7 @@ export async function cancelRequestedTitle(
   } catch {
     // The arr delete already succeeded; Jellyfin will notice on its next scan.
   }
-  scheduleJellyfinRefresh(config);
+  refreshAgain();
 
   return {
     status: "cancelled",
@@ -498,11 +500,24 @@ export async function deleteJellyfinTitle(
 }
 
 /** Jellyfin can miss files deleted midway through a scan; ask once more later. */
-function scheduleJellyfinRefresh(config: AppConfig): void {
-  const timer = setTimeout(() => {
-    void refreshJellyfinLibrary(config).catch(() => undefined);
-  }, 1_500);
-  timer.unref?.();
+export function delayedLibraryRefresh(app: FastifyInstance, config: AppConfig): () => void {
+  const timers = new Set<NodeJS.Timeout>();
+  const running = new Set<Promise<void>>();
+  app.addHook("onClose", async () => {
+    for (const timer of timers) clearTimeout(timer);
+    timers.clear();
+    await Promise.allSettled(running);
+  });
+  return () => {
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      const refresh = refreshJellyfinLibrary(config).catch(() => {});
+      running.add(refresh);
+      void refresh.finally(() => running.delete(refresh));
+    }, 1_500);
+    timers.add(timer);
+    timer.unref?.();
+  };
 }
 
 async function loadRequestedLibrary(
