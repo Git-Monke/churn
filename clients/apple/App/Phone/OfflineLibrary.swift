@@ -108,6 +108,17 @@ final class OfflineLibrary {
         try? String(contentsOf: directory.appending(path: "captions/\(id).vtt"), encoding: .utf8)
     }
 
+    /// Saved captions, fetching them from Churn first if the download didn't
+    /// get them (extracting them from a file can outlast a server request).
+    func loadCaptions(_ id: String, client: ChurnClient?) async -> String? {
+        if let text = captions(id) { return text }
+        guard let client, let item = try? await client.playback(itemId: id, quality: Self.quality),
+              let track = CaptionPreference.best(item.subtitles),
+              let text = try? await client.subtitles(track) else { return nil }
+        storeCaptions(text, id: id)
+        return text
+    }
+
     /// The next saved episode of the same show, to go on to offline.
     func next(after id: String) -> NextEpisode? {
         guard let title = shelf.title(id), title.isEpisode,
@@ -125,7 +136,10 @@ final class OfflineLibrary {
         problems[itemId] = nil
         do {
             let item = try await client.playback(itemId: itemId, quality: Self.quality)
-            guard let url = client.resolve(item.streamUrl) else { throw ChurnError.invalidAddress }
+            // HLS subtitle renditions stay remote URLs inside a .movpkg; AVPlayer
+            // fetches them when captions are enabled and stalls when they fail.
+            let extra = item.playbackMethod == .hls ? [URLQueryItem(name: "subtitles", value: "none")] : []
+            guard let url = client.resolve(item.streamUrl, adding: extra) else { throw ChurnError.invalidAddress }
             try shelf.add(OfflineTitle(item: item, seriesId: seriesId, addedAt: .now))
             switch item.playbackMethod {
             case .hls:
@@ -263,7 +277,11 @@ final class OfflineLibrary {
     private func saveCaptions(_ item: PlaybackItem, client: ChurnClient) async {
         guard let track = CaptionPreference.best(item.subtitles),
               let text = try? await client.subtitles(track) else { return }
-        let destination = directory.appending(path: "captions/\(item.id).vtt")
+        storeCaptions(text, id: item.id)
+    }
+
+    private func storeCaptions(_ text: String, id: String) {
+        let destination = directory.appending(path: "captions/\(id).vtt")
         try? FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? Data(text.utf8).write(to: destination, options: .atomic)
     }

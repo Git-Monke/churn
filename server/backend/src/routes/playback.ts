@@ -114,6 +114,11 @@ const HlsQuery = Type.Object({
   playSessionId: Type.Optional(PlaybackIdParam),
   client: Type.Optional(stringEnum(["web", "tvos"])),
   quality: Type.Optional(PlaybackQuality),
+  // Offline downloads omit HLS subtitle renditions, which AVAssetDownloadURLSession
+  // leaves pointing at remote URLs and then stalls on during local playback.
+  subtitles: Type.Optional(
+    stringEnum(["none"], { description: "`none` leaves HLS subtitle renditions out of the manifest." }),
+  ),
   ...TrackQuery,
   ...DirectQuery,
 });
@@ -128,6 +133,8 @@ const MEDIA_RESPONSES = {
 };
 
 const HLS_ASSET_PATTERN = /^[A-Za-z0-9._~/-]{1,512}$/;
+const SUBTITLE_TIMEOUT_MS = 30_000;
+
 const MEDIA_HEADERS = [
   "content-type",
   "content-length",
@@ -373,6 +380,7 @@ export function registerPlaybackRoutes(
         resolveTracks(source, requestedTracks(request.query)),
         new Set((request.query.direct ?? "").split(",").filter(Boolean)),
         playbackClient,
+        request.query.subtitles !== "none",
       );
       return proxyUpstreamMedia(
         request,
@@ -609,9 +617,11 @@ export function registerPlaybackRoutes(
       const itemId = request.params.itemId;
       const mediaSourceId = request.query.mediaSourceId;
       const index = Number(request.params.index);
+      // Jellyfin extracts text subtitles with ffmpeg on first request, which
+      // routinely takes longer than the default 5s request timeout.
       const client = createJellyfinClient(
         config.services.jellyfin,
-        config.requestTimeoutMs,
+        Math.max(config.requestTimeoutMs, SUBTITLE_TIMEOUT_MS),
         auth.accessToken,
         {
           deviceId: auth.deviceId,

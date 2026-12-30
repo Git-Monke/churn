@@ -969,6 +969,14 @@ describe("playback client profiles", () => {
     expect(params.get("SegmentContainer")).toBe("mp4");
   });
 
+  it("can leave subtitle renditions out of an Apple TV manifest for downloads", () => {
+    const params = new URL(
+      buildJellyfinHlsUrl("https://media.test", "item-1", mkvHevc, "session-1", "medium", {}, undefined, "tvos", false),
+    ).searchParams;
+    expect(params.has("EnableSubtitlesInManifest")).toBe(false);
+    expect(params.has("SubtitleMethod")).toBe(false);
+  });
+
   it("keeps the browser's transcode as it was", () => {
     const params = new URL(
       buildJellyfinHlsUrl("https://media.test", "item-1", mkvHevc, "session-1"),

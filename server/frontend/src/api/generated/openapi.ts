@@ -3880,6 +3880,8 @@ export interface operations {
                 playSessionId?: string;
                 client?: "web" | "tvos";
                 quality?: "max" | "high" | "medium" | "low";
+                /** @description `none` leaves HLS subtitle renditions out of the manifest. */
+                subtitles?: "none";
                 /** @description `index` of the audio track to play; the file's default when omitted. */
                 audio?: string;
                 /** @description `index` of a `burnIn` subtitle track to draw into the picture. */

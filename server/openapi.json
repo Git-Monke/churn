@@ -5918,6 +5918,18 @@
           {
             "schema": {
               "type": "string",
+              "enum": [
+                "none"
+              ]
+            },
+            "in": "query",
+            "name": "subtitles",
+            "required": false,
+            "description": "`none` leaves HLS subtitle renditions out of the manifest."
+          },
+          {
+            "schema": {
+              "type": "string",
               "pattern": "^[0-9]{1,4}$"
             },
             "in": "query",

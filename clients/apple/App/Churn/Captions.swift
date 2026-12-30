@@ -8,9 +8,9 @@ import UIKit
 ///
 /// When the stream carries subtitle tracks (Churn's HLS streams do), the
 /// player's own subtitle menu shows them and this only applies the viewer's
-/// choice and remembers changes. When it doesn't (a file played as it is, or
-/// a download), this draws the chosen WebVTT track over the video, and on
-/// Apple TV adds a Subtitles menu to the player's controls.
+/// choice and remembers changes. When it doesn't, or for a download (`preferDrawn`,
+/// whose HLS subtitle tracks would point at remote URLs), this draws the chosen
+/// WebVTT track over the video, and on Apple TV adds a Subtitles menu to the player's controls.
 @MainActor
 final class CaptionsDriver {
     private let player: AVPlayer
@@ -20,6 +20,9 @@ final class CaptionsDriver {
     private let load: ((PlaybackSubtitle) async throws -> String)?
     /// A download's saved captions, used when nothing can be fetched.
     private let saved: CaptionTrack?
+    /// Draw `saved` over the picture even if the asset lists subtitle tracks
+    /// (a download's HLS subtitle tracks point at remote URLs, not local files).
+    private let preferDrawn: Bool
 
     private var group: AVMediaSelectionGroup?
     private var shown: PlaybackSubtitle?
@@ -31,19 +34,32 @@ final class CaptionsDriver {
     private var videoBoundsObservation: NSKeyValueObservation?
 
     init(player: AVPlayer, item: AVPlayerItem, controller: AVPlayerViewController,
-         tracks: [PlaybackSubtitle], saved: String? = nil,
+         tracks: [PlaybackSubtitle], saved: String? = nil, preferDrawn: Bool = false,
          load: ((PlaybackSubtitle) async throws -> String)? = nil) {
         self.player = player
         self.item = item
         self.controller = controller
         self.tracks = tracks
         self.saved = saved.map(CaptionTrack.init(webVTT:))
+        self.preferDrawn = preferDrawn
         self.load = load
     }
 
     func start() async {
-        if let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
-           !group.options.filter({ !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) }).isEmpty {
+        let inStream = try? await item.asset.loadMediaSelectionGroup(for: .legible)
+        if preferDrawn {
+            if let group = inStream, !group.options.isEmpty {
+                // Never let AVPlayer select a download's remote subtitle renditions:
+                // fetching them fails offline and stalls playback. Draw captions instead.
+                self.group = group
+                item.select(nil, in: group)
+                tokens.append(NotificationCenter.default.addObserver(
+                    forName: AVPlayerItem.mediaSelectionDidChangeNotification, object: item, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.preferDrawnSelection() }
+                })
+            }
+        } else if let group = inStream,
+                  !group.options.filter({ !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) }).isEmpty {
             self.group = group
             applyInStream()
             tokens.append(NotificationCenter.default.addObserver(
@@ -103,6 +119,16 @@ final class CaptionsDriver {
         var next = CaptionPreference.current
         next.on = option != nil
         if let tag = option?.extendedLanguageTag ?? option?.locale?.identifier { next.language = tag }
+        if next != CaptionPreference.current { CaptionPreference.current = next }
+    }
+
+    /// A pick in the player's own subtitle menu on a download turns drawn captions
+    /// on rather than selecting an HLS track fetched over the network.
+    private func preferDrawnSelection() {
+        guard let group, item.currentMediaSelection.selectedMediaOption(in: group) != nil else { return }
+        item.select(nil, in: group)
+        var next = CaptionPreference.current
+        next.on = true
         if next != CaptionPreference.current { CaptionPreference.current = next }
     }
 

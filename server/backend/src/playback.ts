@@ -657,6 +657,7 @@ export function buildJellyfinHlsUrl(
   tracks: PlaybackTracks = {},
   formats: ReadonlySet<string> = new Set(),
   client: PlaybackClientId = "web",
+  includeSubtitles = true,
 ): string {
   const { height: maxHeight, bitrate: videoBitrate } = qualityTranscodeCaps(
     source,
@@ -684,7 +685,7 @@ export function buildJellyfinHlsUrl(
     params.set("AllowAudioStreamCopy", "true");
     params.set("VideoBitrate", String(Math.max(sourceBitrate(source), MIN_TRANSCODE_BITRATE)));
   }
-  if (hls.subtitlesInManifest && tracks.subtitle === undefined) {
+  if (includeSubtitles && hls.subtitlesInManifest && tracks.subtitle === undefined) {
     params.set("EnableSubtitlesInManifest", "true");
     params.set("SubtitleMethod", "Hls");
   }

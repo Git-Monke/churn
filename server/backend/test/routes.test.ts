@@ -6286,6 +6286,75 @@ describe("playback", () => {
     await app.close();
   });
 
+  it("can leave HLS subtitle renditions out of the manifest for downloads", async () => {
+    const fetchMock = installFetch((url) => {
+      if (url.includes("/PlaybackInfo?")) {
+        return jsonResponse(playbackInfo);
+      }
+      if (url.includes("/Videos/item-1/master.m3u8?")) {
+        return new Response("#EXTM3U\nmain.m3u8\n", {
+          headers: { "content-type": "application/vnd.apple.mpegurl" },
+        });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+    const app = await buildAuthedServer(makeConfig());
+
+    const streaming = await app.inject({
+      method: "GET",
+      url: "/api/playback/items/item-1/hls.m3u8?mediaSourceId=source-1&client=tvos",
+    });
+    expect(streaming.statusCode).toBe(200);
+    const download = await app.inject({
+      method: "GET",
+      url: "/api/playback/items/item-1/hls.m3u8?mediaSourceId=source-1&client=tvos&subtitles=none",
+    });
+    expect(download.statusCode).toBe(200);
+
+    const masterUrls = fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes("/Videos/item-1/master.m3u8?"))
+      .map((url) => new URL(url).searchParams);
+    expect(masterUrls).toHaveLength(2);
+    expect(masterUrls[0]?.get("EnableSubtitlesInManifest")).toBe("true");
+    expect(masterUrls[0]?.get("SubtitleMethod")).toBe("Hls");
+    expect(masterUrls[1]?.has("EnableSubtitlesInManifest")).toBe(false);
+    expect(masterUrls[1]?.has("SubtitleMethod")).toBe(false);
+    await app.close();
+  });
+
+  it("allows longer than requestTimeoutMs for extracting subtitles", async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    try {
+      let subtitleSignal: AbortSignal | null | undefined;
+      installFetch((url, init) => {
+        if (url.includes("/Videos/item-1/source-1/Subtitles/2/Stream.vtt")) {
+          subtitleSignal = init?.signal;
+          return new Response("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n", {
+            headers: { "content-type": "text/vtt" },
+          });
+        }
+        throw new Error(`unexpected URL ${url}`);
+      });
+      const config = makeConfig();
+      const app = await buildAuthedServer(config);
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/playback/items/item-1/subtitles/2?mediaSourceId=source-1",
+      });
+
+      expect(response.statusCode).toBe(200);
+      const callIndex = timeoutSpy.mock.results.findIndex((result) => result.value === subtitleSignal);
+      expect(callIndex).toBeGreaterThanOrEqual(0);
+      const timeoutMs = timeoutSpy.mock.calls[callIndex]?.[0] as number;
+      expect(timeoutMs).toBeGreaterThanOrEqual(30_000);
+      expect(timeoutMs).toBeGreaterThan(config.requestTimeoutMs);
+      await app.close();
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
+
   it("adds the next episode from Jellyfin's series list", async () => {
     installEpisodeFetch(
       {

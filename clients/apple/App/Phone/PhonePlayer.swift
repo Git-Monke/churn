@@ -172,12 +172,16 @@ final class ItemSession {
         var tracks: [PlaybackSubtitle] = []
         var loadCaptions: ((PlaybackSubtitle) async throws -> String)?
         var savedCaptions: String?
+        var preferDrawnCaptions = false
     }
 
-    private func saved() -> Source? {
+    private func saved() async -> Source? {
         let id = request.itemId
         guard let url = offline.playableURL(id), let title = offline.title(id) else { return nil }
         let (client, offline) = (client, offline)
+        let cookies = client.map { HTTPCookieStorage.shared.cookies(for: $0.baseURL) ?? [] } ?? []
+        let captionsClient: ChurnClient? = NetworkWatch.shared.isOnline ? client : nil
+        let savedCaptions = await offline.loadCaptions(id, client: captionsClient)
         let reporter = PlaybackReporter(playSessionId: title.playSessionId, mediaSourceId: title.mediaSourceId,
                                         playbackMethod: title.playbackMethod.rawValue) { kind, report in
             var sent = false
@@ -186,12 +190,13 @@ final class ItemSession {
             }
             await offline.played(id, positionTicks: report.positionTicks, sent: sent)
         }
-        return Source(asset: AVURLAsset(url: url),
+        return Source(asset: AVURLAsset(url: url, options: [AVURLAssetHTTPCookiesKey: cookies]),
                       metadata: Self.metadata(name: title.name, series: title.seriesName, season: title.seasonNumber,
                                               episode: title.episodeNumber, overview: title.overview),
                       positionTicks: OfflineStart.positionTicks(local: title, churn: churnPosition),
                       runtimeTicks: title.runtimeTicks, next: offline.next(after: id), reporter: reporter,
-                      savedCaptions: offline.captions(id))
+                      savedCaptions: savedCaptions,
+                      preferDrawnCaptions: title.playbackMethod == .hls)
     }
 
     private func streamed() async throws -> Source {
@@ -221,7 +226,7 @@ final class ItemSession {
     func start(in controller: AVPlayerViewController) async {
         do {
             let source: Source
-            if let saved = saved() { source = saved } else { source = try await streamed() }
+            if let saved = await saved() { source = saved } else { source = try await streamed() }
             guard !closed else { return }
             let playerItem = AVPlayerItem(asset: source.asset)
             playerItem.externalMetadata = source.metadata
@@ -246,7 +251,7 @@ final class ItemSession {
             observe(player, playerItem)
             let captions = CaptionsDriver(player: player, item: playerItem, controller: controller,
                                           tracks: source.tracks, saved: source.savedCaptions,
-                                          load: source.loadCaptions)
+                                          preferDrawn: source.preferDrawnCaptions, load: source.loadCaptions)
             self.captions = captions
             Task { await captions.start() }
             player.play()
