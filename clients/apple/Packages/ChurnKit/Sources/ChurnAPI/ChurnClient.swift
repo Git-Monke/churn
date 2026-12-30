@@ -219,11 +219,13 @@ public struct ChurnClient: Sendable, Equatable {
     }
 
     /// How to play an item, with Apple TV formats (`client=tvos`).
-    public func playback(itemId: String, quality: PlaybackQuality = .max) async throws -> PlaybackItem {
-        let response: PlaybackItemResponse = try await send(request(url("playback/items/\(itemId)", query: [
+    public func playback(itemId: String, quality: PlaybackQuality = .max, download: Bool = false) async throws -> PlaybackItem {
+        var query = [
             URLQueryItem(name: "quality", value: quality.rawValue),
             URLQueryItem(name: "client", value: "tvos"),
-        ])))
+        ]
+        if download { query.append(URLQueryItem(name: "download", value: "1")) }
+        let response: PlaybackItemResponse = try await send(request(url("playback/items/\(itemId)", query: query)))
         guard let item = response.item else {
             throw ChurnError.http(status: 200, code: response.state, message: response.detail ?? String(localized: "Churn can't play this.", bundle: .module))
         }

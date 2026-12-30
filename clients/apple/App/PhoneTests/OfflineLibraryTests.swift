@@ -181,6 +181,111 @@ import Testing
         #expect(reopened.title("j1")?.name == "Arrival")
     }
 
+    @Test func concurrentDownloadCallsOnlyStartOneDownload() async {
+        churn.answer("GET playback/items/j1", Fixture.playback("j1"))
+        let slow = SlowTransport(wrapping: churn, delayMs: 120)
+        let slowClient = ChurnClient(baseURL: StubChurn.baseURL, token: "t", transport: slow)
+
+        async let first: Void = library.download("j1", seriesId: nil, client: slowClient)
+        async let second: Void = library.download("j1", seriesId: nil, client: slowClient)
+        async let third: Void = library.download("j1", seriesId: nil, client: slowClient)
+        _ = await (first, second, third)
+
+        #expect(churn.requests.filter { $0 == "GET playback/items/j1" }.count == 1)
+        #expect(library.title("j1")?.state == .downloading(progress: 0))
+    }
+
+    @Test func askingAgainWhileDownloadingDoesNotRestartProgress() async {
+        await started()
+        library.progressed("j1", 0.42)
+        let callsBefore = churn.requests.filter { $0 == "GET playback/items/j1" }.count
+        await library.download("j1", seriesId: nil, client: client)
+        #expect(churn.requests.filter { $0 == "GET playback/items/j1" }.count == callsBefore)
+        #expect(library.title("j1")?.state == .downloading(progress: 0.42))
+    }
+
+    @Test func aSavedDownloadIsNotRedownloadedOrOverwrittenByErrors() async {
+        await started()
+        library.fileArrived("j1", at: file(named: "movie.mp4"), response: nil)
+        library.finished("j1", error: nil)
+        guard case .ready = library.title("j1")?.state else {
+            Issue.record("Expected a saved download")
+            return
+        }
+        let callsBefore = churn.requests.filter { $0 == "GET playback/items/j1" }.count
+
+        await library.download("j1", seriesId: nil, client: client)
+        library.finished("j1", error: URLError(.networkConnectionLost))
+
+        #expect(churn.requests.filter { $0 == "GET playback/items/j1" }.count == callsBefore)
+        #expect(library.title("j1")?.state == .ready)
+        #expect(library.playableURL("j1") != nil)
+    }
+
+    @Test func aDownloadThatCompletesAfterAnEarlierErrorStillBecomesReady() async throws {
+        await started()
+        let errorResponse = HTTPURLResponse(url: StubChurn.baseURL, statusCode: 500, httpVersion: nil, headerFields: nil)!
+        library.fileArrived("j1", at: file(named: "failed.mp4"), response: errorResponse)
+        guard case .failed = library.title("j1")?.state else {
+            Issue.record("Expected a failed state before the healthy task arrives")
+            return
+        }
+
+        // The other, healthy task for this item then finishes and puts its file in place.
+        let incoming = folder.appending(path: "late.movpkg")
+        try FileManager.default.createDirectory(at: incoming, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 4096).write(to: incoming.appending(path: "part"))
+        library.willSave("j1", at: incoming)
+        library.finished("j1", error: nil)
+
+        #expect(library.title("j1")?.state == .ready)
+        #expect(library.playableURL("j1") != nil)
+    }
+
+    @Test func finishingWithAMissingFileKeepsAnExistingFailureReason() async {
+        await started()
+        library.willSave("j1", at: folder.appending(path: "missing.movpkg"))
+        let errorResponse = HTTPURLResponse(url: StubChurn.baseURL, statusCode: 500, httpVersion: nil, headerFields: nil)!
+        library.fileArrived("j1", at: file(named: "err.mp4"), response: errorResponse)
+        library.finished("j1", error: nil)
+        #expect(library.title("j1")?.state == .failed("Churn answered 500."))
+        #expect(library.playableURL("j1") == nil)
+    }
+
+    @Test func removingWhileTheStreamIsLoadingDoesNotAddTheTitleBack() async {
+        churn.answer("GET playback/items/j1", Fixture.playback("j1"))
+        let slow = SlowTransport(wrapping: churn, delayMs: 120)
+        let slowClient = ChurnClient(baseURL: StubChurn.baseURL, token: "t", transport: slow)
+
+        async let loading: Void = library.download("j1", seriesId: nil, client: slowClient)
+        try? await Task.sleep(for: .milliseconds(30))
+        await library.remove("j1")
+        _ = await loading
+
+        #expect(library.title("j1") == nil)
+        #expect(library.problem("j1") == nil)
+    }
+
+    @Test func backgroundSessionCompletionHandlersRunOnceOnFinishEvents() {
+        let identifier = "test.bg.\(UUID().uuidString)"
+        let calls = Counter()
+        BackgroundSessionEvents.store({ calls.increment() }, for: identifier)
+        #expect(calls.value == 0)
+
+        BackgroundSessionEvents.finished(identifier)
+        BackgroundSessionEvents.finished(identifier)
+        #expect(calls.value == 1)
+
+        // A different session's handler is untouched.
+        let otherId = "test.bg.\(UUID().uuidString)"
+        let other = Counter()
+        BackgroundSessionEvents.store({ other.increment() }, for: otherId)
+        BackgroundSessionEvents.finished(identifier)
+        #expect(other.value == 0)
+        BackgroundSessionEvents.finished(otherId)
+        #expect(other.value == 1)
+    }
+
     @Test(arguments: [
         ("/.nofollow\(URL.homeDirectory.path)/Library/x.movpkg", "Library/x.movpkg"),
         ("\(URL.homeDirectory.path)/Documents/a.mp4", "Documents/a.mp4"),
@@ -188,6 +293,28 @@ import Testing
     ])
     func pathsAreKeptRelativeToHome(_ path: String, _ expected: String) {
         #expect(OfflineLibrary.homeRelative(URL(filePath: path)) == expected)
+    }
+}
+
+/// Counts callbacks from concurrent contexts safely.
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int { lock.lock(); defer { lock.unlock() }; return count }
+    func increment() { lock.lock(); count += 1; lock.unlock() }
+}
+
+/// Holds each request briefly so overlapping `download` calls can be tested.
+private struct SlowTransport: HTTPTransport {
+    let base: StubChurn
+    let delayMs: UInt64
+    init(wrapping base: StubChurn, delayMs: UInt64) {
+        self.base = base
+        self.delayMs = delayMs
+    }
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        try? await Task.sleep(for: .milliseconds(delayMs))
+        return try await base.send(request)
     }
 }
 

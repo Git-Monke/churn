@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppConfig } from "../src/config.js";
 import { buildServer } from "./support/build-server.js";
 import {
+  createDownloadTokenStore,
   createLoginThrottle,
   createMemorySessionStore,
   hashSessionId,
@@ -301,6 +302,31 @@ describe("session cookies", () => {
       maxAge: 7 * 24 * 60 * 60,
       secure: false,
     });
+  });
+});
+
+describe("download token store", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("resolves tokens to their session only until they expire", () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const store = createDownloadTokenStore(60_000);
+
+    const first = store.mint("session-a");
+    const second = store.mint("session-b");
+    expect(first).not.toBe(second);
+    expect(store.resolve(first)).toBe("session-a");
+    expect(store.resolve(second)).toBe("session-b");
+    expect(store.resolve("not-a-token")).toBeUndefined();
+
+    now += 60_000;
+    expect(store.resolve(first)).toBeUndefined();
+    expect(store.resolve(second)).toBeUndefined();
+    const third = store.mint("session-c");
+    expect(store.resolve(third)).toBe("session-c");
   });
 });
 

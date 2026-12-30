@@ -210,5 +210,11 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
                      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         RemotePush.shared.received(deviceToken)
     }
+
+    func application(_ application: UIApplication,
+                     handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        BackgroundSessionEvents.store(completionHandler, for: identifier)
+    }
 }
 #endif

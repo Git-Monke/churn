@@ -6587,6 +6587,111 @@ describe("playback", () => {
     await app.close();
   });
 
+  it("lets offline HLS downloads exchange a download token for the session cookie", async () => {
+    installFetch((url) => {
+      if (url.includes("/PlaybackInfo?")) {
+        return jsonResponse({
+          PlaySessionId: "session-1",
+          MediaSources: [
+            {
+              Id: "source-1",
+              Container: "mkv",
+              Bitrate: 8_785_944,
+              SupportsDirectPlay: false,
+              SupportsTranscoding: true,
+              MediaStreams: [
+                { Type: "Video", Codec: "hevc", Height: 1080 },
+                { Type: "Audio", Codec: "eac3", Channels: 6, Index: 1 },
+              ],
+            },
+          ],
+        });
+      }
+      if (/\/Items\/item-1\?/.test(url)) {
+        return jsonResponse({ Id: "item-1", Name: "Episode 1", Type: "Episode", RunTimeTicks: 12_000_000_000 });
+      }
+      if (url.includes("/Videos/item-1/master.m3u8?")) {
+        return new Response("#EXTM3U\nmain.m3u8?api_key=test-user-token\n", {
+          headers: { "content-type": "application/vnd.apple.mpegurl" },
+        });
+      }
+      if (url.includes("/Videos/item-1/hls1/main/0.ts")) {
+        return new Response("segment-bytes", { headers: { "content-type": "video/mp2t" } });
+      }
+      throw new Error(`unexpected URL ${url}`);
+    });
+
+    // Raw app so individual requests can omit the cookie, as AVAssetDownloadURLSession does.
+    const app = await buildServer(makeConfig());
+    const cookie = await login(app);
+
+    // Normal streaming keeps a clean streamUrl and never sets download cookies.
+    const streaming = await app.inject({
+      method: "GET",
+      url: "/api/playback/items/item-1?client=tvos&quality=max",
+      headers: { cookie },
+    });
+    expect(streaming.statusCode).toBe(200);
+    expect(streaming.json().item.streamUrl).not.toContain("dl=");
+
+    const metadata = await app.inject({
+      method: "GET",
+      url: "/api/playback/items/item-1?client=tvos&quality=max&download=1",
+      headers: { cookie },
+    });
+    expect(metadata.statusCode).toBe(200);
+    const streamUrl = metadata.json().item.streamUrl as string;
+    expect(streamUrl).toContain("dl=");
+
+    // AVAssetDownloadURLSession's first playlist fetch arrives with no cookie:
+    // the token authenticates it and Set-Cookie hands churn_session to its jar.
+    const firstPlaylist = await app.inject({ method: "GET", url: streamUrl });
+    expect(firstPlaylist.statusCode).toBe(200);
+    const setCookie = firstPlaylist.headers["set-cookie"];
+    const setCookieText = Array.isArray(setCookie) ? setCookie.join(";") : (setCookie ?? "");
+    expect(setCookieText).toContain(`${cookie};`);
+    expect(setCookieText.toLowerCase()).toContain("httponly");
+    expect(firstPlaylist.body).toContain("/api/playback/items/item-1/jellyfin/main.m3u8");
+
+    // Segments and subtitles arrive with the cookie set on the playlist (and no dl param).
+    const segmentWithCookie = await app.inject({
+      method: "GET",
+      url: "/api/playback/items/item-1/jellyfin/hls1/main/0.ts?PlaySessionId=session-1",
+      headers: { cookie: cookie },
+    });
+    expect(segmentWithCookie.statusCode).toBe(200);
+    expect(segmentWithCookie.body).toBe("segment-bytes");
+
+    // Without either the session cookie or the download token, media stays locked.
+    expect(
+      (
+        await app.inject({
+          method: "GET",
+          url: "/api/playback/items/item-1/jellyfin/hls1/main/0.ts?PlaySessionId=session-1",
+        })
+      ).statusCode,
+    ).toBe(401);
+
+    // A download token only works on playback GET/HEAD routes, never elsewhere.
+    const token = new URL(streamUrl, "http://localhost").searchParams.get("dl")!;
+    expect((await app.inject({ method: "GET", url: `/api/library?dl=${token}` })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: `/api/vpn?dl=${token}` })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/api/playback/items/item-1/stream?dl=wrong-token" })).statusCode).toBe(401);
+
+    // A bogus dl parameter on a valid session cookie does not break normal auth.
+    expect(
+      (
+        await app.inject({
+          method: "GET",
+          url: "/api/playback/items/item-1/jellyfin/hls1/main/0.ts?dl=wrong-token",
+          headers: { cookie },
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    await app.close();
+  });
+
   it("copies browser-decodable MKV video into HLS while converting audio", async () => {
     const cases = [
       {
