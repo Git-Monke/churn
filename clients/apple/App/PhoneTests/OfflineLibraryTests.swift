@@ -65,6 +65,35 @@ import Testing
         #expect(library.captions("j1")?.contains("Hello") == true)
     }
 
+    @Test func captionsThatFailedToDownloadAreFetchedLaterAndSaved() async {
+        let subtitles = [["index": 2, "title": "English", "language": "eng", "url": "/api/v1/playback/items/j1/subtitles/2"]]
+        // Subtitle route not stubbed yet: the download's own caption fetch fails.
+        await started(subtitles: subtitles)
+        #expect(library.captions("j1") == nil)
+
+        churn.answer("GET playback/items/j1/subtitles/2", "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n")
+        let fetched = await library.loadCaptions("j1", client: client)
+        #expect(fetched?.contains("Hi") == true)
+        #expect(library.captions("j1")?.contains("Hi") == true)
+
+        // Saved to disk: later plays use it without the network or another fetch.
+        churn.offline = true
+        let before = churn.requests.count
+        let offline = await library.loadCaptions("j1", client: client)
+        #expect(offline == fetched)
+        #expect(churn.requests.count == before)
+    }
+
+    @Test func savedCaptionsAreNotFetchedAgainAndOfflineWithoutThemIsNil() async {
+        churn.answer("GET playback/items/j1/subtitles/2", "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nSaved\n")
+        await started(subtitles: [["index": 2, "title": "English", "language": "eng", "url": "/api/v1/playback/items/j1/subtitles/2"]])
+        let saved = await library.loadCaptions("j1", client: client)
+        #expect(saved?.contains("Saved") == true)
+        #expect(churn.requests.filter { $0 == "GET playback/items/j1/subtitles/2" }.count == 1)
+
+        #expect(await library.loadCaptions("j2", client: nil) == nil)
+    }
+
     @Test func progressIsKeptInWholePercents() async {
         await started()
         library.progressed("j1", 0.123)
