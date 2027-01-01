@@ -220,7 +220,7 @@ export function LoginPage() {
 
   return (
     <main className="login-main flex min-h-dvh items-center justify-center px-4 py-8">
-      <div className="flex w-full max-w-2xl flex-col gap-6">
+      <Card className="w-full max-w-2xl gap-6 rounded-3xl p-6 sm:p-8">
         <div className="flex flex-col gap-1 text-center">
           <h1 className="font-heading text-3xl font-semibold tracking-tight">Churn</h1>
           <p className="text-sm text-muted-foreground">
@@ -423,7 +423,7 @@ export function LoginPage() {
                             (passkeySetup && !profile.passwordSet)
                           }
                           onClick={() => void selectProfile(profile)}
-                          className="flex size-24 items-center justify-center border border-border bg-muted font-heading font-semibold tracking-tight text-foreground transition-colors hover:border-primary hover:bg-primary/10 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-primary sm:size-26 fire:size-20"
+                          className="flex size-24 items-center justify-center rounded-md border border-border bg-control font-heading font-semibold tracking-tight text-foreground transition-colors hover:border-primary hover:bg-primary/10 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-primary sm:size-26 fire:size-20"
                         >
                           <span
                             className={
@@ -463,7 +463,7 @@ export function LoginPage() {
                         setPasswordMode(passkeySetup ? "setup" : "sign-in");
                         setError(null);
                       }}
-                      className="flex size-24 items-center justify-center border border-input text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-primary sm:size-26 fire:size-20"
+                      className="flex size-24 items-center justify-center rounded-md border border-border bg-control text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-primary sm:size-26 fire:size-20"
                     >
                       <ShieldIcon className="size-8" strokeWidth={1.5} />
                     </button>
@@ -517,7 +517,7 @@ export function LoginPage() {
         )}
 
         {showProbe ? <ProbePanel /> : null}
-      </div>
+      </Card>
     </main>
   );
 }
@@ -686,7 +686,7 @@ function ProbePanel() {
   return (
     <section
       aria-label="Display probe"
-      className="border border-border bg-card p-3 text-xs text-muted-foreground"
+      className="rounded-lg border border-border bg-control p-3 text-xs text-muted-foreground"
     >
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         {rows.map(([label, value]) => (

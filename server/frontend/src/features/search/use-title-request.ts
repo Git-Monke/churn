@@ -25,10 +25,9 @@ interface RequestMutationVariables {
   result: RequestableResult;
 }
 
-export function useTitleRequest() {
-  const queryClient = useQueryClient();
-  const [requestErrors, setRequestErrors] = useState<Record<string, string>>({});
-  const [requestLinks, setRequestLinks] = useState(() =>
+ export function useTitleRequest() {
+   const queryClient = useQueryClient();
+   const [requestLinks, setRequestLinks] = useState(() =>
     queryClient.getQueryData<Record<string, string>>(["search-request-links"]) ?? {},
   );
 
@@ -90,7 +89,7 @@ export function useTitleRequest() {
       void queryClient.invalidateQueries({ queryKey: ["activity"] });
       void queryClient.invalidateQueries({ queryKey: ["requested-library"] });
     },
-    onError: (error, { result }) => reportRequestError(result.key, error.message),
+     onError: (error, { result }) => reportRequestError(result, error.message),
   });
 
   const requestingKey =
@@ -98,16 +97,18 @@ export function useTitleRequest() {
       ? requestKey(requestMutation.variables.input)
       : null;
 
-  function reportRequestError(key: string, message: string) {
-    setRequestErrors((errors) => ({ ...errors, [key]: message }));
-  }
+   function reportRequestError(result: RequestableResult, message: string) {
+     toast.error(`Could not request ${formatTitle(result.title, result.year)}`, {
+       description: message,
+     });
+   }
 
   function handleRequest(result: RequestableResult) {
     if (requestMutation.isPending) return;
     const service = result.kind === "movie" ? "radarr" : "sonarr";
     const serviceOptions = optionsQuery.data?.services[service];
-    if (serviceOptions && serviceOptions.state !== "ok") {
-      reportRequestError(result.key, serviceOptions.detail ?? `${service === "sonarr" ? "Sonarr" : "Radarr"} is not ready.`);
+     if (serviceOptions && serviceOptions.state !== "ok") {
+      reportRequestError(result, serviceOptions.detail ?? `${service === "sonarr" ? "Sonarr" : "Radarr"} is not ready.`);
       return;
     }
 
@@ -116,7 +117,7 @@ export function useTitleRequest() {
       serviceDefaults.qualityProfileId === undefined ||
       !serviceDefaults.rootFolderPath
     ) {
-      reportRequestError(result.key, "Choose a quality profile and root folder in Request options, then retry.");
+      reportRequestError(result, "Choose a quality profile and root folder in Request options, then retry.");
       return;
     }
 
@@ -132,7 +133,7 @@ export function useTitleRequest() {
       } else if (result.imdbId !== undefined) {
         input = { kind: "movie", imdbId: result.imdbId, options };
       } else {
-        reportRequestError(result.key, "This movie cannot be requested because it has no TMDB ID or IMDb ID.");
+        reportRequestError(result, "This movie cannot be requested because it has no TMDB ID or IMDb ID.");
         return;
       }
     } else {
@@ -141,22 +142,16 @@ export function useTitleRequest() {
       } else if (result.imdbId !== undefined) {
         input = { kind: "series", imdbId: result.imdbId, options };
       } else {
-        reportRequestError(result.key, "This series cannot be requested because it has no TVDB ID or IMDb ID.");
+        reportRequestError(result, "This series cannot be requested because it has no TVDB ID or IMDb ID.");
         return;
       }
     }
 
-    setRequestErrors((errors) => {
-      const next = { ...errors };
-      delete next[result.key];
-      return next;
-    });
     requestMutation.mutate({ input, result });
   }
 
   return {
     requestLinks,
-    requestErrors,
     requestingKey,
     requestDisabled: optionsQuery.isLoading || requestMutation.isPending,
     handleRequest,

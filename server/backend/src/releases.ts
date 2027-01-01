@@ -191,6 +191,9 @@ function mapRelease(
     ...(tier !== undefined ? { tier, tierLabel: releaseTierLabel(tier) } : {}),
     seasonLabel: seasonLabel(seasonNumbers),
     episodeLabel: releaseEpisodeLabel(release, seasonNumbers, episodeNumbers),
+    seasonPack:
+      release.fullSeason === true ||
+      (seasonNumbers.length > 0 && episodeNumbers.length === 0),
     multiSeason:
       seasonNumbers.length > 1 ||
       rejections.some((reason) => /multi[- ]season/i.test(reason)),
@@ -416,6 +419,11 @@ function movieReleaseCanGrab(release: ServarrRelease): boolean {
  * one-click download fetches.
  */
 export function compareReleaseOptions(left: ShowRelease, right: ShowRelease): number {
+  // A blocked or otherwise unavailable release is never offered first.
+  const available = Number(right.canGrab === true) - Number(left.canGrab === true);
+  if (available !== 0) {
+    return available;
+  }
   // A cinema recording is never the first choice, however well seeded.
   const cam = Number(left.cam === true) - Number(right.cam === true);
   if (cam !== 0) {

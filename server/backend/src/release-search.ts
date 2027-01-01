@@ -31,6 +31,7 @@ import {
   releaseSeasonLabel,
   type ParsedReleaseName,
 } from "./release-name.js";
+import { blockedReleaseMessage, type ReleaseBlacklist } from "./release-blacklist.js";
 import { groupShowReleases } from "./releases.js";
 import { releasePlayback } from "./release-compat.js";
 import { isCamSource, releaseSource } from "./release-source.js";
@@ -184,6 +185,8 @@ export interface ReleaseSearchOptions {
   /** Directory for persisted release-search snapshots. */
   cacheDir: string;
   now?: () => Date;
+  /** Releases cancelled for containing an executable file. */
+  blacklist?: ReleaseBlacklist;
 }
 
 export function createReleaseSearchService(
@@ -791,10 +794,13 @@ export function createReleaseSearchService(
     indexer: JobIndexer,
     job: SearchJob,
   ): ShowRelease {
-    const canGrab = directDownloadSource(release) !== undefined;
-    const downloadDetail = canGrab
-      ? undefined
-      : "This result does not include a torrent or magnet URL. Refresh the search to try again.";
+    const blocked = options.blacklist?.find(release);
+    const canGrab = blocked === undefined && directDownloadSource(release) !== undefined;
+    const downloadDetail = blocked
+      ? blockedReleaseMessage(blocked)
+      : canGrab
+        ? undefined
+        : "This result does not include a torrent or magnet URL. Refresh the search to try again.";
     return {
       id: release.id,
       title: release.title,
@@ -808,6 +814,7 @@ export function createReleaseSearchService(
       ...(releaseEpisodeLabel(release.parsed)
         ? { episodeLabel: releaseEpisodeLabel(release.parsed) }
         : {}),
+      seasonPack: release.parsed.seasonPack,
       multiSeason: release.parsed.seasonNumbers.length > 1,
       approved: true,
       canGrab,

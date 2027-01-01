@@ -105,17 +105,24 @@ vpn_tunnel_running() {
 # vpn_direct_egress_blocked instead of comparing against a cached exit address,
 # because providers can rotate exits within one session. Sets VPN_OBSERVED_BODY
 # and VPN_OBSERVED_IP.
+# Tries ipinfo.io first (richer geo fields) and falls back to api.ipify.org,
+# because shared VPN exits get HTTP 429 rate limits from ipinfo.io while the
+# tunnel itself is healthy. An explicit VPN_CHECK_URL disables the fallback.
 vpn_fetch_observed_exit() {
-    VPN_OBSERVED_BODY=$(curl -4 -fsS \
-        --connect-timeout "${VPN_CHECK_CONNECT_TIMEOUT:-5}" \
-        --max-time "${VPN_CHECK_MAX_TIME:-15}" \
-        "${VPN_CHECK_URL:-https://ipinfo.io/json}" 2>/dev/null) || {
-        VPN_OBSERVED_BODY=
-        VPN_OBSERVED_IP=
-        return 1
-    }
-    VPN_OBSERVED_IP=$(vpn_json_value "$VPN_OBSERVED_BODY" ip)
-    [ -n "$VPN_OBSERVED_IP" ]
+    urls=${VPN_CHECK_URL:-"https://ipinfo.io/json https://api.ipify.org?format=json"}
+    for url in $urls; do
+        VPN_OBSERVED_BODY=$(curl -4 -fsS \
+            --connect-timeout "${VPN_CHECK_CONNECT_TIMEOUT:-5}" \
+            --max-time "${VPN_CHECK_MAX_TIME:-15}" \
+            "$url" 2>/dev/null) || continue
+        VPN_OBSERVED_IP=$(vpn_json_value "$VPN_OBSERVED_BODY" ip)
+        if [ -n "$VPN_OBSERVED_IP" ]; then
+            return 0
+        fi
+    done
+    VPN_OBSERVED_BODY=
+    VPN_OBSERVED_IP=
+    return 1
 }
 
 # Prove the kill switch: bind the request to the non-VPN Docker interface. If

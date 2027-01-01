@@ -6,20 +6,26 @@ import cookie from "@fastify/cookie";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 
+import { routeUrlFor } from "./api-version.js";
 import {
+  createDownloadTokenStore,
   createLoginThrottle,
   createMemorySessionStore,
-  SESSION_COOKIE_NAME,
+  sessionCredential,
 } from "./auth.js";
 import type { AppConfig } from "./config.js";
+import { createPairingStore } from "./device-pairing.js";
+import { registerPairingRoutes } from "./routes/pairing.js";
 import { ApiError, UpstreamError } from "./errors.js";
 import { createLibraryScanWatcher } from "./library-scan.js";
+import { createReleaseBlacklistStore } from "./release-blacklist.js";
 import { createIntroDbCache } from "./introdb-cache.js";
 import { createIntroDbService } from "./introdb-warm.js";
 import { createDiskShareService } from "./disk-shares.js";
 import { createIndexerService } from "./indexers.js";
 import { createMediaAttributionStore } from "./media-attribution.js";
 import { createMediaCache } from "./media-cache.js";
+import { createImageCache } from "./image-cache.js";
 import { createPasskeyOriginStore, createPasskeyStore } from "./passkey-store.js";
 import { registerPasskeyRoutes } from "./routes/passkeys.js";
 import { createReleaseSearchService } from "./release-search.js";
@@ -64,6 +70,7 @@ export async function buildServer(
   const app = Fastify({
     logger: options.logger ?? false,
     trustProxy: "loopback",
+    rewriteUrl: (request) => routeUrlFor(request.url ?? "/"),
     // Validate requests without rewriting them. Coercion would turn a null
     // season into season 0 and a null position into the start of the film.
     ajv: { customOptions: { coerceTypes: false, useDefaults: false, removeAdditional: false } },
@@ -93,6 +100,10 @@ export async function buildServer(
     app.log.warn(message),
   );
   const mediaCache = createMediaCache({ cacheDir: path.join(cacheDir, "media") });
+  const imageCache = createImageCache({
+    cacheDir: path.join(cacheDir, "images"),
+    onWarning: (message) => app.log.warn(message),
+  });
   const introDb = createIntroDbService({
     config,
     mediaCache,
@@ -109,14 +120,27 @@ export async function buildServer(
     profiles: () => sessionStore.listProfiles(),
     onWarning: (message) => app.log.warn(message),
   });
+  const releaseBlacklist = createReleaseBlacklistStore({
+    stateDir: config.stateDir,
+    onWarning: (message) => app.log.warn(message),
+  });
   const releaseSearch = createReleaseSearchService(config, mediaCache, {
     cacheDir: path.join(cacheDir, "prowlarr"),
+    blacklist: releaseBlacklist,
   });
   const indexers = createIndexerService(config, {
     onChanged: () => releaseSearch.markIndexersChanged(),
   });
   const libraryScan = createLibraryScanWatcher(config, {
     onWarning: (message) => app.log.warn(message),
+    onRejected: (rejection) => {
+      void releaseBlacklist.record(rejection);
+      releaseEvents.recordBlocked({
+        name: rejection.name,
+        executable: rejection.executable,
+        ...(rejection.ownerTag ? { ownerTag: rejection.ownerTag } : {}),
+      });
+    },
   });
   libraryScan.start();
 
@@ -160,7 +184,14 @@ export async function buildServer(
   await app.register(cookie);
 
   const isPublicApi = (method: string, pathname: string): boolean => {
-    if (method === "GET" && pathname === "/api/health") {
+    if (method === "GET" && (pathname === "/api/health" || pathname === "/api/meta")) {
+      return true;
+    }
+    // A device that isn't paired yet starts pairing and polls with its own token.
+    if (method === "POST" && pathname === "/api/tv/pair/start") {
+      return true;
+    }
+    if (method === "GET" && /^\/api\/tv\/pair\/[^/]+(\/preview)?$/.test(pathname)) {
       return true;
     }
     if (method === "POST" && pathname === "/api/auth/login") {
@@ -193,6 +224,7 @@ export async function buildServer(
     return false;
   };
   app.decorateRequest("auth", null);
+  const downloadTokens = createDownloadTokenStore();
   app.addHook("onRequest", async (request, reply) => {
     const pathname = request.url.split("?")[0] ?? request.url;
     if (!pathname.startsWith("/api/")) {
@@ -215,20 +247,35 @@ export async function buildServer(
       return;
     }
 
-    const cookieValue = request.cookies[SESSION_COOKIE_NAME];
-    const record = cookieValue ? sessionStore.get(cookieValue) : undefined;
-    if (!record || !cookieValue) {
+    let credential = sessionCredential(request);
+    if (
+      !credential &&
+      (request.method === "GET" || request.method === "HEAD") &&
+      pathname.startsWith("/api/playback/")
+    ) {
+      const dl = new URL(request.url, "http://localhost").searchParams.get("dl");
+      const sessionToken = dl ? downloadTokens.resolve(dl) : undefined;
+      if (sessionToken) credential = { value: sessionToken, via: "cookie" };
+    }
+    const record = credential ? sessionStore.get(credential.value) : undefined;
+    if (!record || !credential) {
       reply.header("cache-control", "no-store");
+      // A device whose token was revoked or expired needs pairing again, not a password.
       return reply.code(401).send({
-        error: { code: "unauthenticated", message: "Sign in to continue" },
+        error:
+          credential?.via === "bearer"
+            ? { code: "device_not_paired", message: "This device isn't paired any more. Pair it again." }
+            : { code: "unauthenticated", message: "Sign in to continue" },
       });
     }
+    const cookieValue = credential.value;
     request.auth = {
       user: record.user,
       accessToken: record.accessToken,
       sessionId: cookieValue,
       deviceId: record.deviceId,
       kind: record.kind,
+      ...(record.deviceKind !== undefined ? { deviceKind: record.deviceKind } : {}),
       profileId: record.profileId,
       destroySession: () => sessionStore.destroy(cookieValue),
     };
@@ -249,22 +296,32 @@ export async function buildServer(
   registerStatusRoutes(app, config);
   registerStatsRoutes(app, config);
   registerVpnRoutes(app, config);
-  registerLibraryRoutes(app, config, releaseSearch, mediaAttribution);
-  registerPlaybackRoutes(app, config, introDb);
+  registerLibraryRoutes(app, config, releaseSearch, mediaAttribution, imageCache);
+  registerPlaybackRoutes(app, config, introDb, downloadTokens);
   registerRequestedLibraryRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
-  registerMovieRoutes(app, config, releaseSearch, diskShares, mediaAttribution);
-  registerSearchRoutes(app, config);
+  registerMovieRoutes(app, config, releaseSearch, diskShares, mediaAttribution, releaseBlacklist);
+  registerSearchRoutes(app, config, imageCache);
   registerDiscoverRoutes(app, config);
   registerRequestRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
   registerActivityRoutes(app, config, releaseEvents);
-  registerShowRoutes(app, config, releaseSearch, introDb, diskShares, mediaAttribution);
+  registerShowRoutes(app, config, releaseSearch, introDb, diskShares, mediaAttribution, releaseBlacklist);
   registerServiceRoutes(app, config);
+  registerPairingRoutes(app, config, { store: sessionStore, pairings: createPairingStore() });
 
   const hasFrontend = existsSync(path.join(config.frontendDist, "index.html"));
   if (hasFrontend) {
     await app.register(fastifyStatic, {
       root: config.frontendDist,
-      wildcard: false,
+      preCompressed: true,
+      cacheControl: false,
+      setHeaders(res, filePath) {
+        res.setHeader(
+          "cache-control",
+          filePath.includes(`${path.sep}assets${path.sep}`)
+            ? "public, max-age=31536000, immutable"
+            : "public, max-age=0",
+        );
+      },
     });
   } else {
     app.log.warn(`frontend build not found at ${config.frontendDist}; run npm run build`);

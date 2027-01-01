@@ -3,6 +3,7 @@ import { PlayIcon } from "lucide-react";
 
 import type { ActivityStatus } from "@/api/types";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import {
   DownloadStats,
@@ -72,7 +73,7 @@ export function TitlePrimaryAction({ action }: { action: TitleAction }) {
       warning: "Download needs attention",
     }[action.status ?? "downloading"];
     return (
-      <div className="motion-action-swap flex w-full max-w-md min-w-44 flex-col gap-2 border border-border px-4 py-2.5">
+      <Card className="motion-action-swap w-full max-w-md min-w-44 gap-2 px-4 py-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
           <span role="status" className="text-sm font-medium text-foreground">{label}</span>
           {action.eta ? (
@@ -94,13 +95,13 @@ export function TitlePrimaryAction({ action }: { action: TitleAction }) {
             compact
           />
         ) : null}
-      </div>
+      </Card>
     );
   }
 
   if (action.kind === "importing") {
     return (
-      <span className="inline-flex min-h-12 items-center gap-2.5 border border-primary/45 px-4 text-sm font-medium text-foreground">
+      <span role="status" className="inline-flex min-h-12 items-center gap-2.5 rounded-lg border border-primary/45 bg-control px-4 text-sm font-medium text-foreground">
         <span
           aria-hidden="true"
           className="size-2 animate-pulse rounded-full bg-primary"
@@ -111,7 +112,7 @@ export function TitlePrimaryAction({ action }: { action: TitleAction }) {
   }
 
   return (
-    <span className="inline-flex min-h-12 items-center gap-2.5 border border-primary/45 px-4 text-sm font-medium text-foreground">
+    <span role="status" className="inline-flex min-h-12 items-center gap-2.5 rounded-lg border border-primary/45 bg-control px-4 text-sm font-medium text-foreground">
       <span aria-hidden="true" className="size-2 rounded-full bg-primary" />
       Not downloaded yet
     </span>

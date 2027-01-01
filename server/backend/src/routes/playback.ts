@@ -1,10 +1,17 @@
+import { parsePlaybackClient } from "../playback-clients.js";
 import { Readable } from "node:stream";
 
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type, type Static } from "typebox";
 
-import { expireSession, requireAuth } from "../auth.js";
+import {
+  expireSession,
+  requireAuth,
+  SESSION_COOKIE_NAME,
+  sessionCookieOptions,
+  type DownloadTokenStore,
+} from "../auth.js";
 import type { AppConfig } from "../config.js";
 import { ApiError, isUnauthorized, UpstreamError } from "../errors.js";
 import { upstreamResponseError } from "../http.js";
@@ -13,6 +20,7 @@ import {
   buildJellyfinHlsUrl,
   buildJellyfinStreamUrl,
   canBrowserDirectPlay,
+  canDirectPlay,
   mapPlaybackItem,
   pickMediaSource,
   pickNextEpisode,
@@ -33,6 +41,7 @@ import {
   noContent,
   PlaybackIdParam,
   ref,
+  stringEnum,
 } from "../schemas/common.js";
 import { PlaybackItemResponse, PlaybackQuality, PlaybackReport } from "../schemas/playback.js";
 import {
@@ -87,7 +96,13 @@ const DirectQuery = {
 };
 
 const ItemQuery = Type.Object({
+  client: Type.Optional(stringEnum(["web", "tvos"])),
   quality: Type.Optional(PlaybackQuality),
+  download: Type.Optional(
+    stringEnum(["1"], {
+      description: "Marks an offline download: HLS `streamUrl` gets a one-time download token.",
+    }),
+  ),
   ...TrackQuery,
   ...DirectQuery,
 });
@@ -108,7 +123,14 @@ const StreamQuery = Type.Object({
 const HlsQuery = Type.Object({
   mediaSourceId: Type.Optional(PlaybackIdParam),
   playSessionId: Type.Optional(PlaybackIdParam),
+  client: Type.Optional(stringEnum(["web", "tvos"])),
   quality: Type.Optional(PlaybackQuality),
+  dl: Type.Optional(Type.String({ maxLength: 128 })),
+  // Offline downloads omit HLS subtitle renditions, which AVAssetDownloadURLSession
+  // leaves pointing at remote URLs and then stalls on during local playback.
+  subtitles: Type.Optional(
+    stringEnum(["none"], { description: "`none` leaves HLS subtitle renditions out of the manifest." }),
+  ),
   ...TrackQuery,
   ...DirectQuery,
 });
@@ -123,6 +145,8 @@ const MEDIA_RESPONSES = {
 };
 
 const HLS_ASSET_PATTERN = /^[A-Za-z0-9._~/-]{1,512}$/;
+const SUBTITLE_TIMEOUT_MS = 30_000;
+
 const MEDIA_HEADERS = [
   "content-type",
   "content-length",
@@ -137,6 +161,7 @@ export function registerPlaybackRoutes(
   app: FastifyInstance,
   config: AppConfig,
   introDb: IntroDbService,
+  downloadTokens: DownloadTokenStore,
 ): void {
   const api = app.withTypeProvider<TypeBoxTypeProvider>();
   const seriesImdbCache = new Map<
@@ -163,6 +188,7 @@ export function registerPlaybackRoutes(
       reply.header("cache-control", "no-store");
       const auth = requireAuth(request);
       const itemId = request.params.itemId;
+      const playbackClient = parsePlaybackClient(request.query.client);
       const quality = request.query.quality ?? "max";
       const client = createJellyfinClient(
         config.services.jellyfin,
@@ -209,16 +235,24 @@ export function registerPlaybackRoutes(
         appliedQuality === "max" &&
         picked.directPlay &&
         tracksAllowDirectPlay(picked.source, tracks) &&
-        canBrowserDirectPlay(picked.source, formats);
+        (playbackClient === "web"
+          ? canBrowserDirectPlay(picked.source, formats)
+          : canDirectPlay(picked.source, playbackClient));
       const streamUrl = directPlay
         ? playbackStreamPath(itemId, picked.source?.Id, picked.playSessionId)
-        : playbackHlsPath(
-            itemId,
-            picked.source?.Id,
-            picked.playSessionId,
-            appliedQuality,
-            tracks,
-            appliedQuality === "max" ? request.query.direct : undefined,
+        : withDownloadToken(
+            playbackHlsPath(
+              itemId,
+              picked.source?.Id,
+              picked.playSessionId,
+              appliedQuality,
+              tracks,
+              appliedQuality === "max" ? request.query.direct : undefined,
+              playbackClient,
+            ),
+            request.query.download === "1"
+              ? downloadTokens.mint(auth.sessionId)
+              : undefined,
           );
       const mapped = mapPlaybackItem(
         item,
@@ -228,6 +262,7 @@ export function registerPlaybackRoutes(
         directPlay,
         appliedQuality,
         tracks,
+        playbackClient,
       );
       if (!mapped) {
         throw new ApiError(
@@ -322,8 +357,19 @@ export function registerPlaybackRoutes(
         },
       );
 
+      if (request.query.dl !== undefined) {
+        // Teach AVAssetDownloadURLSession's cookie jar churn_session so it can
+        // authenticate the variant playlists, segments and subtitles that follow.
+        reply.setCookie(
+          SESSION_COOKIE_NAME,
+          auth.sessionId,
+          sessionCookieOptions(request, config.cookieSecure),
+        );
+      }
+
       let mediaSourceId = request.query.mediaSourceId;
       let playSessionId = request.query.playSessionId;
+      const playbackClient = parsePlaybackClient(request.query.client);
       const quality = request.query.quality ?? "max";
 
       let source;
@@ -361,6 +407,8 @@ export function registerPlaybackRoutes(
         hlsQuality,
         resolveTracks(source, requestedTracks(request.query)),
         new Set((request.query.direct ?? "").split(",").filter(Boolean)),
+        playbackClient,
+        request.query.subtitles !== "none",
       );
       return proxyUpstreamMedia(
         request,
@@ -597,9 +645,11 @@ export function registerPlaybackRoutes(
       const itemId = request.params.itemId;
       const mediaSourceId = request.query.mediaSourceId;
       const index = Number(request.params.index);
+      // Jellyfin extracts text subtitles with ffmpeg on first request, which
+      // routinely takes longer than the default 5s request timeout.
       const client = createJellyfinClient(
         config.services.jellyfin,
-        config.requestTimeoutMs,
+        Math.max(config.requestTimeoutMs, SUBTITLE_TIMEOUT_MS),
         auth.accessToken,
         {
           deviceId: auth.deviceId,
@@ -674,6 +724,11 @@ export function registerPlaybackRoutes(
     },
     (request, reply) => reportPlayback(request, reply, config, "stop"),
   );
+}
+
+function withDownloadToken(path: string, token: string | undefined): string {
+  if (!token) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}dl=${encodeURIComponent(token)}`;
 }
 
 function requestedTracks(query: { audio?: string; subtitle?: string }): PlaybackTracks {

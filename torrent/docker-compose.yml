@@ -63,6 +63,7 @@ services:
       # Named in the log lines; the tunnel proof itself is provider-neutral.
       - VPN_SERVICE_PROVIDER=${VPN_SERVICE_PROVIDER:-mullvad}
       - VPN_TYPE=${VPN_TYPE:-wireguard}
+      - VPN_CHECK_URL=${VPN_CHECK_URL:-}
     depends_on:
       gluetun:
         condition: service_healthy
@@ -85,6 +86,7 @@ services:
       - TZ=${TZ:-UTC}
       - VPN_SERVICE_PROVIDER=${VPN_SERVICE_PROVIDER:-mullvad}
       - VPN_TYPE=${VPN_TYPE:-wireguard}
+      - VPN_CHECK_URL=${VPN_CHECK_URL:-}
       - VPN_STATUS_PORT=${VPN_STATUS_PORT:-8098}
       - QBITTORRENT_URL=http://127.0.0.1:8080
       - PROWLARR_URL=http://127.0.0.1:9696

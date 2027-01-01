@@ -42,6 +42,7 @@ export type CreateRequestInput = Schemas["CreateMovieRequest"] | Schemas["Create
 export type ActivityItem = Schemas["ActivityItem"];
 export type ActivityServiceState = Schemas["ActivityServiceState"];
 export type ReleaseRepickEvent = Schemas["ReleaseRepickEvent"];
+export type BlockedDownloadEvent = Schemas["BlockedDownloadEvent"];
 export type ActivityStatus = ActivityItem["status"];
 
 export type ShowDownload = Schemas["ShowDownload"];
@@ -79,3 +80,5 @@ export type DeleteSuggestionsResponse = Schemas["DeleteSuggestionsResponse"];
 
 /** Sonarr's monitoring choices; not part of churn's API. */
 export type RequestMonitor = "all" | "firstSeason" | "future" | "none";
+
+export type PairedDevice = Schemas["PairedDevice"];

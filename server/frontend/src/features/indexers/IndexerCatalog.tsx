@@ -113,7 +113,7 @@ export function IndexerCatalog() {
               }
             }}
             aria-label="Filter indexers by content"
-            className="gap-1 bg-card p-1"
+            className="gap-1 rounded-lg border border-border bg-control p-1"
           >
             {FILTERS.map((option) => (
               <ToggleGroupItem

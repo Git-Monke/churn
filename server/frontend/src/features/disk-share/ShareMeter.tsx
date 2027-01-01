@@ -1,3 +1,5 @@
+import { HardDriveIcon } from "lucide-react";
+
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
 import { useDiskShareSummary } from "@/features/disk-share/use-disk-share";
@@ -22,23 +24,34 @@ export function ShareMeter() {
         <button
           type="button"
           aria-label={`Storage share: ${used} of ${limit} used`}
-          className="flex w-52 flex-col gap-1.5 rounded-md px-1.5 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex items-center rounded-md p-1.5 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 lg:w-52 lg:flex-col lg:items-stretch lg:gap-1.5"
         >
-          <span className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
-            <span className="whitespace-nowrap text-muted-foreground">
-              {used} / {limit}
-            </span>
-            {summary.nearLimit ? (
-              <span className="whitespace-nowrap text-destructive">Running low</span>
-            ) : null}
-          </span>
-          <Progress
-            value={usedPercent}
+          <span
             className={cn(
-              "h-0.5",
-              summary.nearLimit && "[&_[data-slot=progress-indicator]]:bg-destructive",
+              "flex items-center gap-1.5 text-xs tabular-nums lg:hidden",
+              summary.nearLimit && "text-destructive",
             )}
-          />
+          >
+            <HardDriveIcon className="size-4 shrink-0" />
+            {Math.round(usedPercent)}%
+          </span>
+          <span className="hidden lg:contents">
+            <span className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
+              <span className="whitespace-nowrap text-muted-foreground">
+                {used} / {limit}
+              </span>
+              {summary.nearLimit ? (
+                <span className="whitespace-nowrap text-destructive">Running low</span>
+              ) : null}
+            </span>
+            <Progress
+              value={usedPercent}
+              className={cn(
+                "h-0.5",
+                summary.nearLimit && "[&_[data-slot=progress-indicator]]:bg-destructive",
+              )}
+            />
+          </span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="end">

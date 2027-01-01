@@ -1,4 +1,4 @@
-import { ChevronDownIcon, FingerprintIcon, KeyRoundIcon, LogOutIcon, RadarIcon, UsersIcon } from "lucide-react";
+import { ActivityIcon, CheckIcon, ChevronDownIcon, CompassIcon, FingerprintIcon, KeyRoundIcon, LibraryIcon, LogOutIcon, MenuIcon, RadarIcon, SearchIcon, TvIcon, UsersIcon } from "lucide-react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -25,29 +25,62 @@ interface AppHeaderProps {
 }
 
 const NAV_ITEMS = [
-  { page: "library", label: "Library", href: "#/library" },
-  { page: "search", label: "Search", href: "#/search" },
-  { page: "discover", label: "Discover", href: "#/discover" },
-  { page: "services", label: "Status", href: "#/services" },
+  { page: "library", label: "Library", href: "#/library", icon: LibraryIcon },
+  { page: "search", label: "Search", href: "#/search", icon: SearchIcon },
+  { page: "discover", label: "Discover", href: "#/discover", icon: CompassIcon },
+  { page: "services", label: "Status", href: "#/services", icon: ActivityIcon },
 ] as const;
 
 export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHeaderProps) {
   const { session, logout, isPending } = useAuth();
   const { available: passkeysAvailable } = usePasskeyAvailability();
   const activePage = route.page === "show" || route.page === "movie" || route.page === "play" ? "library" : route.page;
-  const { track, indicator, onClick } = useSelectionUnderline<HTMLElement>(activePage);
+  const { track, indicator, onClick, onMouseOver, onMouseLeave } =
+    useSelectionUnderline<HTMLElement>(activePage);
   const user = session?.authenticated ? session.user : undefined;
   const isAdmin = user?.isAdmin === true;
 
   return (
-    <header className="border-b">
+    <header className="sticky top-0 z-40 border-b border-border bg-popover backdrop-blur-md backdrop-saturate-150">
       <div
-        className="app-header-row mx-auto flex w-full max-w-content flex-wrap items-center gap-x-6 px-4 sm:px-6 lg:px-10"
+        className="app-header-row mx-auto flex w-full max-w-content flex-nowrap items-center gap-x-2 px-3 sm:gap-x-6 sm:px-6 lg:px-10"
         data-dpad-row=""
       >
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Navigation menu"
+              className="size-11 shrink-0 sm:hidden"
+            >
+              <MenuIcon className="size-5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-52">
+            {NAV_ITEMS.map((item) => {
+              const active = activePage === item.page;
+              const Icon = item.icon;
+              return (
+                <DropdownMenuItem key={item.page} asChild>
+                  <a
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={cn("py-2", active && "font-medium text-foreground")}
+                  >
+                    <Icon className="text-muted-foreground" />
+                    {item.label}
+                    {active ? <CheckIcon className="ml-auto text-primary" /> : null}
+                  </a>
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
         <a
           href="#/library"
-          className="fire-header-link flex h-17 items-center font-heading text-2xl font-semibold tracking-tight lowercase fire:text-xl"
+          className="fire-header-link flex h-14 items-center font-heading text-2xl font-semibold tracking-tight text-primary lowercase sm:h-17 fire:text-xl"
         >
           churn
         </a>
@@ -55,7 +88,9 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
         <nav
           ref={track}
           aria-label="Primary"
-          className="relative flex flex-wrap items-stretch gap-6 self-stretch"
+          className="relative hidden flex-nowrap items-stretch gap-6 self-stretch sm:flex"
+          onMouseOver={onMouseOver}
+          onMouseLeave={onMouseLeave}
         >
           {NAV_ITEMS.map((item) => {
             const active = activePage === item.page;
@@ -65,10 +100,11 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 data-underline-active={active ? "" : undefined}
+                data-underline-tab
                 data-dpad-library={item.page === "library" ? "" : undefined}
                 onClick={(event) => onClick(event, !active)}
                 className={cn(
-                  "fire-header-link flex h-17 items-center border-b-2 px-1 text-sm font-medium transition-colors fire:text-base",
+                  "fire-header-link flex h-11 items-center border-b-2 px-1 text-sm font-medium transition-colors sm:h-17 fire:text-base",
                   item.page === "discover" && "fire-compact-hide",
                   active
                     ? "border-transparent text-foreground"
@@ -83,7 +119,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
         </nav>
 
         {user ? (
-          <div className="ml-auto flex items-center gap-2 py-2 fire:gap-2 fire:py-0">
+          <div className="ml-auto flex items-center gap-2 py-1.5 sm:py-2 fire:gap-2 fire:py-0">
             <div className="fire-compact-hide contents">
               <ShareMeter />
             </div>
@@ -93,7 +129,7 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
                   <Avatar size="sm">
                     <AvatarFallback>{initial(user.name)}</AvatarFallback>
                   </Avatar>
-                  <span className="max-w-40 truncate">{user.name}</span>
+                  <span className="hidden max-w-40 truncate md:inline">{user.name}</span>
                   <ChevronDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
@@ -101,6 +137,12 @@ export function AppHeader({ route, onManagePasskeys, onChangePassword }: AppHead
                 <DropdownMenuLabel className="truncate">{user.name}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
+                  <DropdownMenuItem asChild>
+                    <a href="#/pair">
+                      <TvIcon />
+                      Pair a device
+                    </a>
+                  </DropdownMenuItem>
                   {passkeysAvailable ? (
                     <DropdownMenuItem onSelect={onManagePasskeys}>
                       <FingerprintIcon />

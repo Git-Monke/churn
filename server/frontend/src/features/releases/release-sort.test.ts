@@ -10,6 +10,7 @@ function release(overrides: Partial<ShowRelease> = {}): ShowRelease {
     title: "Some.Movie.2019.1080p.BluRay.x264-GROUP",
     sizeBytes: 8_000_000_000,
     seasonLabel: "",
+    seasonPack: false,
     multiSeason: false,
     approved: true,
     canGrab: true,
@@ -58,6 +59,17 @@ describe("orderReleases", () => {
       "seeders",
     );
     expect(titles(ordered)).toEqual(["torrent", "usenet"]);
+  });
+
+  it("puts blocked releases last even when they have more seeders", () => {
+    const ordered = orderReleases(
+      [
+        release({ id: "blocked", seeders: 900, canGrab: false, downloadDetail: "blocked" }),
+        release({ id: "available", seeders: 3 }),
+      ],
+      "seeders",
+    );
+    expect(titles(ordered)).toEqual(["available", "blocked"]);
   });
 
   it("keeps cinema recordings last when sorting by seeders", () => {

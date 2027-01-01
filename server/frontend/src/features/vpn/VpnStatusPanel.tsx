@@ -14,6 +14,7 @@ import type { VpnCheck, VpnStatusResponse } from "@/api/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 /**
  * The probe list the agent runs, in order. Only used while a test is in flight,
@@ -123,7 +124,7 @@ function Report({ data }: { data: VpnStatusResponse }) {
   const unreachable = data.coverage.filter((entry) => !entry.reachable);
 
   return (
-    <div className="overflow-hidden rounded-xl bg-card text-sm ring-1 ring-foreground/10">
+    <Card className="gap-0 py-0 text-sm">
       <div
         className={
           data.secure
@@ -237,7 +238,7 @@ function Report({ data }: { data: VpnStatusResponse }) {
         <span>Checked {formatCheckedAt(data.checkedAt)}</span>
         <span className="tabular-nums">Took {formatDuration(data.durationMs)}</span>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -270,7 +271,7 @@ function RunningReport() {
   const elapsed = useElapsedSeconds();
 
   return (
-    <div className="overflow-hidden rounded-xl bg-card text-sm ring-1 ring-foreground/10">
+    <Card className="gap-0 py-0 text-sm">
       <div className="flex flex-col gap-4 border-b bg-muted/40 px-5 py-5">
         <div className="flex items-start gap-4">
           <span className="rounded-full bg-primary/10 p-2 text-primary">
@@ -324,7 +325,7 @@ function RunningReport() {
       <div className="border-t px-5 py-3 text-xs text-muted-foreground">
         Each probe runs in the same network namespace as qBittorrent.
       </div>
-    </div>
+    </Card>
   );
 }
 

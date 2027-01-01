@@ -57,3 +57,42 @@ if vpn_tunnel_running; then echo "stale running state kept"; exit 1; fi
 "#,
     ));
 }
+
+#[test]
+fn observed_exit_falls_back_only_when_url_not_pinned() {
+    assert_success(run_script(
+        r#"
+set -eu
+unset VPN_CHECK_URL || true
+curl() {
+    for last; do :; done
+    case "$last" in
+        https://ipinfo.io/json) return 22 ;;
+        https://api.ipify.org?format=json) printf '{"ip":"45.134.142.202"}' ;;
+        *) return 22 ;;
+    esac
+}
+vpn_fetch_observed_exit || { echo "default fallback failed"; exit 1; }
+[ "$VPN_OBSERVED_IP" = "45.134.142.202" ] || exit 1
+
+# JSON body without an ip field is rejected and falls back too.
+curl() {
+    for last; do :; done
+    case "$last" in
+        https://ipinfo.io/json) printf '{"status":429}' ;;
+        https://api.ipify.org?format=json) printf '{"ip":"45.134.142.202"}' ;;
+        *) return 22 ;;
+    esac
+}
+vpn_fetch_observed_exit || { echo "non-ip body fallback failed"; exit 1; }
+[ "$VPN_OBSERVED_IP" = "45.134.142.202" ] || exit 1
+
+# Pinned VPN_CHECK_URL must not silently switch endpoints.
+VPN_CHECK_URL=https://example.invalid/ip
+export VPN_CHECK_URL
+curl() { return 22; }
+if vpn_fetch_observed_exit; then echo "pinned url fell back"; exit 1; fi
+[ -z "$VPN_OBSERVED_IP" ] || exit 1
+"#,
+    ));
+}

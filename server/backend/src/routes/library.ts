@@ -5,6 +5,7 @@ import { Type, type Static } from "typebox";
 import { expireSession, requireAuth } from "../auth.js";
 import type { AppConfig } from "../config.js";
 import { ApiError, isUnauthorized, UpstreamError } from "../errors.js";
+import { refreshJellyfinLibrary } from "../library-scan.js";
 import type { MediaAttributionStore } from "../media-attribution.js";
 import type { ReleaseSearchService } from "../release-search.js";
 import {
@@ -14,12 +15,13 @@ import {
   PLAYED_FETCH_LIMIT,
   RESUME_FETCH_LIMIT,
 } from "../resume.js";
+import { ImageQuery, loadLibraryImage, sendImage } from "../image-loader.js";
+import type { ImageCache } from "../image-cache.js";
 import {
   ErrorResponse,
   fileContent,
   JellyfinIdParam,
   ref,
-  stringEnum,
 } from "../schemas/common.js";
 import {
   CancelJellyfinItemResponse,
@@ -32,7 +34,6 @@ import {
 import {
   createJellyfinClient,
   mapJellyfinItem,
-  type JellyfinImageQuery,
   type JellyfinItem,
 } from "../upstream/jellyfin.js";
 import {
@@ -44,22 +45,12 @@ import {
 
 const ItemParams = Type.Object({ itemId: JellyfinIdParam });
 
-const ImageSize = Type.String({ pattern: "^[0-9]{1,4}$", description: "Pixels, 1–2000." });
-
-const ImageQuery = Type.Object({
-  type: Type.Optional(stringEnum(["Primary", "Backdrop"])),
-  tag: Type.Optional(
-    Type.String({ pattern: "^[A-Za-z0-9._~-]{1,128}$", description: "Jellyfin image tag." }),
-  ),
-  maxWidth: Type.Optional(ImageSize),
-  maxHeight: Type.Optional(ImageSize),
-});
-
 export function registerLibraryRoutes(
   app: FastifyInstance,
   config: AppConfig,
   releaseSearch: ReleaseSearchService,
   mediaAttribution: MediaAttributionStore,
+  imageCache: ImageCache,
 ): void {
   const api = app.withTypeProvider<TypeBoxTypeProvider>();
 
@@ -251,20 +242,33 @@ export function registerLibraryRoutes(
         );
       }
 
-      await deleteJellyfinTitle(
-        config,
-        kind,
-        title,
-        item.ProductionYear,
-        providerIds,
-        itemId,
-      );
+      // Remove torrents before deleting Jellyfin files so qBittorrent releases
+      // its open handles first (unlinked open files on FUSE/NTFS become
+      // .fuse_hidden entries and make folder deletion fail).
+      await removeQbittorrentForTitle(config, kind, title, item.ProductionYear);
+      try {
+        await deleteJellyfinTitle(
+          config,
+          kind,
+          title,
+          item.ProductionYear,
+          providerIds,
+          itemId,
+        );
+      } catch {
+        // Jellyfin cleanup is best effort; a failed delete must not block
+        // torrent cleanup or leave a stale requester tag behind.
+      }
       await mediaAttribution.remove({
         kind,
         tmdbId: providerIds.tmdbId,
         tvdbId: providerIds.tvdbId,
       });
-      await removeQbittorrentForTitle(config, kind, title, item.ProductionYear);
+      try {
+        await refreshJellyfinLibrary(config);
+      } catch {
+        // Jellyfin will notice missing files on its next scheduled scan.
+      }
 
       const response: CancelJellyfinItemResponse = {
         status: "cancelled",
@@ -287,49 +291,20 @@ export function registerLibraryRoutes(
         querystring: ImageQuery,
         response: {
           200: fileContent("image/*", "The image."),
+          304: { description: "Not modified." },
           default: ref(ErrorResponse),
         },
       },
     },
     async (request, reply) => {
-      const auth = requireAuth(request);
-      const itemId = request.params.itemId;
-      const query = parseImageQuery(request.query);
-      const service = config.services.jellyfin;
-      if (!service.apiKey) {
-        throw new ApiError(503, "jellyfin_unconfigured", "Set JELLYFIN_API_KEY in server/.env");
-      }
-
-      const client = createJellyfinClient(service, config.requestTimeoutMs, auth.accessToken, {
-      deviceId: auth.deviceId,
-    });
-      try {
-        const image = await client.getItemImage(itemId, query);
-        if (!image) {
-          throw new ApiError(404, "image_not_found", "Image not found");
-        }
-        reply.header("cache-control", "public, max-age=86400");
-        return reply.type(image.contentType).send(image.body);
-      } catch (error) {
-        if (error instanceof ApiError) {
-          throw error;
-        }
-        if (isUnauthorized(error)) {
-          expireSession(request);
-          throw new ApiError(
-            401,
-            "session_expired",
-            "Your Jellyfin session expired. Sign in again.",
-          );
-        }
-        if (error instanceof UpstreamError) {
-          if (error.status === 404) {
-            throw new ApiError(404, "image_not_found", "Image not found");
-          }
-          throw new ApiError(502, "jellyfin_image_failed", error.message);
-        }
-        throw error;
-      }
+      const image = await loadLibraryImage(
+        config,
+        imageCache,
+        request.params.itemId,
+        request.query,
+        request,
+      );
+      return sendImage(request, reply, image);
     },
   );
 }
@@ -352,26 +327,6 @@ function parseProviderId(value: string | undefined): number | undefined {
   }
   const parsed = Number.parseInt(value, 10);
   return Number.isSafeInteger(parsed) ? parsed : undefined;
-}
-
-function parseImageQuery(query: Static<typeof ImageQuery>): JellyfinImageQuery {
-  return {
-    type: query.type,
-    tag: query.tag,
-    maxWidth: parseImageSize(query.maxWidth, "maxWidth"),
-    maxHeight: parseImageSize(query.maxHeight, "maxHeight"),
-  };
-}
-
-function parseImageSize(value: string | undefined, name: string): number | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  const size = Number(value);
-  if (size < 1 || size > 2000) {
-    throw new ApiError(400, "invalid_request", `${name} must be between 1 and 2000`);
-  }
-  return size;
 }
 
 function emptyLibrary(state: LibraryState, detail: string): LibraryResponse {

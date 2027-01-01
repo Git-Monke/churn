@@ -1,4 +1,3 @@
-import { useId } from "react";
 import type { ReactNode } from "react";
 import {
   CheckIcon,
@@ -11,6 +10,8 @@ import {
 import { MotionImage } from "@/components/MotionImage";
 import type { SearchResult } from "@/api/types";
 import { Card, CardTitle } from "@/components/ui/card";
+import { posterImageProps } from "@/lib/poster-image";
+import { trackTitleCardGlow } from "@/lib/title-card-glow";
 import { cn } from "@/lib/utils";
 
 interface SearchResultCardProps {
@@ -18,7 +19,6 @@ interface SearchResultCardProps {
   onRequest: (result: SearchResult) => void;
   requesting: boolean;
   requestHref?: string;
-  requestError?: string;
   requestDisabled: boolean;
 }
 
@@ -27,10 +27,8 @@ export function SearchResultCard({
   onRequest,
   requesting,
   requestHref,
-  requestError,
   requestDisabled,
 }: SearchResultCardProps) {
-  const errorId = useId();
   const available = result.available === true;
   const requested = !available && result.inLibrary === true;
   const actionable = !available;
@@ -62,7 +60,13 @@ export function SearchResultCard({
   );
 
   return (
-    <Card className={cn("group relative gap-0 py-0", actionable && "motion-poster-card")}>
+    <Card
+      className={cn(
+        "title-card-shine group relative gap-0 py-0",
+        actionable && "motion-poster-card",
+      )}
+      onPointerMove={trackTitleCardGlow}
+    >
       {actionable ? (
         linkTo ? (
           <a
@@ -82,7 +86,6 @@ export function SearchResultCard({
             }
             aria-disabled={requestDisabled || requesting}
             aria-busy={requesting}
-            aria-describedby={requestError ? errorId : undefined}
             className={cn(overlayClassName, requesting && "opacity-100")}
             onClick={() => {
               if (!requestDisabled && !requesting) onRequest(result);
@@ -104,6 +107,10 @@ export function SearchResultCard({
         {result.imageUrl ? (
           <MotionImage
             src={result.imageUrl}
+            {...posterImageProps(
+              result.imageUrl,
+              "(max-width: 639px) 45vw, (max-width: 1023px) 28vw, (max-width: 1279px) 18vw, 14vw",
+            )}
             alt={`${result.title} poster`}
             loading="lazy"
             className="size-full object-cover"
@@ -133,7 +140,7 @@ export function SearchResultCard({
           <p className="line-clamp-2 text-sm text-muted-foreground">{result.overview}</p>
         ) : null}
 
-        {available || requested || result.inLibrary === null || requestError ? (
+        {available || requested || result.inLibrary === null ? (
           <div className="mt-auto flex flex-col gap-1.5">
             {available ? (
               <StatusState icon={<CheckIcon />} label="Available" />
@@ -141,11 +148,6 @@ export function SearchResultCard({
               <StatusState icon={<ClockIcon />} label="Requested" />
             ) : result.inLibrary === null ? (
               <p className="text-xs text-muted-foreground">Status unknown</p>
-            ) : null}
-            {requestError ? (
-              <p id={errorId} role="alert" className="text-xs text-destructive">
-                {requestError}
-              </p>
             ) : null}
           </div>
         ) : null}

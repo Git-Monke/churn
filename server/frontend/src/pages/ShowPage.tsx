@@ -12,6 +12,7 @@ import { fetchShow, fetchShowDownloads } from "@/api/client";
 import type { ShowDetailResponse, ShowEpisode } from "@/api/types";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Empty,
   EmptyDescription,
@@ -34,6 +35,7 @@ import {
   type TitleAction,
 } from "@/features/title/TitlePrimaryAction";
 import { useTitleAttribution } from "@/features/title/use-title-attribution";
+import { useTitlePlayback } from "@/features/title/use-title-playback";
 import { playHash, replaceHash, showHash, type ShowSource } from "@/hooks/use-hash-route";
 import { formatCompletionAbout, formatTimeLeftAbout } from "@/lib/format";
 
@@ -263,6 +265,7 @@ export function ShowPage({
                     scope="season"
                     seriesId={sonarrSeriesId}
                     seasonNumber={selectedSeason}
+                    episodeCount={episodes.length}
                     title={
                       seasonHasFile
                         ? `${missingEpisodes.length} ${
@@ -304,7 +307,7 @@ export function ShowPage({
               ) : null}
 
               {showMissingBanner ? (
-                <div className="flex flex-wrap items-center gap-4 rounded-xl bg-card px-4.5 py-3.5">
+                <Card className="flex-row flex-wrap items-center gap-4 px-4.5 py-3.5">
                   <p className="flex-1 text-sm text-foreground">
                     {missingEpisodes.length} {missingEpisodes.length === 1 ? "episode" : "episodes"}{" "}
                     in this season {missingEpisodes.length === 1 ? "isn't" : "aren't"} downloaded yet.
@@ -316,7 +319,7 @@ export function ShowPage({
                   >
                     Get missing episodes
                   </Button>
-                </div>
+                </Card>
               ) : null}
 
               {pickEpisodes && missingEpisodes.length > 0 ? (
@@ -506,7 +509,15 @@ function ShowHeader({
           label: `Play S${episode.seasonNumber} · E${episode.episodeNumber}`,
         };
 
+  const playback = useTitlePlayback(episode?.jellyfinId);
   const menuItems: TitleMenuItem[] = [
+    ...(playback.downloadUrl
+      ? [{
+          label: "Save to device",
+          href: playback.downloadUrl,
+          download: true,
+        }]
+      : []),
     {
       label: "Delete from library",
       destructive: true,

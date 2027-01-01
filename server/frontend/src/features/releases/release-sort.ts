@@ -25,6 +25,10 @@ export function orderReleases(releases: ShowRelease[], sort: ReleaseSort): ShowR
   }
 
   return [...releases].sort((left, right) => {
+    const available = Number(right.canGrab === true) - Number(left.canGrab === true);
+    if (available !== 0) {
+      return available;
+    }
     const cam = Number(left.cam === true) - Number(right.cam === true);
     if (cam !== 0) {
       return cam;
