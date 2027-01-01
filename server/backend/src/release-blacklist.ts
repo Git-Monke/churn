@@ -149,7 +149,8 @@ export function createReleaseBlacklistStore(
       ];
       const titleKey = releaseTitleKey(input.name);
       const existing = find({ infoHash: hash, title: input.name });
-      if (existing) {
+      // One found by name, or saved by an older version, may lack these hashes.
+      if (existing && infoHashes.every((id) => existing.infoHashes?.includes(id))) {
         return existing;
       }
       const key = hash ?? titleKey ?? input.name.toLowerCase();

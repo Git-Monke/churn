@@ -124,5 +124,13 @@ describe("release blacklist", () => {
     );
     const store = createReleaseBlacklistStore({ stateDir: root });
     expect(store.find({ infoHash: FAKE, title: NAME })).toMatchObject(old);
+
+    // A new fake under that name is saved by its own hash.
+    await store.record({ hash: GOOD, name: NAME, executable: "setup.exe" });
+    expect(store.find({ infoHash: GOOD, title: "Another name" })).toBeDefined();
+    // The old one, caught again, gains the hash it lacked.
+    await store.record({ hash: old.infoHash, hashes: [FAKE], name: NAME, executable: "setup.exe" });
+    expect(store.find({ infoHash: FAKE, title: "Another name" })).toBeDefined();
+    expect(store.list()).toHaveLength(2);
   });
 });
