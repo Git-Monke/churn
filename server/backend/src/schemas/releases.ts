@@ -1,5 +1,6 @@
 import { Type, type Static } from "typebox";
 
+import { qualities } from "../download-quality.js";
 import { RELEASE_SOURCES } from "../release-source.js";
 import { model, NonNegativeInteger, ref, stringEnum } from "./common.js";
 
@@ -146,6 +147,7 @@ export const CachedReleasesResponse = model(
   "CachedReleasesResponse",
   Type.Object(
     {
+      downloadQuality: Type.Optional(stringEnum(qualities)),
       kind: stringEnum(["movie", "series-season"]),
       service: stringEnum(["radarr", "sonarr"]),
       targetId: Type.Integer(),

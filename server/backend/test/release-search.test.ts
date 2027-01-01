@@ -249,15 +249,21 @@ describe("progressive Prowlarr release search", () => {
       seasons: [1],
       cachedAt: "2026-01-01T00:00:00Z",
     });
+    let quality: "automatic" | "saveSpace" = "automatic";
     const service = createReleaseSearchService(config(), media, {
       cacheDir: path.join(root, "prowlarr"),
+      downloadQuality: () => quality,
     });
 
     await service.getSeriesSeason(42, 1);
     await waitFor(async () => (await service.getSeriesSeason(42, 1)).state === "ready");
 
+    expect((await service.getSeriesSeason(42, 1)).downloadQuality).toBe("automatic");
+    quality = "saveSpace";
+    expect((await service.getSeriesSeason(42, 1)).downloadQuality).toBe("saveSpace");
     const episode = await service.getSeriesEpisode(42, 1, 2);
     expect(episode).toMatchObject({
+      downloadQuality: "saveSpace",
       kind: "series-season",
       targetId: 42,
       seasonNumber: 1,

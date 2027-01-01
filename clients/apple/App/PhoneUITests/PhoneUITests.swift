@@ -126,6 +126,19 @@ final class PhoneUITests: XCTestCase {
 
     /// Launches the demo and signs in. The intro animates the sign-in button
     /// in and swallows taps until it settles, so the tap is retried.
+    func testHouseholdDownloadQuality() {
+        let app = signedIn()
+        app.buttons["Account"].firstMatch.tap()
+        app.buttons["Settings…"].firstMatch.tap()
+        let picker = app.buttons["householdQuality"].firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        picker.tap()
+        let save = app.buttons["Save Space"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 5), app.debugDescription)
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Prefers 1080p for everyone, even on a 4K display."].waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     private func signedIn(_ orientation: UIDeviceOrientation = .portrait) -> XCUIApplication {
         XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()

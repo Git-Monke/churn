@@ -56,10 +56,12 @@ private struct AccountSettings: View {
 }
 
 private struct PlaybackSettings: View {
+    @Environment(PhoneModel.self) private var model
     @State private var captions = CaptionsChoice.shared
 
     var body: some View {
         Form {
+            if let client = model.client { DownloadQualitySection(client: client) }
             Toggle("Captions", isOn: captions.binding)
             Text("In your preferred language when there's a choice. The player's subtitle menu changes it for what plays next too.")
                 .foregroundStyle(.secondary)

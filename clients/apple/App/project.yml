@@ -25,6 +25,7 @@ targets:
       - Shared/NearbyTVs.swift
       - Shared/Discovery.swift
       - Shared/ShowGetting.swift
+      - Shared/DownloadQualitySection.swift
     dependencies:
       - package: ChurnKit
         product: ChurnAPI
@@ -130,6 +131,7 @@ targets:
       - Shared/NearbyTVs.swift
       - Shared/Discovery.swift
       - Shared/ShowGetting.swift
+      - Shared/DownloadQualitySection.swift
     dependencies:
       - package: ChurnKit
         product: ChurnAPI
@@ -362,6 +364,7 @@ targets:
       - Shared/NearbyTVs.swift
       - Shared/Discovery.swift
       - Shared/ShowGetting.swift
+      - Shared/DownloadQualitySection.swift
     dependencies:
       - package: ChurnKit
         product: ChurnAPI

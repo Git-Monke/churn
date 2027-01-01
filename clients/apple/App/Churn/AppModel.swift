@@ -569,7 +569,7 @@ final class AppModel {
     /// One press. A movie is added to Churn and its download started, with
     /// the release the web's Download button would pick; a show is added, and
     /// its seasons are picked on the web.
-    func get(_ result: SearchResult) async {
+    func get(_ result: SearchResult, quality: DownloadQuality? = nil) async {
         guard let client, fetchSteps[result.key] == nil else { return }
         let key = result.key
         arrivals.add(result, at: .now)
@@ -579,7 +579,7 @@ final class AppModel {
             if result.kind == .series {
                 _ = try await client.requestTitle(result)
             } else {
-                let outcome = try await MovieFetcher(client: client, screen4K: screen4K()).fetch(result) { step in
+                let outcome = try await MovieFetcher(client: client, screen4K: screen4K()).fetch(result, quality: quality) { step in
                     await self.setStep(step, for: key)
                 }
                 switch outcome {

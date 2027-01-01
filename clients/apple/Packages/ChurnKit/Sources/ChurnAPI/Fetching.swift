@@ -38,6 +38,13 @@ public struct ReleaseList: Decodable, Sendable, Equatable {
         /// Best first, as Churn ranks them.
         public let releases: [Release]
     }
+    // Read with each release list so a change on another device applies to
+    // the next request. Older servers and unknown values use Automatic.
+    private let downloadQuality: String?
+    public var householdQuality: DownloadQuality {
+        downloadQuality.flatMap(DownloadQuality.init(rawValue:)) ?? .automatic
+    }
+
     public let state: State
     public let detail: String?
     /// When the search finished (or started, while it runs). ISO 8601.
@@ -46,8 +53,8 @@ public struct ReleaseList: Decodable, Sendable, Equatable {
 
     /// The best release for an Apple TV (`AppleTVPick`), or nil if Churn can send none.
     /// - Parameter screen4K: the TV shows 4K, so 2160p is worth its size.
-    public func best(screen4K: Bool = true) -> Release? {
-        AppleTVPick.choose(from: groups, screen4K: screen4K)
+    public func best(screen4K: Bool = true, quality: DownloadQuality? = nil) -> Release? {
+        AppleTVPick.choose(from: groups, screen4K: (quality ?? householdQuality).prefers4K(screen4K: screen4K))
     }
 
     /// How long ago the search finished, if it has.
@@ -123,18 +130,18 @@ public struct MovieFetcher: Sendable {
         self.now = now
     }
 
-    public func fetch(_ movie: SearchResult, step: @Sendable (FetchStep) async -> Void = { _ in }) async throws -> FetchOutcome {
+    public func fetch(_ movie: SearchResult, quality: DownloadQuality? = nil, step: @Sendable (FetchStep) async -> Void = { _ in }) async throws -> FetchOutcome {
         await step(.requesting)
         guard let movieId = try await client.requestTitle(movie).id else {
             return .noCopy(movieId: nil, detail: nil)
         }
         await step(.finding)
         var list = try await settle(client.movieReleases(movieId: movieId), movieId: movieId)
-        if list.best(screen4K: screen4K) == nil, list.state != .searching, (list.age(now: now()) ?? 0) > staleAfter {
+        if list.best(screen4K: screen4K, quality: quality) == nil, list.state != .searching, (list.age(now: now()) ?? 0) > staleAfter {
             // An old search, from when this was requested before: search again.
             list = try await settle(client.refreshMovieReleases(movieId: movieId), movieId: movieId)
         }
-        guard let release = list.best(screen4K: screen4K) else {
+        guard let release = list.best(screen4K: screen4K, quality: quality) else {
             return .noCopy(movieId: movieId, detail: list.state == .searching ? nil : list.detail)
         }
         await step(.starting)

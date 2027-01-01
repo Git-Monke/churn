@@ -238,6 +238,7 @@ struct SeasonBrowser: View {
             getting.clearNotice()
             if let season { await getting.prepare(season: season) }
         }
+        .modifier(SeasonEstimateRefresh(getting: getting, season: season))
         .task { await getting.watch() }
         .confirmationDialog(Text("Get Every Season?"), isPresented: $confirmingAll, titleVisibility: .visible) {
             Button("Get All Seasons") { Task { await getting.getAllSeasons() } }
@@ -268,6 +269,7 @@ struct SeasonBrowser: View {
                             }
                         }
                     }
+                    .downloadOptions { await getting.getSeason(current.seasonNumber, quality: $0) }
                 }
                 if all {
                     Button("Get All Seasons", systemImage: "square.stack.3d.down.right") { confirmingAll = true }
@@ -395,7 +397,7 @@ struct EpisodeCard: View {
             Button("Get Episode") { Task { await getting.getEpisode(episode) } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Churn finds the best copy for this Apple TV and downloads it.")
+            Text("Churn downloads this episode to your library.")
         }
         .confirmationDialog(Text("Stop downloading this episode?"), isPresented: $confirmingStop, titleVisibility: .visible) {
             Button("Stop Download", role: .destructive) { Task { await getting.cancel(episode) } }

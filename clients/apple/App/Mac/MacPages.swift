@@ -286,7 +286,7 @@ struct MacFindPage: View {
                 ContentUnavailableView {
                     Label("Find Something New", systemImage: "sparkle.magnifyingglass")
                 } description: {
-                    Text("Search for a movie or show. Click one and Churn downloads the best copy for your Apple TV.")
+                    Text("Search for a movie or show to add to your library.")
                 }
             } else {
                 ScrollView {

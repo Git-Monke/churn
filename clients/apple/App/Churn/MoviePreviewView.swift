@@ -8,6 +8,7 @@ struct MoviePreviewView: View {
     let result: SearchResult
     @State private var similar: [SearchResult] = []
     @State private var collection: CollectionResponse.Collection?
+    @State private var oneTimeQuality: DownloadQuality?
     @State private var confirming = false
 
     private var name: String {
@@ -50,10 +51,10 @@ struct MoviePreviewView: View {
         }
         .watchesDownloads()
         .confirmationDialog(Text("Download \(name)?"), isPresented: $confirming, titleVisibility: .visible) {
-            Button("Download") { Task { await model.get(result) } }
+            Button("Download") { [oneTimeQuality] in Task { await model.get(result, quality: oneTimeQuality) } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Churn finds the best copy and downloads it. Follow it in On its way on Home; it moves to your library when it's ready.")
+            Text("Churn downloads a copy to your library. Follow it in On its way on Home; it moves to your library when it's ready.")
         }
     }
 
@@ -70,9 +71,10 @@ struct MoviePreviewView: View {
                 ArrivalProgress(status: status)
             }
         } else if model.canRequest(result) {
-            Button { confirming = true } label: {
+            Button { oneTimeQuality = nil; confirming = true } label: {
                 Label(status == nil ? "Download" : "Try again", systemImage: "arrow.down.circle.fill")
             }
+            .downloadOptions { oneTimeQuality = $0; confirming = true }
         } else if result.inLibrary == true {
             Text("Requested").font(.callout).foregroundStyle(.secondary)
         }

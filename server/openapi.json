@@ -2980,6 +2980,14 @@
           "groups"
         ],
         "properties": {
+          "downloadQuality": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "saveSpace",
+              "bestQuality"
+            ]
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -5536,6 +5544,115 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VpnStatusResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings/download-quality": {
+      "get": {
+        "operationId": "getDownloadQuality",
+        "summary": "Read the household download preference",
+        "tags": [
+          "requests"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "downloadQuality"
+                  ],
+                  "properties": {
+                    "downloadQuality": {
+                      "type": "string",
+                      "enum": [
+                        "automatic",
+                        "saveSpace",
+                        "bestQuality"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setDownloadQuality",
+        "summary": "Set the household download preference",
+        "tags": [
+          "requests"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "downloadQuality"
+                ],
+                "properties": {
+                  "downloadQuality": {
+                    "type": "string",
+                    "enum": [
+                      "automatic",
+                      "saveSpace",
+                      "bestQuality"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "downloadQuality"
+                  ],
+                  "properties": {
+                    "downloadQuality": {
+                      "type": "string",
+                      "enum": [
+                        "automatic",
+                        "saveSpace",
+                        "bestQuality"
+                      ]
+                    }
+                  }
                 }
               }
             }

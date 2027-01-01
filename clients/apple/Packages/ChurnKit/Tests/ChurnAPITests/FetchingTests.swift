@@ -30,6 +30,14 @@ private func paths(_ transport: FakeTransport) -> [String] {
 }
 
 @Suite struct GettingAMovie {
+    @Test func oneTimeMovieChoiceReachesTheRequest() async throws {
+        let groups = "[\(group(3, [("uhd", true)])),\(group(2, [("hd", true)]))]"
+        let transport = FakeTransport([added, releases("ready", groups: groups), grabbed])
+        _ = try await fetcher(transport).fetch(movie, quality: .saveSpace)
+        let body = try #require(transport.requests.last?.httpBody)
+        #expect(String(decoding: body, as: UTF8.self) == #"{"releaseId":"hd"}"#)
+    }
+
     @Test func requestsWaitsForTheSearchAndStartsTheBestRelease() async throws {
         let transport = FakeTransport([
             added,
