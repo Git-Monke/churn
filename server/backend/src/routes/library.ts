@@ -38,6 +38,7 @@ import {
 } from "../upstream/jellyfin.js";
 import {
   cancelRequestedTitle,
+  delayedLibraryRefresh,
   deleteJellyfinTitle,
   findArrTitleMatch,
   removeQbittorrentForTitle,
@@ -53,6 +54,7 @@ export function registerLibraryRoutes(
   imageCache: ImageCache,
 ): void {
   const api = app.withTypeProvider<TypeBoxTypeProvider>();
+  const refreshAgain = delayedLibraryRefresh(app, config);
 
   api.get("/api/library", {
     schema: {
@@ -239,6 +241,7 @@ export function registerLibraryRoutes(
           arrMatch.arrId,
           releaseSearch,
           mediaAttribution,
+          refreshAgain,
         );
       }
 
