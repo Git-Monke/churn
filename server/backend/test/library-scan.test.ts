@@ -331,6 +331,22 @@ describe("library scan watcher", () => {
     ]);
   });
 
+  it("reports both hashes of a v1+v2 torrent", async () => {
+    const v1 = "a".repeat(40);
+    const v2 = "c".repeat(64);
+    const onRejected = vi.fn();
+    const { watcher, removeTorrent } = watcherFor([], {
+      getTorrents: async () => [
+        { hash: v2.slice(0, 40), infohash_v1: v1, infohash_v2: v2, name: "Fake", tags: "churn-direct" },
+      ],
+      getTorrentFiles: async () => [{ name: "setup.exe" }],
+      onRejected,
+    });
+    await watcher.pollOnce();
+    expect(removeTorrent).toHaveBeenCalledWith(v2.slice(0, 40), true);
+    expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ hash: v2.slice(0, 40), hashes: [v1, v2] }));
+  });
+
   it("keeps a direct torrent that contains only media files", async () => {
     const nowMs = 1_000_000_000_000;
     const torrent = {
