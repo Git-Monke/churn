@@ -1331,7 +1331,10 @@ describe("remove Jellyfin title", () => {
     await app.close();
   });
 
-  it("removes torrents and attribution when Jellyfin item deletion fails", async () => {
+  it.each([
+    { answer: 500, status: 502, kept: 1, name: "says so when Jellyfin won't delete a title only it has" },
+    { answer: 404, status: 200, kept: 0, name: "counts a title Jellyfin no longer has as deleted" },
+  ])("$name", async ({ answer, status, kept }) => {
     const config = makeConfig({
       jellyfin: {
         id: "jellyfin",
@@ -1392,9 +1395,10 @@ describe("remove Jellyfin title", () => {
         init?.method === "DELETE"
       ) {
         order.push("jellyfin-delete");
-        return new Response("Directory not empty", { status: 500 });
+        return new Response("Directory not empty", { status: answer });
       }
       if (url.includes("jellyfin.test") && url.includes("/Library/Refresh")) {
+        order.push("refresh");
         return new Response(null, { status: 204 });
       }
       throw new Error(`unexpected URL ${url}`);
@@ -1406,15 +1410,14 @@ describe("remove Jellyfin title", () => {
       url: "/api/library/jellyfin/jellyfin-movie",
     });
 
-    expect(response.statusCode).toBe(200);
-    expect(order).toEqual(["qbt-delete", "jellyfin-delete"]);
+    expect(response.statusCode).toBe(status);
+    expect(order).toEqual(["qbt-delete", "jellyfin-delete", "refresh"]);
     const persisted = JSON.parse(readFileSync(attributionPath, "utf8")) as {
       entries: unknown[];
     };
-    expect(persisted.entries).toEqual([]);
+    expect(persisted.entries).toHaveLength(kept);
     await app.close();
   });
-
 
   it("deletes every duplicate Jellyfin version of a movie", async () => {
     const deleted: string[] = [];
