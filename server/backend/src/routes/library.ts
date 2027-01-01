@@ -246,6 +246,7 @@ export function registerLibraryRoutes(
       // its open handles first (unlinked open files on FUSE/NTFS become
       // .fuse_hidden entries and make folder deletion fail).
       await removeQbittorrentForTitle(config, kind, title, item.ProductionYear);
+      let failure: unknown;
       try {
         await deleteJellyfinTitle(
           config,
@@ -255,20 +256,23 @@ export function registerLibraryRoutes(
           providerIds,
           itemId,
         );
-      } catch {
-        // Jellyfin cleanup is best effort; a failed delete must not block
-        // torrent cleanup or leave a stale requester tag behind.
+      } catch (error) {
+        // Already gone is what was asked for.
+        if (!(error instanceof UpstreamError && error.status === 404)) failure = error;
       }
-      await mediaAttribution.remove({
-        kind,
-        tmdbId: providerIds.tmdbId,
-        tvdbId: providerIds.tvdbId,
-      });
       try {
         await refreshJellyfinLibrary(config);
       } catch {
         // Jellyfin will notice missing files on its next scheduled scan.
       }
+      // Jellyfin is all that holds this title, so if it refused, the title may
+      // still be there: say so, and keep who added it for the next try.
+      if (failure !== undefined) throw failure;
+      await mediaAttribution.remove({
+        kind,
+        tmdbId: providerIds.tmdbId,
+        tvdbId: providerIds.tvdbId,
+      });
 
       const response: CancelJellyfinItemResponse = {
         status: "cancelled",
