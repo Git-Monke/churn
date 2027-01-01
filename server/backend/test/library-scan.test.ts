@@ -86,6 +86,7 @@ function watcherFor(
     getTorrentFiles?: (hash: string) => Promise<QbittorrentTorrentFile[]>;
     removeTorrent?: (hash: string, deleteFiles: boolean) => Promise<void>;
     onWarning?: (message: string) => void;
+    onExecutable?: (rejection: { hash: string; name: string; executable: string }) => void;
     onRejected?: (rejection: { hash: string; name: string; executable: string }) => void;
     resolveDirect?: (torrent: QbittorrentTorrent) => Promise<boolean>;
     now?: () => number;
@@ -107,6 +108,7 @@ function watcherFor(
     getTorrentFiles,
     removeTorrent,
     onWarning: overrides.onWarning,
+    onExecutable: overrides.onExecutable,
     onRejected: overrides.onRejected,
     refresh,
     resolve,
@@ -329,6 +331,50 @@ describe("library scan watcher", () => {
         ownerTag: "churn-user-0123456789abcdef",
       },
     ]);
+  });
+
+  it.each([
+    { name: "worked but its answer was lost", lost: true },
+    { name: "failed", lost: false },
+  ])("blocks and reports a fake once when its removal $name", async ({ lost }) => {
+    let listed = [{ hash: "fake", name: "Fake", tags: "churn-direct", progress: 1 }];
+    const steps: string[] = [];
+    const { watcher, removeTorrent } = watcherFor([], {
+      getTorrents: async () => listed,
+      getTorrentFiles: async () => [{ name: "setup.exe" }],
+      onExecutable: ({ hash }) => steps.push(`block ${hash}`),
+      onRejected: ({ hash }) => steps.push(`report ${hash}`),
+    });
+    removeTorrent.mockImplementationOnce(async () => {
+      steps.push("remove");
+      if (lost) listed = [];
+      throw new Error("timeout");
+    });
+
+    await watcher.pollOnce();
+    expect(steps).toEqual(["block fake", "remove"]);
+    await watcher.pollOnce();
+    await watcher.pollOnce();
+    expect(steps.filter((step) => step === "report fake")).toHaveLength(1);
+    expect(removeTorrent).toHaveBeenCalledTimes(lost ? 1 : 2);
+  });
+
+  it("doesn't report a fake as gone for one empty listing", async () => {
+    const fake = { hash: "fake", name: "Fake", tags: "churn-direct", progress: 1 };
+    const listings = [[fake], [], [fake], []];
+    const onRejected = vi.fn();
+    const { watcher, removeTorrent } = watcherFor([], {
+      getTorrents: async () => listings.shift() ?? [],
+      getTorrentFiles: async () => [{ name: "setup.exe" }],
+      onRejected,
+    });
+    removeTorrent.mockRejectedValueOnce(new Error("restarting"));
+    await watcher.pollOnce();
+    await watcher.pollOnce();
+    expect(onRejected).not.toHaveBeenCalled();
+    await watcher.pollOnce();
+    await watcher.pollOnce();
+    expect(onRejected).toHaveBeenCalledTimes(1);
   });
 
   it("keeps a direct torrent that contains only media files", async () => {
