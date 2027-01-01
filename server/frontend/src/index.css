@@ -592,6 +592,13 @@
   animation: churn-reveal 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
+/* VPN leak test: rows land in sequence and their verdict icons pop, so a
+   finished run reads as the probes resolving one after another. */
+.motion-vpn-checks > li {
+  animation: churn-reveal 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: calc(var(--check-index, 0) * 45ms);
+}
+
 .motion-dialog[data-state="open"] {
   animation: churn-dialog-in 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -671,6 +678,9 @@
     animation: churn-fade-in 100ms cubic-bezier(0.23, 1, 0.32, 1);
   }
   .motion-ready {
+    animation: none;
+  }
+  .motion-vpn-checks > li {
     animation: none;
   }
   .motion-library-card,

@@ -4591,6 +4591,7 @@ export interface operations {
                 genre?: string;
                 minVotes?: string;
                 minRating?: string;
+                year?: string;
                 page?: string;
                 pageSize?: string;
             };

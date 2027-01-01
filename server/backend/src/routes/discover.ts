@@ -121,6 +121,7 @@ export function registerDiscoverRoutes(app: FastifyInstance, config: AppConfig):
         genre: Type.Optional(Type.String()),
         minVotes: Type.Optional(Type.String({ pattern: "^(0|[1-9][0-9]*)$" })),
         minRating: Type.Optional(Type.String({ pattern: "^[0-9]+(\\.[0-9]+)?$" })),
+        year: Type.Optional(Type.String({ pattern: "^(19|20)[0-9]{2}$" })),
         page: Type.Optional(Type.String({ pattern: "^[1-9][0-9]*$" })),
         pageSize: Type.Optional(Type.String({ pattern: "^[1-9][0-9]?$" })),
       }),
@@ -138,6 +139,7 @@ export function registerDiscoverRoutes(app: FastifyInstance, config: AppConfig):
     const genre = request.query.genre;
     const minVotes = Number(request.query.minVotes ?? DEFAULT_MIN_VOTES);
     const minRating = Number(request.query.minRating ?? DEFAULT_MIN_RATING);
+    const year = request.query.year === undefined ? undefined : Number(request.query.year);
     const pageSize = Number(request.query.pageSize ?? DEFAULT_PAGE_SIZE);
     const kindEntries = kind
       ? entries.filter((item) => item.kind === kind)
@@ -148,6 +150,7 @@ export function registerDiscoverRoutes(app: FastifyInstance, config: AppConfig):
       (item) =>
         item.votes >= minVotes &&
         item.rating >= minRating &&
+        (year === undefined || item.year === year) &&
         (!genre || item.genres?.includes(genre)),
     );
     const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
