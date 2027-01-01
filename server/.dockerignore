@@ -16,3 +16,7 @@ cache/
 # Local noise.
 **/*.log
 .DS_Store
+
+# Local Apple push keys and registration state
+**/*.p8
+.churn-state/
