@@ -133,8 +133,8 @@ export async function buildServer(
   });
   const libraryScan = createLibraryScanWatcher(config, {
     onWarning: (message) => app.log.warn(message),
+    onExecutable: (rejection) => void releaseBlacklist.record(rejection),
     onRejected: (rejection) => {
-      void releaseBlacklist.record(rejection);
       releaseEvents.recordBlocked({
         name: rejection.name,
         executable: rejection.executable,
