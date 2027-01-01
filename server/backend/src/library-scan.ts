@@ -72,6 +72,7 @@ export interface LibraryScanWatcherOptions {
   /** Called after a direct torrent was removed for containing an executable. */
   onRejected?: (rejection: {
     hash: string;
+    hashes?: string[];
     name: string;
     executable: string;
     ownerTag?: string;
@@ -364,8 +365,11 @@ export function createLibraryScanWatcher(
         `Rejected direct download "${name}": contains executable "${executableName}"`,
       );
       const ownerTag = ownerTagOf(torrent.tags);
+      const hashes = [torrent.infohash_v1, torrent.infohash_v2].filter((value) => !!value) as string[];
       options.onRejected?.({
         hash,
+        // For a v1+v2 torrent `hash` is the v2 one, but listings give the v1 one.
+        ...(hashes.length > 0 ? { hashes } : {}),
         name,
         executable: executableName,
         ...(ownerTag ? { ownerTag } : {}),
