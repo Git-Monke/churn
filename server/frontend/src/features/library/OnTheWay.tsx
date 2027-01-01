@@ -109,7 +109,11 @@ function OnTheWayCard({ entry, autofocus }: { entry: LibraryEntry; autofocus: bo
             <span
               className={cn(
                 "shrink-0 text-sm whitespace-nowrap",
-                pickHref ? "text-primary" : "text-muted-foreground",
+                pickHref
+                  ? "text-primary"
+                  : entry.status === "scan_failed"
+                    ? "text-destructive"
+                    : "text-muted-foreground",
               )}
             >
               {statusLabel(entry)}
@@ -191,7 +195,10 @@ function statusLabel(entry: LibraryEntry): string {
   if (needsPick(entry)) {
     return "Needs a pick";
   }
-  if (entry.status === "scanning" || entry.status === "scan_failed") {
+  if (entry.status === "scan_failed") {
+    return "Scan failed";
+  }
+  if (entry.status === "scanning") {
     return "Indexing";
   }
   const status = entry.activity?.status;

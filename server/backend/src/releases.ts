@@ -191,6 +191,9 @@ function mapRelease(
     ...(tier !== undefined ? { tier, tierLabel: releaseTierLabel(tier) } : {}),
     seasonLabel: seasonLabel(seasonNumbers),
     episodeLabel: releaseEpisodeLabel(release, seasonNumbers, episodeNumbers),
+    seasonPack:
+      release.fullSeason === true ||
+      (seasonNumbers.length > 0 && episodeNumbers.length === 0),
     multiSeason:
       seasonNumbers.length > 1 ||
       rejections.some((reason) => /multi[- ]season/i.test(reason)),

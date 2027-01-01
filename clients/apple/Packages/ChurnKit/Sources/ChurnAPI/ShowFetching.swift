@@ -78,9 +78,15 @@ public extension ShowEpisode {
 public extension ReleaseList {
     /// The best download holding every one of `episodeCount` episodes of one
     /// season, for an Apple TV.
-    func bestWholeSeason(episodeCount: Int, screen4K: Bool = true, quality: DownloadQuality? = nil) -> Release? {
+    func bestWholeSeason(season: Int, episodeCount: Int, screen4K: Bool = true, quality: DownloadQuality? = nil) -> Release? {
         best(screen4K: screen4K, quality: quality) { release in
-            release.multiSeason != true && (release.mappedEpisodeCount ?? 0) >= episodeCount
+            guard episodeCount > 0, release.multiSeason != true,
+                  let count = release.mappedEpisodeCount else { return false }
+            if count != 0 { return count >= episodeCount }
+            // A season pack can have no individual episode numbers. Require the
+            // server's pack flag and its single-season match.
+            return release.seasonPack == true && release.multiSeason == false
+                && release.searchSeasonNumber == season
         }
     }
 
@@ -189,9 +195,9 @@ public struct ShowFetcher: Sendable {
         // nothing downloads twice.
         if wanted.count == aired.count {
             let list = try await settled(sonarrId: sonarrId, season: number, episode: nil) {
-                $0.bestWholeSeason(episodeCount: aired.count, screen4K: screen4K, quality: quality)
+                $0.bestWholeSeason(season: number, episodeCount: aired.count, screen4K: screen4K, quality: quality)
             }
-            if let pack = list.bestWholeSeason(episodeCount: aired.count, screen4K: screen4K, quality: quality) {
+            if let pack = list.bestWholeSeason(season: number, episodeCount: aired.count, screen4K: screen4K, quality: quality) {
                 await step(.starting(done: 0, total: 1))
                 try await client.grabShowRelease(sonarrId: sonarrId, season: number, release: pack)
                 return ShowFetchOutcome(wholeSeason: true, started: wanted.map(\.key))

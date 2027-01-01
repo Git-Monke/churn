@@ -19,14 +19,14 @@ import Testing
         let list = try results("saveSpace")
         #expect(list.best()?.id == "tier-2")
         #expect(list.bestEpisode()?.id == "tier-2")
-        #expect(try results("saveSpace", count: 9).bestWholeSeason(episodeCount: 9)?.id == "tier-2")
+        #expect(try results("saveSpace", count: 9).bestWholeSeason(season: 1, episodeCount: 9)?.id == "tier-2")
     }
 
     @Test func oneTimeChoiceLeavesTheHouseholdAlone() throws {
         let list = try results("saveSpace", count: 9)
-        #expect(list.bestWholeSeason(episodeCount: 9, quality: .bestQuality)?.id == "tier-3")
+        #expect(list.bestWholeSeason(season: 1, episodeCount: 9, quality: .bestQuality)?.id == "tier-3")
         #expect(list.best(quality: .bestQuality)?.id == "tier-3")
-        #expect(list.bestWholeSeason(episodeCount: 9)?.id == "tier-2")
+        #expect(list.bestWholeSeason(season: 1, episodeCount: 9)?.id == "tier-2")
     }
 
     @Test func bestQualityPrefers4KOnHD() throws {

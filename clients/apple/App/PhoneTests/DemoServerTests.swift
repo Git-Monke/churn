@@ -37,7 +37,7 @@ import Testing
         #expect(try await first.setDownloadQuality(.saveSpace) == .saveSpace)
         let list = try await second.showReleases(sonarrId: 7, season: 1)
         #expect(list.householdQuality == .saveSpace)
-        #expect(list.bestWholeSeason(episodeCount: 4, quality: .bestQuality) != nil)
+        #expect(list.bestWholeSeason(season: 1, episodeCount: 4, quality: .bestQuality) != nil)
         #expect(try await second.downloadQuality() == .saveSpace)
         #expect(try await second.setDownloadQuality(.bestQuality) == .bestQuality)
         #expect(try await first.movieReleases(movieId: 7).householdQuality == .bestQuality)

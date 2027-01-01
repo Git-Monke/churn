@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { fetchPlayback } from "@/api/client";
-import { readPlaybackQuality } from "@/lib/playback-preferences";
 
 const TICKS_PER_SECOND = 10_000_000;
 /** Matches the player: anything this close to the end starts from the top. */
@@ -18,13 +17,13 @@ export interface TitlePlayback {
 
 /**
  * The title's own playback state, read from the same endpoint the player uses.
- * The player keeps its own cache entries because it also applies saved tracks.
+ * Always asks at `max` rather than the streaming quality picker; `downloadUrl`
+ * itself saves the untouched original file.
  */
 export function useTitlePlayback(itemId: string | undefined): TitlePlayback {
-  const quality = readPlaybackQuality();
   const query = useQuery({
-    queryKey: ["playback", itemId, quality],
-    queryFn: () => fetchPlayback(itemId as string, { quality }),
+    queryKey: ["playback", itemId, "max"],
+    queryFn: () => fetchPlayback(itemId as string, { quality: "max" }),
     enabled: itemId !== undefined,
     retry: false,
     staleTime: 30_000,

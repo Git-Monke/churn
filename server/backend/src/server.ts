@@ -8,6 +8,7 @@ import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 
 import { routeUrlFor } from "./api-version.js";
 import {
+  createDownloadTokenStore,
   createLoginThrottle,
   createMemorySessionStore,
   sessionCredential,
@@ -226,6 +227,7 @@ export async function buildServer(
     return false;
   };
   app.decorateRequest("auth", null);
+  const downloadTokens = createDownloadTokenStore();
   app.addHook("onRequest", async (request, reply) => {
     const pathname = request.url.split("?")[0] ?? request.url;
     if (!pathname.startsWith("/api/")) {
@@ -248,7 +250,16 @@ export async function buildServer(
       return;
     }
 
-    const credential = sessionCredential(request);
+    let credential = sessionCredential(request);
+    if (
+      !credential &&
+      (request.method === "GET" || request.method === "HEAD") &&
+      pathname.startsWith("/api/playback/")
+    ) {
+      const dl = new URL(request.url, "http://localhost").searchParams.get("dl");
+      const sessionToken = dl ? downloadTokens.resolve(dl) : undefined;
+      if (sessionToken) credential = { value: sessionToken, via: "cookie" };
+    }
     const record = credential ? sessionStore.get(credential.value) : undefined;
     if (!record || !credential) {
       reply.header("cache-control", "no-store");
@@ -290,7 +301,7 @@ export async function buildServer(
   registerVpnRoutes(app, config);
   registerDownloadQuality(app, config, quality);
   registerLibraryRoutes(app, config, releaseSearch, mediaAttribution, imageCache);
-  registerPlaybackRoutes(app, config, introDb);
+  registerPlaybackRoutes(app, config, introDb, downloadTokens);
   registerRequestedLibraryRoutes(app, config, mediaCache, releaseSearch, mediaAttribution);
   registerMovieRoutes(app, config, releaseSearch, diskShares, mediaAttribution, releaseBlacklist);
   registerSearchRoutes(app, config, imageCache);

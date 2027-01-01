@@ -2748,6 +2748,7 @@
           "title",
           "sizeBytes",
           "seasonLabel",
+          "seasonPack",
           "multiSeason",
           "approved",
           "canGrab",
@@ -2786,6 +2787,10 @@
           },
           "episodeLabel": {
             "type": "string"
+          },
+          "seasonPack": {
+            "type": "boolean",
+            "description": "True when the release is a season pack (full-season or multi-season), even if individual episodes were not parsed."
           },
           "multiSeason": {
             "type": "boolean"
@@ -5911,6 +5916,18 @@
           {
             "schema": {
               "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "in": "query",
+            "name": "download",
+            "required": false,
+            "description": "Marks an offline download: HLS `streamUrl` gets a one-time download token."
+          },
+          {
+            "schema": {
+              "type": "string",
               "pattern": "^[0-9]{1,4}$"
             },
             "in": "query",
@@ -6026,6 +6043,27 @@
             "in": "query",
             "name": "quality",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "in": "query",
+            "name": "dl",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "none"
+              ]
+            },
+            "in": "query",
+            "name": "subtitles",
+            "required": false,
+            "description": "`none` leaves HLS subtitle renditions out of the manifest."
           },
           {
             "schema": {

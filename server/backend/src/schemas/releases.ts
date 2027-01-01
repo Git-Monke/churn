@@ -58,6 +58,10 @@ export const ShowRelease = model(
     tierLabel: Type.Optional(Type.String()),
     seasonLabel: Type.String(),
     episodeLabel: Type.Optional(Type.String()),
+    seasonPack: Type.Boolean({
+      description:
+        "True when the release is a season pack (full-season or multi-season), even if individual episodes were not parsed.",
+    }),
     multiSeason: Type.Boolean(),
     approved: Type.Boolean(),
     canGrab: Type.Boolean(),

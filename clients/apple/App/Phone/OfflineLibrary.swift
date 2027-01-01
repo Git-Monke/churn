@@ -13,8 +13,8 @@ import Observation
 /// saved, and where, is ChurnPlayback's OfflineShelf.
 @MainActor @Observable
 final class OfflineLibrary {
-    /// 720p, about 2.2 GB an hour: plenty for a phone, and kind to its storage.
-    static let quality = PlaybackQuality.medium
+    /// Max: stream-copy the source without re-encoding, for the fastest prepare and smallest transfer.
+    static let quality = PlaybackQuality.max
 
     private(set) var shelf: OfflineShelf
     /// Downloads Churn wouldn't start, by item, until tried again.
@@ -23,6 +23,12 @@ final class OfflineLibrary {
     @ObservationIgnored private let events = SessionEvents()
     @ObservationIgnored private var hlsSession: AVAssetDownloadURLSession?
     @ObservationIgnored private var fileSession: URLSession?
+    /// Items whose `download` call is still between asking Churn and starting
+    /// (or saving metadata): a second tap must not start a twin task.
+    @ObservationIgnored private var starting: Set<String> = []
+    /// Items removed while `client.playback` was still fetching, so that call
+    /// must not add them back to the shelf when it returns.
+    @ObservationIgnored private var cancelledStarts: Set<String> = []
     /// Fetches the poster saved with a download. URLSession.shared sends
     /// Churn's session cookie, which signing in set.
     @ObservationIgnored private let artworkTransport: any HTTPTransport
@@ -72,7 +78,7 @@ final class OfflineLibrary {
     /// under way when the app was stopped, and have no task now, failed.
     private func reconnect() async {
         let running = await allTasks
-        try? shelf.failInterrupted(running: Set(running.compactMap(\.taskDescription)),
+        try? shelf.failInterrupted(running: Set(running.compactMap(\.taskDescription)).union(starting),
                                    message: String(localized: "The download stopped. Try again."))
     }
 
@@ -108,6 +114,17 @@ final class OfflineLibrary {
         try? String(contentsOf: directory.appending(path: "captions/\(id).vtt"), encoding: .utf8)
     }
 
+    /// Saved captions, fetching them from Churn first if the download didn't
+    /// get them (extracting them from a file can outlast a server request).
+    func loadCaptions(_ id: String, client: ChurnClient?) async -> String? {
+        if let text = captions(id) { return text }
+        guard let client, let item = try? await client.playback(itemId: id, quality: Self.quality),
+              let track = CaptionPreference.best(item.subtitles),
+              let text = try? await client.subtitles(track) else { return nil }
+        storeCaptions(text, id: id)
+        return text
+    }
+
     /// The next saved episode of the same show, to go on to offline.
     func next(after id: String) -> NextEpisode? {
         guard let title = shelf.title(id), title.isEpisode,
@@ -122,10 +139,23 @@ final class OfflineLibrary {
 
     /// Asks Churn for the stream at download quality and saves it.
     func download(_ itemId: String, seriesId: String?, client: ChurnClient) async {
+        guard starting.insert(itemId).inserted else { return }
+        defer { starting.remove(itemId) }
+        cancelledStarts.remove(itemId)
+        // A saved file is never re-downloaded or overwritten; a running task is
+        // left alone too, so two tasks never share one item's shelf entry.
+        if playableURL(itemId) != nil { return }
+        if case .downloading = shelf.title(itemId)?.state { return }
+        let live = await allTasks.contains { $0.taskDescription == itemId && $0.state != .completed && $0.state != .canceling }
+        if live, shelf.title(itemId)?.state != nil { return }
         problems[itemId] = nil
         do {
-            let item = try await client.playback(itemId: itemId, quality: Self.quality)
-            guard let url = client.resolve(item.streamUrl) else { throw ChurnError.invalidAddress }
+            let item = try await client.playback(itemId: itemId, quality: Self.quality, download: true)
+            if cancelledStarts.remove(itemId) != nil { return }
+            // HLS subtitle renditions stay remote URLs inside a .movpkg; AVPlayer
+            // fetches them when captions are enabled and stalls when they fail.
+            let extra = item.playbackMethod == .hls ? [URLQueryItem(name: "subtitles", value: "none")] : []
+            guard let url = client.resolve(item.streamUrl, adding: extra) else { throw ChurnError.invalidAddress }
             try shelf.add(OfflineTitle(item: item, seriesId: seriesId, addedAt: .now))
             switch item.playbackMethod {
             case .hls:
@@ -143,10 +173,11 @@ final class OfflineLibrary {
             await saveArtwork(itemId, client: client)
             await saveCaptions(item, client: client)
         } catch {
+            if cancelledStarts.remove(itemId) != nil { return }
             if shelf.title(itemId) == nil {
                 // Churn didn't give a stream, so nothing is saved: say so on the button.
                 problems[itemId] = error.localizedDescription
-            } else {
+            } else if case .downloading = shelf.title(itemId)?.state {
                 try? shelf.update(itemId) { $0.state = .failed(error.localizedDescription) }
             }
         }
@@ -154,6 +185,7 @@ final class OfflineLibrary {
 
     /// Stops a download, or deletes a saved title.
     func remove(_ id: String) async {
+        cancelledStarts.insert(id)
         for task in await allTasks where task.taskDescription == id {
             task.cancel()
         }
@@ -213,11 +245,15 @@ final class OfflineLibrary {
         if let error {
             // Cancelled because it was removed: nothing to record.
             if (error as? URLError)?.code == .cancelled { return }
+            if title.isReady { return }
             try? shelf.update(id) { $0.state = .failed(error.localizedDescription) }
             return
         }
-        if case .failed = title.state { return }
-        guard let url = fileURL(title.path) else {
+        // Only trust a finished task that left its file behind. A failed attempt
+        // with no file (e.g. an HTTP error answer) keeps its recorded reason,
+        // while a file that did arrive still becomes playable.
+        guard let url = fileURL(title.path), FileManager.default.fileExists(atPath: url.path) else {
+            if case .failed = title.state { return }
             try? shelf.update(id) { $0.state = .failed(String(localized: "The download didn't save.")) }
             return
         }
@@ -263,7 +299,11 @@ final class OfflineLibrary {
     private func saveCaptions(_ item: PlaybackItem, client: ChurnClient) async {
         guard let track = CaptionPreference.best(item.subtitles),
               let text = try? await client.subtitles(track) else { return }
-        let destination = directory.appending(path: "captions/\(item.id).vtt")
+        storeCaptions(text, id: item.id)
+    }
+
+    private func storeCaptions(_ text: String, id: String) {
+        let destination = directory.appending(path: "captions/\(id).vtt")
         try? FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? Data(text.utf8).write(to: destination, options: .atomic)
     }
@@ -321,5 +361,30 @@ private final class SessionEvents: NSObject, AVAssetDownloadDelegate, URLSession
     // Both
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         on(task) { $0.finished($1, error: error) }
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        guard let identifier = session.configuration.identifier else { return }
+        BackgroundSessionEvents.finished(identifier)
+    }
+}
+
+/// completionHandlers handed to `handleEventsForBackgroundURLSession`,
+/// held until the matching session says it has delivered all pending events.
+enum BackgroundSessionEvents {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var handlers: [String: () -> Void] = [:]
+
+    static func store(_ handler: @escaping () -> Void, for identifier: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        handlers[identifier] = handler
+    }
+
+    static func finished(_ identifier: String) {
+        lock.lock()
+        let handler = handlers.removeValue(forKey: identifier)
+        lock.unlock()
+        handler?()
     }
 }

@@ -2,6 +2,10 @@
   <img src="assets/churn-logo.svg" alt="Churn — for those who hate streaming apps, and love open source" width="560">
 </p>
 
+<p align="center">
+  <a href="https://git-monke.github.io/churn/"><strong>Website</strong></a> · <a href="#install">Install</a>
+</p>
+
 A self-hosted media stack that installs itself. One installer sets up the whole
 pipeline — search for media, find a torrent, download it, store it, watch it —
 and one interface to drive it all. No torrent stack headaches, no security

@@ -10,6 +10,7 @@ function release(overrides: Partial<ShowRelease> = {}): ShowRelease {
     title: "Some.Movie.2019.1080p.BluRay.x264-GROUP",
     sizeBytes: 8_000_000_000,
     seasonLabel: "",
+    seasonPack: false,
     multiSeason: false,
     approved: true,
     canGrab: true,

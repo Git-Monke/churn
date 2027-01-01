@@ -2200,6 +2200,8 @@ export interface components {
             tierLabel?: string;
             seasonLabel: string;
             episodeLabel?: string;
+            /** @description True when the release is a season pack (full-season or multi-season), even if individual episodes were not parsed. */
+            seasonPack: boolean;
             multiSeason: boolean;
             approved: boolean;
             canGrab: boolean;
@@ -3926,6 +3928,8 @@ export interface operations {
             query?: {
                 client?: "web" | "tvos";
                 quality?: "max" | "high" | "medium" | "low";
+                /** @description Marks an offline download: HLS `streamUrl` gets a one-time download token. */
+                download?: "1";
                 /** @description `index` of the audio track to play; the file's default when omitted. */
                 audio?: string;
                 /** @description `index` of a `burnIn` subtitle track to draw into the picture. */
@@ -3969,6 +3973,9 @@ export interface operations {
                 playSessionId?: string;
                 client?: "web" | "tvos";
                 quality?: "max" | "high" | "medium" | "low";
+                dl?: string;
+                /** @description `none` leaves HLS subtitle renditions out of the manifest. */
+                subtitles?: "none";
                 /** @description `index` of the audio track to play; the file's default when omitted. */
                 audio?: string;
                 /** @description `index` of a `burnIn` subtitle track to draw into the picture. */
