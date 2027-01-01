@@ -129,8 +129,9 @@ describe("release blacklist", () => {
     await store.record({ hash: GOOD, name: NAME, executable: "setup.exe" });
     expect(store.find({ infoHash: GOOD, title: "Another name" })).toBeDefined();
     // The old one, caught again, gains the hash it lacked.
-    await store.record({ hash: old.infoHash, hashes: [FAKE], name: NAME, executable: "setup.exe" });
+    await store.record({ hash: old.infoHash, hashes: [FAKE], name: "Renamed", executable: "setup.exe" });
     expect(store.find({ infoHash: FAKE, title: "Another name" })).toBeDefined();
     expect(store.list()).toHaveLength(2);
+    expect(store.find({ title: NAME })).toBeDefined();
   });
 });

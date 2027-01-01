@@ -7329,3 +7329,34 @@ describe("playback", () => {
     await app.close();
   });
 });
+
+describe("a download that holds a program file", () => {
+  it("is blocked by every hash qBittorrent gives for it", async () => {
+    const v1 = "a".repeat(40);
+    const v2 = "c".repeat(64);
+    const config = makeConfig();
+    config.qbittorrent.apiKey = "qbt-key";
+    vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith("/api/v2/torrents/info")) {
+        return jsonResponse([
+          { hash: v2.slice(0, 40), infohash_v1: v1, infohash_v2: v2, name: "Fake", tags: "churn-direct" },
+        ]);
+      }
+      if (url.includes("/api/v2/torrents/files")) return jsonResponse([{ name: "setup.exe" }]);
+      if (url.endsWith("/api/v2/torrents/delete")) return new Response("Ok.");
+      return new Response("", { status: 503 });
+    });
+
+    const app = await buildServer(config);
+    await vi.waitFor(() => {
+      const saved = JSON.parse(
+        readFileSync(path.join(config.stateDir, "release-blacklist.json"), "utf8"),
+      ) as { entries: unknown[] };
+      expect(saved.entries).toEqual([
+        expect.objectContaining({ infoHashes: [v2.slice(0, 40), v1, v2] }),
+      ]);
+    });
+    await app.close();
+  });
+});
