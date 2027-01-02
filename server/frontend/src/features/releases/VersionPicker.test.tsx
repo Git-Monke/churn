@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { CachedReleasesResponse, ReleaseGroup, ShowRelease } from "@/api/types";
 import { VersionPicker, type VersionPickerProps } from "@/features/releases/VersionPicker";
 
+import { airedCount } from "@/features/show/aired";
+
 import { releaseSearchQueryKey, type ReleaseSearchTarget } from "./use-release-search";
 
 const S05E18 = "Brooklyn.Nine Nine.S05E18.1080p.WEB.x264 TBS [rarbg]";
@@ -104,6 +106,25 @@ describe("VersionPicker season results", () => {
     expect(batchHtml).toContain(batchTitle);
     expect(batchHtml).not.toContain(S05E18);
     expect(batchHtml).toContain("No other versions at this quality");
+  });
+
+  it("offers a batch of every aired episode while the season is still airing", () => {
+    const title = "Brooklyn.Nine-Nine.S05E01-E08.1080p.WEB.x264-GROUP";
+    const batch = release({ title, episodeLabel: "S05E01–E08", mappedEpisodeCount: 8 });
+    const day = 24 * 60 * 60 * 1000;
+    const episodes = Array.from({ length: 10 }, (_, index) => ({
+      airDate: new Date(Date.now() + (index < 8 ? -day : day)).toISOString(),
+    }));
+    const html = render({ kind: "series", seriesId: 7, seasonNumber: 5 }, [group(2, [batch])], {
+      episodeCount: airedCount(episodes),
+    });
+    expect(html).toContain(title);
+  });
+
+  it("points to the single episodes when those are all a season search found", () => {
+    const target = { kind: "series", seriesId: 7, seasonNumber: 5 } as const;
+    expect(render(target, [group(2, [release()])])).toContain("No whole-season versions found.");
+    expect(render(target, [])).toContain("No versions found.");
   });
 
   it("still shows S05E18 in the per-episode picker", () => {

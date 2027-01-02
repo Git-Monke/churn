@@ -71,7 +71,7 @@ export interface VersionPickerProps {
   seasonNumber?: number;
   /** Narrow a season search to one episode. */
   episodeNumber?: number;
-  /** Episodes in the season, so a season download covers all of them. */
+  /** Episodes of the season that have aired, so a batch must cover them all. */
   episodeCount?: number;
   title?: ReactNode;
   subtitle?: ReactNode;
@@ -145,7 +145,7 @@ function VersionPickerCard({
   const rawGroups = search.groups;
   // A season search also returns individual episodes for the per-episode
   // pickers; the whole-season picker only offers season packs (often parsed
-  // with zero episode numbers) and batches covering every episode.
+  // with zero episode numbers) and batches covering every episode that has aired.
   const groups = useMemo(() => {
     if (target.kind !== "series" || target.episodeNumber !== undefined) {
       return rawGroups;
@@ -301,8 +301,12 @@ function VersionPickerCard({
 
           {noResults ? (
             <PickerMessage
-              title="No versions found."
-              detail="Sources sometimes miss older or less common titles. Try again later."
+              title={rawGroups.length > 0 ? "No whole-season versions found." : "No versions found."}
+              detail={
+                rawGroups.length > 0
+                  ? "There are versions of single episodes. Pick episodes one at a time instead."
+                  : "Sources sometimes miss older or less common titles. Try again later."
+              }
             />
           ) : null}
 
