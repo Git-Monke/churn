@@ -227,7 +227,7 @@ function VersionPickerCard({
     !collapsed &&
     !search.grabbing &&
     !versionsRevealed &&
-    wantedRelease !== undefined &&
+    wantedRelease?.canGrab === true &&
     shareShortfall(shareSummary, wantedRelease.sizeBytes) > 0;
 
   // A refusal quotes the free space at that moment; deleting makes it wrong.
@@ -405,7 +405,11 @@ function VersionPickerCard({
                   <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/45 bg-secondary/60 p-4.5 sm:p-5">
                     <div key={`${selectedGroup?.tier}-${sort}`} className="motion-release-match flex min-w-0 flex-[999_1_360px] flex-col gap-2">
                       <span className="text-xs font-semibold tracking-wide text-primary uppercase">
-                        {sort === "seeders" ? "Most seeders" : "Best match"}
+                        {!bestRelease.canGrab
+                          ? "Not available"
+                          : sort === "seeders"
+                            ? "Most seeders"
+                            : "Best match"}
                       </span>
                       <ReleaseName release={bestRelease} className="text-base font-medium" />
                       <ReleaseMeta release={bestRelease} />

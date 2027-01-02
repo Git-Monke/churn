@@ -1,5 +1,3 @@
-import type { ReleaseGroup } from "@/api/types";
-
 export interface ReleaseTierMeta {
   tier: number;
   /** Short name shown on the tier button. */
@@ -40,18 +38,20 @@ export function tierMeta(tier: number): ReleaseTierMeta {
 
 /**
  * The tier to select when nobody has picked one yet. Empty tiers are already
- * absent from `groups`, so this only picks among tiers with results.
+ * absent from `groups`, so this only picks among tiers with results, and one
+ * with something to download comes before one without.
  */
-export function defaultTier(groups: ReadonlyArray<Pick<ReleaseGroup, "tier">>): number | null {
-  if (groups.length === 0) {
-    return null;
-  }
-  const available = new Set(groups.map((group) => group.tier));
+export function defaultTier(
+  groups: ReadonlyArray<{ tier: number; releases: ReadonlyArray<{ canGrab: boolean }> }>,
+): number | null {
+  const usable = groups.filter((group) => group.releases.some((release) => release.canGrab));
+  const candidates = usable.length > 0 ? usable : groups;
+  const available = new Set(candidates.map((group) => group.tier));
   for (const tier of DEFAULT_TIER_ORDER) {
     if (available.has(tier)) {
       return tier;
     }
   }
   // A tier the backend added later: keep it usable rather than guessing.
-  return groups[0]?.tier ?? null;
+  return candidates[0]?.tier ?? null;
 }

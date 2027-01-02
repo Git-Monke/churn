@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { defaultTier, RELEASE_TIER_META, tierMeta } from "./release-tiers";
 
 function groups(...tiers: number[]) {
-  return tiers.map((tier) => ({ tier }));
+  return tiers.map((tier) => ({ tier, releases: [{ canGrab: true }] }));
 }
 
 describe("release tier metadata", () => {
@@ -26,6 +26,12 @@ describe("release tier metadata", () => {
 });
 
 describe("default tier selection", () => {
+  it("passes over a quality with nothing to download, unless there is no other", () => {
+    const blocked = { tier: 2, releases: [{ canGrab: false }] };
+    expect(defaultTier([blocked, ...groups(1)])).toBe(1);
+    expect(defaultTier([blocked])).toBe(2);
+  });
+
   it("prefers 1080p when it has results", () => {
     expect(defaultTier(groups(0, 1, 2, 3))).toBe(2);
   });
