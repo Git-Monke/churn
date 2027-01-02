@@ -23,6 +23,11 @@ struct PageView: View {
     let page: Page
 
     var body: some View {
+        // Here, not where it's opened, so every way in has the page's color.
+        content.onChurnPage()
+    }
+
+    @ViewBuilder private var content: some View {
         switch page {
         case let .title(item):
             #if os(macOS)
@@ -46,7 +51,10 @@ struct PageView: View {
 
 extension View {
     /// Opens the app's pages from links inside this stack.
-    func opensPages() -> some View { navigationDestination(for: Page.self) { PageView(page: $0).discoverMetrics() } }
+    func opensPages() -> some View {
+        onChurnPage()
+            .navigationDestination(for: Page.self) { PageView(page: $0).discoverMetrics() }
+    }
 }
 
 // MARK: Sizes
@@ -103,7 +111,7 @@ struct DiscoverCard: View {
                 NavigationLink(value: Page.title(item)) {
                     PosterCard(url: model.image(item.id, width: 300), title: item.name,
                                symbol: item.type == .movie ? "film" : "tv", status: nil, inLibrary: true) {
-                        Text("In your library").foregroundStyle(.secondary)
+                        Text("In your library").foregroundStyle(Brand.quiet)
                     }
                 }
                 .buttonStyle(.plain)
@@ -174,9 +182,9 @@ private struct Row<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                title.font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                title.heading(.shelf).accessibilityAddTraits(.isHeader)
                 if let subtitle {
-                    Text(verbatim: subtitle).font(.callout).foregroundStyle(.secondary)
+                    Text(verbatim: subtitle).font(.callout).foregroundStyle(Brand.quiet)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,7 +229,7 @@ private struct LoadState: View {
     var body: some View {
         if let problem {
             Label(problem, systemImage: "exclamationmark.triangle")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(Brand.quiet)
                 .padding(.horizontal, metrics.margin)
         } else if loading {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
@@ -303,7 +311,7 @@ struct LearnBanner: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Learn Something", systemImage: "graduationcap.fill")
-                        .font(.title3.bold())
+                        .heading(.shelf, in: .white)
                     Text("Documentaries on science, space, history, music and more")
                         .font(.footnote).foregroundStyle(.white.opacity(0.85))
                         .lineLimit(2)
@@ -374,7 +382,7 @@ struct LearnPage: View {
             VStack(alignment: .leading, spacing: metrics.spacing) {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Documentaries and docuseries worth an evening. Pick a subject to explore.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Brand.quiet)
                     if let interests = learn?.interests?.topics, !interests.isEmpty {
                         interestsLine(interests)
                     }
@@ -398,7 +406,7 @@ struct LearnPage: View {
     private func interestsLine(_ interests: [String]) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                Text("Your interests:").foregroundStyle(.secondary)
+                Text("Your interests:").foregroundStyle(Brand.quiet)
                 ForEach(interests.prefix(6), id: \.self) { topic in
                     Text(verbatim: topic)
                         .padding(.horizontal, 10).padding(.vertical, 4)
@@ -463,8 +471,7 @@ struct LearnSubjectPage: View {
                 .padding(.trailing, 24)
                 .accessibilityHidden(true)
             Label(topic.label, systemImage: topic.symbol)
-                .font(.title.bold())
-                .foregroundStyle(.white)
+                .heading(.banner, in: .white)
                 .padding(20)
         }
         .frame(height: 160)
@@ -522,9 +529,9 @@ struct PersonCard: View {
         NavigationLink(value: Page.person(id: person.id, name: person.name)) {
             VStack(spacing: 6) {
                 PersonPhoto(url: model.image(person.imageUrl), name: person.name, size: metrics.personSize)
-                Text(verbatim: person.name).font(.footnote.weight(.semibold)).lineLimit(1)
+                Text(verbatim: person.name).font(.footnote.weight(.semibold)).foregroundStyle(Brand.text).lineLimit(1)
                 if let role = person.role {
-                    Text(verbatim: role).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(verbatim: role).font(.caption).foregroundStyle(Brand.quiet).lineLimit(1)
                 }
             }
             .frame(width: metrics.personSize + 24)
@@ -576,7 +583,7 @@ struct PersonPage: View {
                             NavigationLink(value: Page.title(item)) {
                                 PosterCard(url: model.image(item.id, width: 300), title: item.name,
                                            symbol: item.type == .movie ? "film" : "tv", status: nil) {
-                                    Text(item.year.map(String.init) ?? "").foregroundStyle(.secondary)
+                                    Text(item.year.map(String.init) ?? "").foregroundStyle(Brand.quiet)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -601,9 +608,9 @@ struct PersonPage: View {
         HStack(alignment: .top, spacing: 16) {
             PersonPhoto(url: model.image(page?.person.imageUrl), name: name, size: metrics.personSize * 1.3)
             VStack(alignment: .leading, spacing: 6) {
-                if let facts { Text(verbatim: facts).font(.callout).foregroundStyle(.secondary) }
+                if let facts { Text(verbatim: facts).font(.callout).foregroundStyle(Brand.quiet) }
                 if let overview = page?.person.overview {
-                    Text(verbatim: overview).font(.callout).lineLimit(8)
+                    Text(verbatim: overview).font(.callout).foregroundStyle(Brand.text).lineLimit(8)
                 }
             }
         }

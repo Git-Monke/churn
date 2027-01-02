@@ -116,9 +116,9 @@ struct ContinueCard: View {
                             .padding(14)
                             .glassEffect(.regular, in: .circle)
                     }
-                Text(verbatim: item.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(verbatim: item.title).font(.subheadline.weight(.semibold)).foregroundStyle(Brand.text).lineLimit(1)
                 Text(verbatim: episodeLine ?? (item.upNext == true ? "" : remaining))
-                    .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.footnote).foregroundStyle(Brand.quiet).lineLimit(1)
             }
             .frame(width: layout.continueCardWidth, alignment: .leading)
         }
@@ -161,6 +161,8 @@ struct Still: View {
     let url: URL?
     var symbol = "tv"
     var ratio: Double = 16 / 9
+    /// False for a picture that runs to the edges of the page.
+    var framed = true
 
     var body: some View {
         Color.clear
@@ -175,7 +177,15 @@ struct Still: View {
                     }
                 }
             }
-            .clipShape(.rect(cornerRadius: 10))
+            .modifier(StillShape(framed: framed))
+    }
+}
+
+private struct StillShape: ViewModifier {
+    let framed: Bool
+
+    func body(content: Content) -> some View {
+        if framed { content.artworkShape() } else { content.clipped() }
     }
 }
 

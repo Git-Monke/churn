@@ -11,7 +11,7 @@ struct DownloadsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            List { Group {
                 if !offline.shelf.movies.isEmpty {
                     Section {
                         ForEach(offline.shelf.movies) { SavedRow(title: $0) }
@@ -34,8 +34,9 @@ struct DownloadsView: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-            }
+            }.listRowBackground(Color.clear) }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             // On a large screen, rows as wide as you'd read, not the whole screen.
             .frame(maxWidth: layout.readableWidth ?? .infinity)
             .overlay {
@@ -45,6 +46,7 @@ struct DownloadsView: View {
                 }
             }
             .navigationTitle("Downloads")
+            .onChurnPage()
             .toolbar {
                 if !offline.shelf.titles.isEmpty {
                     ToolbarItem(placement: .topBarLeading) { EditButton() }
@@ -73,14 +75,14 @@ struct SavedRow: View {
                     .frame(width: title.isEpisode ? 112 : 56)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: heading).font(.body.weight(.semibold)).lineLimit(2)
-                    detail.font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    detail.font(.footnote).foregroundStyle(Brand.quiet).lineLimit(2)
                     if case let .downloading(progress) = title.state {
                         ProgressView(value: progress).tint(Brand.accent)
                     }
                 }
                 Spacer(minLength: 0)
                 if title.isReady {
-                    Image(systemName: "play.fill").foregroundStyle(.secondary)
+                    Image(systemName: "play.fill").foregroundStyle(Brand.quiet)
                 }
             }
             .contentShape(.rect)
@@ -211,7 +213,7 @@ private struct DownloadButtonStyle: ViewModifier {
 
     func body(content: Content) -> some View {
         if compact {
-            content.buttonStyle(.plain).foregroundStyle(.secondary)
+            content.buttonStyle(.plain).foregroundStyle(Brand.quiet)
         } else {
             content.buttonStyle(.plain)
         }

@@ -71,13 +71,13 @@ struct MoviePreviewPage: View {
 
     private var facts: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(verbatim: result.title).font(.largeTitle.bold())
+            Text(verbatim: result.title).heading(.page)
                 .accessibilityAddTraits(.isHeader)
             if let year = result.year {
-                Text(verbatim: String(year)).font(.subheadline).foregroundStyle(.secondary)
+                Text(verbatim: String(year)).font(.subheadline).foregroundStyle(Brand.quiet)
             }
             if let overview = result.overview, !overview.isEmpty {
-                Text(verbatim: overview).font(.callout)
+                Text(verbatim: overview).font(.callout).foregroundStyle(Brand.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -118,11 +118,11 @@ struct GetMovieButton: View {
             .tint(Brand.accent)
             .sensoryFeedback(.success, trigger: asked)
             Text("Churn finds the best copy for your Apple TV and downloads it.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Brand.quiet)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         } else if result.inLibrary == true {
-            Text("Requested").font(.callout).foregroundStyle(.secondary)
+            Text("Requested").font(.callout).foregroundStyle(Brand.quiet)
         }
     }
 }

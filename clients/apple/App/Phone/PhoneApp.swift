@@ -9,6 +9,7 @@ struct PhoneApp: App {
     @State private var model: PhoneModel
 
     init() {
+        Brand.styleNavigationBars()
         let model = PhoneModel()
         _model = State(initialValue: model)
         // Siri, Shortcuts and Spotlight reach the app through the same model.
@@ -141,8 +142,7 @@ struct PhoneTabs: View {
         .tabViewCustomization($customization)
         .tabViewSidebarHeader {
             Text("Churn")
-                .font(.largeTitle.weight(.bold))
-                .foregroundStyle(Brand.accent)
+                .heading(.page, in: Brand.accent)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onChange(of: model.playing) { _, request in

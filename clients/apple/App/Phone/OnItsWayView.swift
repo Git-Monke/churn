@@ -37,6 +37,7 @@ struct OnItsWayView: View {
                 await model.refresh()
             }
             .navigationTitle("On Its Way")
+            .onChurnPage()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { AccountMenu() }
             }

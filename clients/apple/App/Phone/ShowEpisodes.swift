@@ -29,7 +29,7 @@ struct ShowEpisodes: View {
             }
             if let notice = getting.notice {
                 Label(notice, systemImage: "info.circle")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Brand.quiet)
             }
             ForEach(getting.episodes(in: season ?? -1)) { episode in
                 EpisodeRow(episode: episode, seriesId: seriesId, getting: getting)
@@ -64,10 +64,9 @@ struct ShowEpisodes: View {
                     HStack(spacing: 6) {
                         Text(verbatim: current?.name ?? "")
                         Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Brand.quiet)
                     }
-                    .font(.title3.bold())
-                    .foregroundStyle(.primary)
+                    .heading(.shelf)
                 }
                 .accessibilityLabel(Text("Season"))
                 .accessibilityValue(Text(verbatim: current?.name ?? ""))
@@ -98,7 +97,7 @@ struct ShowEpisodes: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: title).font(.headline)
-                    Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary)
+                    Text(verbatim: detail).font(.footnote).foregroundStyle(Brand.quiet)
                 }
                 Spacer(minLength: 0)
             }
@@ -187,11 +186,11 @@ struct EpisodeRow: View {
                     }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: "\(episode.episodeNumber). \(episode.title)")
-                        .font(.subheadline.weight(.semibold)).lineLimit(2)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Brand.text).lineLimit(2)
                     Text(verbatim: getting.statusLine(for: episode, runtime: Format.duration(minutes:)))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Brand.quiet)
                     if let overview = episode.overview {
-                        Text(verbatim: overview).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                        Text(verbatim: overview).font(.footnote).foregroundStyle(Brand.quiet).lineLimit(2)
                     }
                 }
                 Spacer(minLength: 0)
@@ -221,21 +220,20 @@ struct ShowPage: View {
                 HStack(alignment: .top, spacing: 16) {
                     Still(url: model.image(getting?.detail?.series.imageUrl ?? result.imageUrl), symbol: "tv", ratio: 2 / 3)
                         .frame(width: 120)
-                        .clipShape(.rect(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(verbatim: result.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        Text(verbatim: result.title).heading(.part).accessibilityAddTraits(.isHeader)
                         let facts = [result.year.map(String.init), getting?.detail?.series.network].compactMap { $0 }
                         if !facts.isEmpty {
-                            Text(verbatim: facts.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                            Text(verbatim: facts.joined(separator: " · ")).font(.subheadline).foregroundStyle(Brand.quiet)
                         }
                     }
                 }
                 if let overview = getting?.detail?.series.overview ?? result.overview {
-                    Text(verbatim: overview).font(.callout)
+                    Text(verbatim: overview).font(.callout).foregroundStyle(Brand.text)
                 }
                 if let getting {
                     if let problem = getting.problem {
-                        Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary)
+                        Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Brand.quiet)
                     } else if getting.detail == nil {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
                     } else {
