@@ -73,7 +73,7 @@ struct TitlePage: View {
                 hero
                 VStack(alignment: .leading, spacing: 12) {
                     playButtons
-                    if let overview = item.overview { Text(verbatim: overview).font(.callout) }
+                    if let overview = item.overview { Text(verbatim: overview).font(.callout).foregroundStyle(Brand.text) }
                     problemLabel
                     if detail != nil { episodes.padding(.top, 12) }
                 }
@@ -166,7 +166,7 @@ struct TitlePage: View {
                 Color.clear.frame(height: belowStart - aboveHeight)
                 VStack(alignment: .leading, spacing: 12) {
                     playButtons
-                    if let overview = item.overview { Text(verbatim: overview).font(.callout) }
+                    if let overview = item.overview { Text(verbatim: overview).font(.callout).foregroundStyle(Brand.text) }
                     problemLabel
                     if detail != nil { episodes.padding(.top, 12) }
                 }
@@ -181,10 +181,9 @@ struct TitlePage: View {
 
     /// The picture across the top of the page, fading into it.
     private func backdrop(ratio: Double) -> some View {
-        Still(url: backdropURL, symbol: symbol, ratio: ratio)
-            .clipShape(.rect(cornerRadius: 0))
+        Still(url: backdropURL, symbol: symbol, ratio: ratio, framed: false)
             .overlay(alignment: .bottom) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 80)
+                LinearGradient(colors: [.clear, Brand.page], startPoint: .top, endPoint: .bottom).frame(height: 80)
             }
             .accessibilityHidden(true)
     }
@@ -201,7 +200,7 @@ struct TitlePage: View {
             }
         }
         .overlay {
-            LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: .black.opacity(0.85), location: 1)],
+            LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: Brand.page.opacity(0.85), location: 1)],
                            startPoint: .top, endPoint: .bottom)
         }
         .accessibilityHidden(true)
@@ -223,7 +222,7 @@ struct TitlePage: View {
                     } else {
                         // No picture (yet): warm rather than gray, so the
                         // page still looks like Churn's.
-                        LinearGradient(colors: [Brand.accent.opacity(0.55), Brand.accent.opacity(0.15), .black],
+                        LinearGradient(colors: [Brand.accent.opacity(0.55), Brand.accent.opacity(0.15), Brand.page],
                                        startPoint: .top, endPoint: .bottom)
                             .overlay { Image(systemName: symbol).font(.system(size: 56)).foregroundStyle(.white.opacity(0.3)) }
                     }
@@ -236,14 +235,13 @@ struct TitlePage: View {
                 LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0),
                                        .init(color: .clear, location: 0.25),
                                        .init(color: .clear, location: 0.5),
-                                       .init(color: .black.opacity(0.75), location: 0.85),
-                                       .init(color: .black, location: 1)],
+                                       .init(color: Brand.page.opacity(0.75), location: 0.85),
+                                       .init(color: Brand.page, location: 1)],
                                startPoint: .top, endPoint: .bottom)
                     .accessibilityHidden(true)
             }
             .overlay(alignment: .bottomLeading) {
                 titleBlock
-                    .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.4), radius: 8)
                     .padding(.horizontal, layout.margin)
             }
@@ -255,7 +253,7 @@ struct TitlePage: View {
     private var immersiveBackdrop: some View {
         backdropFill
             .overlay {
-                LinearGradient(colors: [.black.opacity(0.9), .black.opacity(0.4), .clear],
+                LinearGradient(colors: [Brand.page.opacity(0.9), Brand.page.opacity(0.4), .clear],
                                startPoint: .leading, endPoint: .trailing)
             }
             .ignoresSafeArea()
@@ -263,12 +261,12 @@ struct TitlePage: View {
 
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: item.name).font(.largeTitle.bold())
+            Text(verbatim: item.name).heading(.page)
                 .accessibilityAddTraits(.isHeader)
             let facts = Format.facts(year: item.year,
                                      runtimeMinutes: item.type == .movie ? item.runtimeMinutes : nil,
                                      rating: item.officialRating)
-            if !facts.isEmpty { Text(verbatim: facts).font(.subheadline).foregroundStyle(.secondary) }
+            if !facts.isEmpty { Text(verbatim: facts).font(.subheadline).foregroundStyle(Brand.quiet) }
         }
     }
 
@@ -277,7 +275,7 @@ struct TitlePage: View {
         VStack(alignment: .leading, spacing: 12) {
             titleBlock
             playButtons.padding(.vertical, 4)
-            if overview, let text = item.overview { Text(verbatim: text).font(.callout) }
+            if overview, let text = item.overview { Text(verbatim: text).font(.callout).foregroundStyle(Brand.text) }
             problemLabel
         }
     }
@@ -285,7 +283,7 @@ struct TitlePage: View {
     @ViewBuilder private var problemLabel: some View {
         if let problem {
             Label(problem, systemImage: "exclamationmark.triangle")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Brand.quiet)
         }
     }
 
@@ -330,7 +328,7 @@ struct TitlePage: View {
                         .frame(height: 30)
                 }
                 .buttonStyle(.glassProminent)
-                .tint(.white)
+                .tint(Brand.peach)
                 .foregroundStyle(.black)
                 .controlSize(.large)
                 // Full width on a phone; on a large screen, a button's width
@@ -338,7 +336,7 @@ struct TitlePage: View {
                 .frame(maxWidth: layout.isLarge ? 420 : .infinity, alignment: .leading)
                 // Everything else, smaller, in one row under Play, as in
                 // the TV app: one clear thing to do, and the rest nearby.
-                HStack(alignment: .top, spacing: 4) {
+                ActionRow {
                     if item.type == .movie, model.resumeItem(for: item.id) != nil {
                         Button {
                             model.play(PlayRequest(itemId: item.id, title: item.name, startSeconds: 0))
@@ -366,7 +364,7 @@ struct TitlePage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 6)
                 if item.type == .movie, let problem = model.offline.problem(item.id) {
-                    Text(verbatim: problem).font(.footnote).foregroundStyle(.secondary)
+                    Text(verbatim: problem).font(.footnote).foregroundStyle(Brand.quiet)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }

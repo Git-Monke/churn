@@ -19,7 +19,7 @@ struct WaitingForPhoneView: View {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text("Check that your iPhone shows this code.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Brand.quiet)
             }
             .font(.callout)
             Button("Cancel") { model.stopWaitingForPhone() }

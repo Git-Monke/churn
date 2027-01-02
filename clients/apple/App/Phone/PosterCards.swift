@@ -23,7 +23,7 @@ struct Poster: View {
                     }
                 }
             }
-            .clipShape(.rect(cornerRadius: 10))
+            .artworkShape()
             .accessibilityHidden(true)
     }
 
@@ -118,11 +118,11 @@ extension Arrival.Status {
         return String(localized: "\(amount) left", comment: "Time left in a download, e.g. 12 min left")
     }
 
-    var tint: Color {
+    var tint: AnyShapeStyle {
         switch self {
-        case .ready: .green
-        case .attention, .noCopy, .failed: .orange
-        default: .secondary
+        case .ready: AnyShapeStyle(.green)
+        case .attention, .noCopy, .failed: AnyShapeStyle(.orange)
+        default: AnyShapeStyle(Brand.quiet)
         }
     }
 }
@@ -142,6 +142,7 @@ struct PosterCard<Line: View>: View {
                 .overlay { PosterBadge(status: status, inLibrary: inLibrary) }
             Text(verbatim: title)
                 .font(.footnote.weight(.semibold))
+                .foregroundStyle(Brand.text)
                 #if os(iOS)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -192,9 +193,9 @@ struct ResultCard: View {
                 if let status {
                     status.text.foregroundStyle(status.tint)
                 } else if item != nil {
-                    Text("In your library").foregroundStyle(.secondary)
+                    Text("In your library").foregroundStyle(Brand.quiet)
                 } else {
-                    Text(result.year.map(String.init) ?? "").foregroundStyle(.secondary)
+                    Text(result.year.map(String.init) ?? "").foregroundStyle(Brand.quiet)
                 }
             }
         }
@@ -208,11 +209,16 @@ struct ResultCard: View {
 /// A shelf title, as in the TV app.
 struct ShelfTitle: View {
     let title: LocalizedStringKey
-    init(_ title: LocalizedStringKey) { self.title = title }
+    /// Nothing on the shelf can be played now.
+    let dimmed: Bool
+    init(_ title: LocalizedStringKey, dimmed: Bool = false) {
+        self.title = title
+        self.dimmed = dimmed
+    }
 
     var body: some View {
         Text(title)
-            .font(.title3.bold())
+            .heading(.shelf, in: dimmed ? Brand.quiet : Brand.text)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
     }
