@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VersionPicker } from "@/features/releases/VersionPicker";
+import { airedCount } from "@/features/show/aired";
 import { CancelEpisodeDownloadDialog } from "@/features/show/CancelEpisodeDownloadDialog";
 import { EpisodeList, EpisodeRow } from "@/features/show/EpisodeRow";
 import { resumeTarget } from "@/features/show/episode-watch-state";
@@ -265,7 +266,7 @@ export function ShowPage({
                     scope="season"
                     seriesId={sonarrSeriesId}
                     seasonNumber={selectedSeason}
-                    episodeCount={episodes.length}
+                    episodeCount={airedCount(episodes)}
                     title={
                       seasonHasFile
                         ? `${missingEpisodes.length} ${
